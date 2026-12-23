@@ -216,6 +216,58 @@ void HuSprPauseSet(BOOL value)
     HuSprPauseF = value;
 }
 
+#ifdef BYTESWAPPING
+// HuSprAnimRead converts the file in place, so reading the same file again (the board item minigames share
+// one between several models) has to hand back the first result, like the original does.
+#define ANIM_CACHE_MAX 512
+
+typedef struct AnimCacheEntry {
+    void *data;
+    ANIMDATA *anim;
+    u8 header[20]; // the converted header, tells a reused address apart
+} AnimCacheEntry;
+
+static AnimCacheEntry animCache[ANIM_CACHE_MAX];
+static s32 animCacheNext;
+
+static ANIMDATA *AnimCacheFind(void *data)
+{
+    s32 i;
+
+    for(i=0; i<ANIM_CACHE_MAX; i++) {
+        if(animCache[i].data == data) {
+            if(memcmp(animCache[i].header, data, sizeof(animCache[i].header)) == 0) {
+                return animCache[i].anim;
+            }
+            animCache[i].data = NULL;
+        }
+    }
+    return NULL;
+}
+
+static void AnimCacheAdd(void *data, ANIMDATA *anim)
+{
+    AnimCacheEntry *entry = &animCache[animCacheNext];
+
+    animCacheNext = (animCacheNext + 1) % ANIM_CACHE_MAX;
+    entry->data = data;
+    entry->anim = anim;
+    memcpy(entry->header, data, sizeof(entry->header));
+}
+
+void HuSprAnimCacheRemove(ANIMDATA *anim)
+{
+    s32 i;
+
+    for(i=0; i<ANIM_CACHE_MAX; i++) {
+        if(animCache[i].anim == anim) {
+            animCache[i].data = NULL;
+            animCache[i].anim = NULL;
+        }
+    }
+}
+#endif
+
 ANIMDATA *HuSprAnimRead(void *data)
 {
     s16 i;
@@ -230,9 +282,18 @@ ANIMDATA *HuSprAnimRead(void *data)
         anim->useNum++;
         return anim;
     }
+    anim = AnimCacheFind(data);
+    if (anim) {
+        if (anim->useNum == 0) {
+            anim->useNum = 1; // count the first reader too, or the last one would touch freed memory
+        }
+        anim->useNum++;
+        return anim;
+    }
     anim = HuMemDirectMalloc(HEAP_DATA, sizeof(ANIMDATA));
     byteswap_animdata(data, anim);
     anim->valid = ANIM_DATA_ALLOCATION_VALID;
+    AnimCacheAdd(data, anim);
 #else
     if((uintptr_t)anim->bank & ~0xFFFF) {
         anim->useNum++;
@@ -475,6 +536,7 @@ void HuSprAnimKill(ANIMDATA *anim)
         }
 #endif
 #ifdef BYTESWAPPING
+        HuSprAnimCacheRemove(anim);
         HuMemDirectFree(anim->bank);
         HuMemDirectFree(anim->pat);
         HuMemDirectFree(anim->bmp);

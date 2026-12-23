@@ -79,7 +79,7 @@ void BoardDXTestTurnStart(s32 player)
         }
         OSReport("DX test: turn %d player %d space %d coins %d\n", GWSystem.turn, player, GWPlayer[player].space_curr, BoardPlayerCoinsGet(player));
     }
-    // PARTYBOARD_DX_TEST_SPACE=type|star moves the first player to just before such a space on turn one,
+    // PARTYBOARD_DX_TEST_SPACE=type|star|gate|door moves the first player to just before such a space on turn one,
     // PARTYBOARD_DX_TEST_ROLL=n fixes every die, PARTYBOARD_DX_TEST_PICK=n fixes what an Item Space gives,
     // PARTYBOARD_DX_TEST_SHOP=1 opens the shop there straight away.
     if (getenv("PARTYBOARD_DX_TEST_SHOP") && player == 0 && GWSystem.turn == 1) {
@@ -99,7 +99,21 @@ void BoardDXTestTurnStart(s32 player)
         s32 i;
 
         for (goal = 1; goal <= BoardSpaceCountGet(0) && !space; goal++) {
-            if (strcmp(env, "star") == 0 ? goal != BoardSpaceStarGetCurr() : BoardSpaceTypeGet(0, goal) != want) {
+            BOOL match = BoardSpaceTypeGet(0, goal) == want;
+
+            if (strcmp(env, "star") == 0) {
+                match = goal == BoardSpaceStarGetCurr();
+            }
+            else if (strcmp(env, "door") == 0) {
+                match = (BoardSpaceFlagGet(0, goal) & 0x600000) != 0;
+            }
+            else if (strcmp(env, "gate") == 0) {
+                match = FALSE;
+                for (i = 0; i < BoardSpaceGet(0, goal)->link_cnt; i++) {
+                    match |= (BoardSpaceFlagGet(0, BoardSpaceGet(0, goal)->link[i]) & 0x20000000) != 0;
+                }
+            }
+            if (!match) {
                 continue;
             }
             for (i = 1; i <= BoardSpaceCountGet(0) && !space; i++) {
@@ -132,8 +146,31 @@ BOOL BoardDXItemCheck(s32 item)
     return item >= DX_ITEM_FIRST && item < DX_ITEM_END;
 }
 
+// Test mode only: binds A, B, X, Z and the arrow keys to the first controller port.
+static void TestKeysInit(void)
+{
+#ifdef TARGET_PC
+    static BOOL done;
+    PADKeyButtonBinding buttons[4] = { { 4, PAD_BUTTON_A }, { 5, PAD_BUTTON_B }, { 27, PAD_BUTTON_X }, { 29, PAD_TRIGGER_Z } };
+    PADKeyAxisBinding axes[4]
+        = { { 79, PAD_AXIS_LEFT_X_POS, 100 }, { 80, PAD_AXIS_LEFT_X_NEG, 100 }, { 82, PAD_AXIS_LEFT_Y_POS, 100 }, { 81, PAD_AXIS_LEFT_Y_NEG, 100 } };
+    s32 i;
+
+    if (done || !getenv("PARTYBOARD_DX_TEST_KEYS")) {
+        return;
+    }
+    done = TRUE;
+    PADSetKeyboardActive(0, TRUE);
+    for (i = 0; i < 4; i++) {
+        PADSetKeyButtonBinding(0, buttons[i]);
+        PADSetKeyAxisBinding(0, axes[i]);
+    }
+#endif
+}
+
 void BoardDXStatusClear(s32 player)
 {
+    TestKeysInit();
     memset(&dxStatus[player], 0, sizeof(dxStatus[player]));
 }
 

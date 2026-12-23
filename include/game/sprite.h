@@ -94,6 +94,9 @@ HUSPRITE *HuSprCall(void);
 void HuSprFinish(void);
 void HuSprPauseSet(BOOL value);
 ANIMDATA *HuSprAnimRead(void *data);
+#ifdef BYTESWAPPING
+void HuSprAnimCacheRemove(ANIMDATA *anim);
+#endif
 void HuSprAnimLock(ANIMDATA *anim);
 s16 HuSprCreate(ANIMDATA *anim, s16 prio, s16 bank);
 s16 HuSprFuncCreate(HUSPRFUNC func, s16 prio);
