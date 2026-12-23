@@ -311,6 +311,7 @@ void BoardSaveInit(s32 board)
     memset(GWSystem.board_data, 0, sizeof(GWSystem.board_data));
     for(i=0; i<4; i++) {
         BoardDXStatusClear(i);
+        BoardDXResumeClear();
         BoardPlayerAutoSizeSet(i, 0);
         GWPlayer[i].draw_ticket = 0;
         GWPlayer[i].color = 0;
@@ -449,6 +450,11 @@ static void MainFunc(void)
         fade_type = 0;
     }
     _ClearFlag(FLAG_ID_MAKE(1, 28));
+    if(turn_cont && BoardDXResumeCheck()) {
+        // An item started this minigame before the player rolled, so the turn is not over.
+        turn_cont = 0;
+        fade_enable = 1;
+    }
     do {
         BoardStatusShowSetAll(1);
         if(GWBoardGet() == BOARD_ID_MAIN6 && GWSystem.player_curr == 0 && !turn_cont && boardTurnFunc) {
@@ -582,14 +588,20 @@ static s32 ExecTurnStart(void)
     player = GWSystem.player_curr;
     space = GWPlayer[player].space_curr;
     if(_CheckFlag(FLAG_ID_MAKE(1, 5))) {
+        u8 color = GWPlayer[player].color;
         BoardFortuneExec(player, space);
+        if(BoardDXResumeCheck()) {
+            GWPlayer[player].color = color;
+        }
         _ClearFlag(FLAG_ID_MAKE(1, 5));
     } else if(_CheckFlag(FLAG_ID_MAKE(1, 4))) {
         BoardMusStartBoard();
         BoardBattleExec(player, space);
         _ClearFlag(FLAG_ID_MAKE(1, 4));
     } else if(_CheckFlag(FLAG_ID_MAKE(1, 3))) {
-        BoardBowserExec(player, space);
+        if(!BoardDXDuelReturnExec()) {
+            BoardBowserExec(player, space);
+        }
         _ClearFlag(FLAG_ID_MAKE(1, 3));
     } else if(_CheckFlag(FLAG_ID_MAKE(1, 2))) {
         s32 turn_end = 0;

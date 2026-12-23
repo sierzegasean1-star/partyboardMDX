@@ -44,6 +44,17 @@ static s32 StarPortraitTbl[] = {
 };
 
 static s16 windowID = -1;
+static uintptr_t winMessPtr;
+static float winPosY;
+
+// Both apply to the window created last and must be called before the next frame.
+void BoardWinMessSetPtr(uintptr_t mess) {
+    winMessPtr = mess;
+}
+
+void BoardWinPosYSet(float y) {
+    winPosY = y;
+}
 static const s8 winSpeedTbl[4] = {0, 1, 4, 0};
 
 void BoardWinInit(void) {
@@ -118,6 +129,9 @@ static void ExecBoardWindow(void) {
             size[1] = size_win[1];
         }
         pos[1] = pos_win[1];
+        if (winPosY != 0.0f) {
+            pos[1] = winPosY;
+        }
         if ((winPosIdx == 5) || (winPosIdx == 6)) {
             windowID = HuWinExCreateStyled(pos[0], pos[1], size[0], size[1], -1, 1);
             HuWinMesPalSet(windowID, 7, 0, 0, 0);
@@ -145,7 +159,12 @@ static void ExecBoardWindow(void) {
         HuWinExAnimIn(windowID);
     }
     HuWinMesSpeedSet(windowID, messSpeed);
-    HuWinMesSet(windowID, winMess);
+    if (winMessPtr != 0) {
+        HuWinMesSetPtr(windowID, winMessPtr);
+    }
+    else {
+        HuWinMesSet(windowID, winMess);
+    }
     
     for (i = 0; i < 8; i++) {
 #ifdef TARGET_PC
@@ -242,6 +261,8 @@ void BoardWinCreateChoice(s32 pos, u32 mess, s32 portrait, s32 choice) {
         HuPrcDestructorSet2(winProc, &BoardWinDestroy);
     }
     winMess = mess;
+    winMessPtr = 0;
+    winPosY = 0.0f;
     BoardWinSpeedSet(GWMessSpeedGet());
     BoardWinPlayerSet(GWSystem.player_curr);
 }
@@ -280,6 +301,8 @@ void BoardWinCreate(s32 pos, u32 mess, s32 portrait) {
         HuPrcDestructorSet2(winProc, &BoardWinDestroy);
     }
     winMess = mess;
+    winMessPtr = 0;
+    winPosY = 0.0f;
     BoardWinSpeedSet(GWMessSpeedGet());
     BoardWinPlayerSet(GWSystem.player_curr);
     autoPickF = 0;

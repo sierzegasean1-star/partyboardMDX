@@ -2145,6 +2145,15 @@ static s32 winPortraitTbl[]
           WIN_KOOPA_TALK_ANM, WIN_CONDOR_TALK_ANM, WIN_BOO_BLUE_TALK_ANM, WIN_DOLPHIN_TALK_ANM, WIN_BOO_RED_TALK_ANM, WIN_THWOMP_TALK_ANM,
           WIN_W01_HOST_TALK_ANM, WIN_W02_HOST_TALK_ANM, WIN_W03_HOST_TALK_ANM, WIN_W04_HOST_TALK_ANM, WIN_W05_HOST_TALK_ANM, WIN_W06_HOST_TALK_ANM };
 
+// DX borrows the Bob-omb portrait slot for the Skeleton Key and the duel host.
+static s32 WinPortraitFileGet(s16 portrait)
+{
+    if (portrait == 1 && dxPortrait != DX_PORTRAIT_NONE) {
+        return (winPortraitTbl[1] & 0xFFFF0000) | dxPortrait;
+    }
+    return winPortraitTbl[portrait];
+}
+
 s16 HuWinExCreate(float x, float y, s16 w, s16 h, s16 portrait)
 {
     return HuWinExCreateStyled(x, y, w, h, portrait, 0);
@@ -2157,7 +2166,7 @@ static void HuWinExCreatePortrait(s16 window, s16 portrait, float x, float y)
     WindowData *window_ptr;
     void *data;
 
-    data = HuAR_ARAMtoMRAMFileRead(winPortraitTbl[portrait], MEMORY_DEFAULT_NUM, HEAP_DATA);
+    data = HuAR_ARAMtoMRAMFileRead(WinPortraitFileGet(portrait), MEMORY_DEFAULT_NUM, HEAP_DATA);
     anim = HuSprAnimRead(data);
     window_ptr = &winData[window];
     sprite = HuSprCreate(anim, window_ptr->prio - 1, 0);

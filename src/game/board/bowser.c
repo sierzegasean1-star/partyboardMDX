@@ -1,6 +1,7 @@
 #include "game/board/main.h"
 #include "game/board/model.h"
 #include "game/board/player.h"
+#include "game/board/dx.h"
 #include "game/board/audio.h"
 #include "game/board/window.h"
 #include "game/board/ui.h"
@@ -125,7 +126,9 @@ s32 BoardBowserExec(s32 player, s32 space)
         while(bowserProc) {
             HuPrcVSleep();
         }
-        GWPlayer[player].color = 2;
+        if(!dxRemoteEvent) {
+            GWPlayer[player].color = 2;
+        }
     }
 #ifdef NON_MATCHING
     return 0;
@@ -349,6 +352,37 @@ static void SquishPlayers(void)
     }
 }
 
+static void DXBowserTake(void)
+{
+    static char takeStr[4];
+    s32 third = GWSystem.max_turn / 3;
+    s32 steal = GWPlayer[eventPlayer].rank < 2 ? 20 : 10;
+    s32 i;
+
+    if(GWSystem.turn > third * 2) {
+        steal += 10;
+    }
+    if(BoardPlayerCoinsGet(eventPlayer) == 0) {
+        return;
+    }
+    sprintf(takeStr, "%d", (int)steal);
+    HuAudFXPlay(60);
+    BoardWinCreate(2, MAKE_MESSID(3, 1), 5);
+    BOARD_WIN_INSERT_MES_SET_PTR(MAKE_MESSID_PTR(takeStr), 0);
+    BoardWinWait();
+    BoardWinKill();
+    omVibrate(eventPlayer, 12, 6, 6);
+    BoardPlayerMotionShiftSet(eventPlayer, 13, 0.0f, 4.0f, HU3D_MOTATTR_NONE);
+    for(i=0; i<steal && BoardPlayerCoinsGet(eventPlayer) > 0; i++) {
+        BoardPlayerCoinsAdd(eventPlayer, -1);
+        HuAudFXPlay(14);
+        HuPrcSleep(6);
+    }
+    HuAudFXPlay(15);
+    HuPrcSleep(20);
+    BoardPlayerIdleSet(eventPlayer);
+}
+
 static void ExecBowserSpecial(void)
 {
     s32 i;
@@ -387,6 +421,10 @@ static void ExecBowserSpecial(void)
     StopBowserEvent();
     switch(GWSystem.bowser_event) {
         case 0:
+            if(dxRemoteEvent) {
+                DXBowserTake(); // no minigame in the middle of a turn, he just takes coins
+                break;
+            }
             ExecBowserGame();
             break;
 
@@ -1453,7 +1491,7 @@ static s32 ExecMiniBowserEvent(void)
     HuAudFXPlay(62);
     BoardWinCreate(2, MAKE_MESSID(3, 0), 6);
     BoardWinWait();
-    if(BoardRandMod(100) < 70) {
+    if(dxRemoteEvent || BoardRandMod(100) < 70) {
         MiniBowserTake();
     } else {
         MiniBowserTakeAll();

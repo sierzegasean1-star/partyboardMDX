@@ -820,7 +820,6 @@ void BoardPlayerPostTurnHookSet(s32 arg0, s32 (*arg1)())
 void BoardPlayerTurnExec(s32 arg0)
 {
     BoardPauseDisableSet(1);
-    BoardDXTestTurnStart(arg0);
     BoardComUseItemSet(arg0, -1);
     GWSystem.bowser_event = 0xF;
     _ClearFlag(FLAG_ID_MAKE(1, 22));
@@ -829,10 +828,17 @@ void BoardPlayerTurnExec(s32 arg0)
     if (_CheckFlag(FLAG_ID_MAKE(1, 6)) == 0) {
         BoardCameraViewSet(2);
         omVibrate((s16)arg0, 0xC, 4, 2);
-        BoardItemPrevSet(-1);
-        BoardYourTurnExec(arg0);
-        megaDoubleDiceF = 0;
-        SetPlayerSizeAuto(arg0);
+        if (BoardDXResumeCheck()) {
+            // Back from a minigame started by an item: carry on with the same turn.
+            BoardDXResumeClear();
+        }
+        else {
+            BoardItemPrevSet(-1);
+            BoardYourTurnExec(arg0);
+            megaDoubleDiceF = 0;
+            SetPlayerSizeAuto(arg0);
+            BoardDXTestTurnStart(arg0);
+        }
         if (preTurnHook[arg0]) {
             if (preTurnHook[arg0]() != 0) {
                 preTurnHook[arg0] = 0;
@@ -920,6 +926,7 @@ void BoardPlayerTurnMoveExec(s32 arg0)
     do {
         BoardPauseDisableSet(1);
         GWPlayer[arg0].space_prev = GWPlayer[arg0].space_curr;
+        BoardDXGateKeyExec(arg0);
         if (_CheckFlag(FLAG_ID_MAKE(2, 1)) == 0) {
             if (ExecJunction(arg0, &sp8) != 0) {
                 break;
@@ -947,8 +954,10 @@ void BoardPlayerTurnMoveExec(s32 arg0)
             continue;
         }
         if (BoardSpaceWalkExec(arg0, sp8) != 0) {
+            dxStatus[arg0].skeleton = 0;
             continue;
         }
+        dxStatus[arg0].skeleton = 0;
     block_14:
         temp_r30 = BoardSpaceTypeGet(0, sp8);
         temp_r27 = BoardSpaceFlagGet(0, sp8);
@@ -969,6 +978,9 @@ void BoardPlayerTurnMoveExec(s32 arg0)
     }
     if (_CheckFlag(FLAG_ID_MAKE(1, 11)) != 0) {
         BoardTutorialHookExec(7, 0);
+    }
+    if (BoardDXCheck() && GWPlayer[arg0].bowser_suit) {
+        BoardItemPrevSet(BOARD_ITEM_BOWSER_SUIT); // another item may have been used since
     }
     if (BoardItemPrevGet() != -1) {
         BoardItemPlayerRestore(arg0, BoardItemPrevGet());
@@ -1077,6 +1089,11 @@ static inline u32 BoardJunctionMaskGet(void)
     return junctionMask;
 }
 
+static inline BOOL GatePassCheck(s32 player)
+{
+    return BoardPlayerSizeGet(player) == 1 || dxStatus[player].skeleton;
+}
+
 static inline s32 GetLinkCount(s32 playerIdx, s32 boardIdx)
 {
     s32 i;
@@ -1085,7 +1102,7 @@ static inline s32 GetLinkCount(s32 playerIdx, s32 boardIdx)
     BoardSpace *boardSpaceFlag;
 
     linkCount = 0;
-    boardSpaceLink = BoardSpaceGet(0, boardIdx);
+    boardSpaceLink = BoardDXJunctionSpaceGet(playerIdx, BoardSpaceGet(0, boardIdx));
 
     if (boardSpaceLink->link_cnt <= 1) {
         return 0;
@@ -1093,7 +1110,7 @@ static inline s32 GetLinkCount(s32 playerIdx, s32 boardIdx)
     linkCount = boardSpaceLink->link_cnt;
     for (i = 0; i < boardSpaceLink->link_cnt; i++) {
         boardSpaceFlag = BoardSpaceGet(0, boardSpaceLink->link[i]);
-        if (((boardSpaceFlag->flag & 0x20000000) != 0 && (BoardPlayerSizeGet(playerIdx) != 1)) || ((boardSpaceFlag->flag & 0x02000000) != 0)
+        if (((boardSpaceFlag->flag & 0x20000000) != 0 && !GatePassCheck(playerIdx)) || ((boardSpaceFlag->flag & 0x02000000) != 0)
             || ((boardSpaceFlag->flag & 0x04000000) != 0) || ((boardSpaceFlag->flag & BoardJunctionMaskGet()) != 0)) {
 
             linkCount--;
@@ -1151,9 +1168,9 @@ static void InitJunction(s32 arg0, s32 arg1, f32 arg8)
             if (_CheckFlag(FLAG_ID_MAKE(1, 11)) != 0) {
                 HuWinDispOff(temp_r29->unk_04);
             }
-            temp_r26 = BoardSpaceGet(0, arg1);
+            temp_r26 = BoardDXJunctionSpaceGet(arg0, BoardSpaceGet(0, arg1));
             BoardSpacePosGet(0, arg1, &sp68);
-            spE = BoardPlayerSizeGet(arg0);
+            spE = GatePassCheck(arg0);
 
             for (var_r27 = 0, var_r22 = var_r27; var_r22 < temp_r26->link_cnt; var_r22++) {
                 if (temp_r26->link[var_r22] != 0) {
@@ -1519,14 +1536,14 @@ static s32 ExecJunction(s32 arg0, s16 *arg1)
     memset(spE4, 0, 40);
     memset(spD0, 0, 20);
     sp30 = BoardPlayerGet(arg0);
-    var_r22 = BoardSpaceGet(0, sp30->space_curr);
+    var_r22 = BoardDXJunctionSpaceGet(arg0, BoardSpaceGet(0, sp30->space_curr));
     sp84 = BoardSpaceCountGet(0);
     BoardPlayerPosGet(arg0, &spAC);
     var_r24 = GWPlayer[arg0].port;
 
     for (var_r28 = var_r21 = 0; var_r28 < var_r22->link_cnt; var_r28++) {
         if ((BoardSpaceFlagGet(0, var_r22->link[var_r28]) & 0x06000000) == 0) {
-            if ((BoardSpaceFlagGet(0, var_r22->link[var_r28]) & 0x20000000) == 0 || (BoardPlayerSizeGet(arg0) == 1)) {
+            if ((BoardSpaceFlagGet(0, var_r22->link[var_r28]) & 0x20000000) == 0 || GatePassCheck(arg0)) {
                 spD0[var_r21++] = var_r22->link[var_r28];
             }
         }
@@ -1576,7 +1593,15 @@ static s32 ExecJunction(s32 arg0, s16 *arg1)
         }
         else if (GWPlayer[arg0].com != 0) {
             if (sp8 == 0) {
-                BoardComJunctionInputGet(arg0, &spC4, var_r21, &spE4[0]);
+                if (dxStatus[arg0].reverse) {
+                    // The CPU path finder only knows forward paths.
+                    var_f29 = spE4[BoardRandMod(var_r21)] - 90.0f;
+                    spC4.x = 50.0 * cosd(var_f29);
+                    spC4.z = 50.0 * sind(var_f29);
+                }
+                else {
+                    BoardComJunctionInputGet(arg0, &spC4, var_r21, &spE4[0]);
+                }
                 var_r20 = 0;
             }
             else if (sp8 > 6U) {

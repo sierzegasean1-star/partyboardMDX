@@ -38,6 +38,20 @@ static s8 warpImpactPlayer[4] = {-1, -1, -1, -1};
 static void WarpProcess(void);
 static void WarpKill(void);
 
+static s8 flyGuyTarget = -1;
+
+// Fly Guy: the target is thrown onto the user's space.
+void BoardDXFlyGuyExec(s32 target) {
+    flyGuyTarget = target;
+    omVibrate(target, 12, 4, 2);
+    warpProcess = HuPrcChildCreate(WarpProcess, 8195, 14336, 0, boardMainProc);
+    HuPrcDestructorSet2(warpProcess, WarpKill);
+    while (warpProcess != NULL) {
+        HuPrcVSleep();
+    }
+    flyGuyTarget = -1;
+}
+
 void BoardWarpExec(s32 player, s32 space) {
     omVibrate(player, 12, 4, 2);
     warpProcess = HuPrcChildCreate(WarpProcess, 8195, 14336, 0, boardMainProc);
@@ -54,8 +68,11 @@ void WarpProcess(void) {
     s32 warp_sound[8] = {291, 355, 419, 483, 547, 611, 675, 739};
     
     warpState = 0;
-    curr_player = GWSystem.player_curr;
+    curr_player = (flyGuyTarget != -1) ? flyGuyTarget : GWSystem.player_curr;
     HuAudFXPlay(842);
+    if (flyGuyTarget != -1) {
+        BoardCameraTargetPlayerSet(curr_player);
+    }
     BoardCameraViewSet(3);
     BoardCameraMotionWait();
     BoardPlayerMotBlendSet(curr_player, 0, 15);
@@ -69,10 +86,14 @@ void WarpProcess(void) {
         BoardTutorialHookExec(18, 0);
         boardTutorialData[0] = 0;
     }
-    BoardCharWheelInit(curr_player, 3);
-    BoardCharWheelSpeedSet(18.0f);
-    BoardCharWheelWait();
-    warpTarget = BoardCharWheelResultGet();
+    if (flyGuyTarget != -1) {
+        warpTarget = GWSystem.player_curr;
+    } else {
+        BoardCharWheelInit(curr_player, 3);
+        BoardCharWheelSpeedSet(18.0f);
+        BoardCharWheelWait();
+        warpTarget = BoardCharWheelResultGet();
+    }
     BoardCameraViewSet(1);
     BoardCameraMotionWait();
     WarpInit(curr_player);
@@ -131,7 +152,7 @@ static void WarpInit(s32 player) {
     Vec pos;
     s16 player_mdl = BoardPlayerModelGet(player);
 
-    warpSpringMdl = BoardModelCreate(DATA_MAKE_NUM(DATADIR_BOARD, 1), NULL, 0);
+    warpSpringMdl = BoardModelCreate(DATA_MAKE_NUM(DATADIR_BOARD, flyGuyTarget != -1 ? 220 : 1), NULL, 0);
     BoardSpacePosGet(0, GWPlayer[player].space_curr, &pos);
     warpYFloor = 1500.0f + pos.y;
     BoardModelLayerSet(warpSpringMdl, 2);

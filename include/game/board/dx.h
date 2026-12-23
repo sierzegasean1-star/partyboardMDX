@@ -36,28 +36,78 @@ enum {
     DX_ITEM_END
 };
 
+#define DX_SHOP_ITEMS 7
+
+#define DX_PORTRAIT_NONE 0
+#define DX_PORTRAIT_KEY 0x21
+#define DX_PORTRAIT_DUEL 0x22
+
 // Per-player effects that last until the end of the player's turn.
+enum { DX_EFFECT_OFF = 0, DX_EFFECT_BY_OTHER = 1, DX_EFFECT_BY_SELF = 2 };
+
 typedef struct DXStatus {
     s8 extraDice;
+    s8 skeleton; // Skeleton Key was used on a gate, cleared after one space
+    s8 plus;
+    s8 minus;
+    s8 speed; // DX_EFFECT_*
+    s8 slow; // chosen roll, 0 = off
+    s8 poison;
+    s8 reverse; // DX_EFFECT_*
+    s8 doubleDip; // extra items that can still be used this turn
 } DXStatus;
 
 extern DXStatus dxStatus[4];
+extern s32 dxPortrait; // replaces the Bob-omb portrait while set
+extern s8 dxRemoteEvent; // an item started the current event away from its space
+
+struct board_space;
 
 BOOL BoardDXCheck(void);
-BOOL BoardDXItemCheck(s32 item);            // item is a DX item (any)
-BOOL BoardDXItemReadyCheck(s32 item);       // item has working code in the port
+BOOL BoardDXItemCheck(s32 item);
 void BoardDXStatusClear(s32 player);
-s32 BoardDXItemPickModelGet(s32 item);      // model used in the item menu / pickup animation
-s32 BoardDXItemModelGet(s32 item);          // model used in the shop and description window
+void BoardDXStatusCancelBad(s32 player);
+
+// Item data
+s32 BoardDXItemPickModelGet(s32 item); // sprite-like model used in the item menu and pickup animation
+s32 BoardDXItemModelGet(s32 item); // model used in shops and windows
+s32 BoardDXItemNameMesGet(s32 item);
 s32 BoardDXItemSelectMesGet(s32 item);
 s32 BoardDXItemDescMesGet(s32 item);
 s32 BoardDXItemShopMesGet(s32 item);
 s32 BoardDXItemPriceGet(s32 item);
-u8 *BoardDXPriceInsertGet(s32 code);         // text for a DX price placeholder, NULL if not one
-s32 BoardDXShopItemPick(s32 rich, s32 group, s32 coins, s32 *taken, s32 numTaken);
-s32 BoardDXComItemWeightGet(s32 item);
+u8 *BoardDXPriceInsertGet(s32 code); // text for a DX price placeholder, NULL if not one
+
+// Shops, Item Spaces, bags
+void BoardDXShopItemsGet(s32 player, s32 *items);
+s32 BoardDXShopPriceMinGet(void);
+s32 BoardDXSpaceItemPick(s32 player);
+s32 BoardDXSpaceMultiItemPick(void);
+BOOL BoardDXItemRareCheck(s32 item);
+s32 BoardDXBagItemPick(BOOL fromShop);
+s32 BoardDXSphereItemPick(void);
+
+// CPU players
+s32 BoardDXComItemWeightGet(s32 player, s32 item);
 s32 BoardDXComUseItemGet(s32 player);
+s32 BoardDXComTargetGet(s32 player, s32 item);
+
+// Turn flow
+void BoardDXItemUseStart(s32 player, s32 item); // effects shared by every item, called before the item runs
+void BoardDXRollStart(s32 player); // re-enables the item button after Double Dip and friends
+s32 BoardDXRollValueGet(s32 player, s32 value);
+struct board_space *BoardDXJunctionSpaceGet(s32 player, struct board_space *space);
+void BoardDXGateKeyExec(s32 player);
+BOOL BoardDXMinigameKeyExec(s32 player, s32 space);
+void BoardDXWinExec(s32 mess, s32 player);
+void BoardDXResumeSet(s32 player);
+BOOL BoardDXResumeCheck(void);
+void BoardDXResumeClear(void);
+
+// Dueling Swords
+void BoardDXDuelExec(s32 player);
+BOOL BoardDXDuelReturnExec(void);
+
 void BoardDXTestTurnStart(s32 player);
-void BoardDXItemExec(s32 player, s32 item);
 
 #endif

@@ -9,6 +9,12 @@
 #include "game/board/model.h"
 #include "game/board/player.h"
 #include "game/board/dx.h"
+#include "game/board/audio.h"
+#include "game/board/bowser.h"
+#include "game/board/fortune.h"
+#include "game/board/shop.h"
+#include "game/board/space.h"
+#include "game/board/warp.h"
 #include "game/board/space.h"
 #include "game/board/star.h"
 #include "game/board/ui.h"
@@ -99,6 +105,8 @@ static void RestoreItemMega(void);
 static void RestoreItemMiniSuper(void);
 static void RestoreItemMegaSuper(void);
 static void RestoreItemBowser(void);
+static void ExecItemDX(void);
+s32 BoardBlockExec(s32 player);
 
 static Vec booBallScale;
 static Vec booBallPos;
@@ -185,16 +193,11 @@ void BoardItemPlayerRestore(s32 arg0, s32 arg1)
     HuPrcDestructorSet2(itemProc, RestoreDestroy);
 }
 
-static void ExecItemDX(void)
-{
-    BoardDXItemExec(currItemRestore, currItem);
-    HuPrcEnd();
-}
-
 static void ItemProcess(void)
 {
     void (*temp_r31)(void) = BoardDXItemCheck(currItem) ? ExecItemDX : itemFuncTbl[currItem];
 
+    BoardDXItemUseStart(currItemRestore, currItem);
     HuPrcChildCreate(temp_r31, 0x2003, 0x1000, 0, HuPrcCurrentGet());
     HuPrcChildWatch();
     HuPrcEnd();
@@ -720,6 +723,9 @@ static void ExecItemHammer(void)
     else {
         BoardPlayerAutoSizeSet(temp_r27, 1);
     }
+    if (BoardDXCheck()) {
+        dxStatus[temp_r27].poison = 1;
+    }
     HuPrcSleep(30);
     BoardUiInlineFunc02();
     BoardModelKill(suitMdl);
@@ -763,16 +769,21 @@ static void ExecItemPipe(void)
     HuAudFXPlay(0x350);
     ItemShowProc(NULL, NULL);
     for (var_r31 = 0; var_r31 < 2; var_r31++) {
-        sp30[var_r31] = BoardModelCreate(itemMdlTbl[currItem], NULL, 1);
+        sp30[var_r31] = BoardModelCreate(currItem == DX_ITEM_SUPER_WARP_PIPE ? DATA_MAKE_NUM(DATADIR_BOARD, 210) : itemMdlTbl[currItem], NULL, 1);
         BoardModelLayerSet(sp30[var_r31], 2);
         sp9C.x = sp9C.z = 2.0f;
         sp9C.y = 0.0f;
         BoardModelScaleSetV(sp30[var_r31], &sp9C);
         BoardModelVisibilitySet(sp30[var_r31], 0);
     }
-    BoardCharWheelInit(currItemRestore, 3);
-    BoardCharWheelWait();
-    temp_r26 = BoardCharWheelResultGet();
+    if (currItem == DX_ITEM_SUPER_WARP_PIPE) {
+        temp_r26 = ItemGetTarget();
+    }
+    else {
+        BoardCharWheelInit(currItemRestore, 3);
+        BoardCharWheelWait();
+        temp_r26 = BoardCharWheelResultGet();
+    }
     sp2C[0] = currItemRestore;
     sp2C[1] = temp_r26;
     for (var_r31 = 0; var_r31 < 2; var_r31++) {
@@ -954,6 +965,27 @@ static void ExecItemPipe(void)
     }
 }
 
+// The Gaddbrush copies the target's items over the player's own. Items that would snowball become Mushrooms.
+static void GaddbrushCopy(s32 player, s32 target)
+{
+    s32 i;
+
+    for (i = 0; i < 3; i++) {
+        BoardPlayerItemRemove(player, 0);
+    }
+    for (i = 0; i < 3; i++) {
+        s32 item = GWPlayer[target].items[i];
+
+        if (item == BOARD_ITEM_NONE) {
+            continue;
+        }
+        if (item == DX_ITEM_GADDBRUSH || item == DX_ITEM_WACKY_WATCH || item == DX_ITEM_BARTER_BOX) {
+            item = DX_ITEM_MUSHROOM;
+        }
+        BoardPlayerItemAdd(player, item);
+    }
+}
+
 static void ExecItemSwap(void)
 {
     Vec sp1A4[3];
@@ -986,15 +1018,33 @@ static void ExecItemSwap(void)
     s8 var_r21;
     Mtx sp108;
     Mtx spD8;
+    s32 mainFile;
+    s32 cardFile;
 
     HuAudFXPlay(0x350);
     ItemShowProc(NULL, NULL);
-    BoardCharWheelInit(currItemRestore, 3);
-    BoardCharWheelWait();
-    temp_r24 = BoardCharWheelResultGet();
-    suitMdl = BoardModelCreate(itemMdlTbl[currItem], NULL, 0);
+    if (currItem == DX_ITEM_BARTER_BOX) {
+        temp_r24 = ItemGetTarget();
+        mainFile = BoardDXItemModelGet(currItem);
+        cardFile = DATA_MAKE_NUM(DATADIR_BOARD, 0xD0);
+    }
+    else {
+        BoardCharWheelInit(currItemRestore, 3);
+        BoardCharWheelWait();
+        temp_r24 = BoardCharWheelResultGet();
+        if (currItem == DX_ITEM_GADDBRUSH) {
+            mainFile = BoardDXItemModelGet(currItem);
+            cardFile = DATA_MAKE_NUM(DATADIR_BOARD, 0xD1);
+        }
+        else {
+            mainFile = cardFile = itemMdlTbl[currItem];
+        }
+    }
+    suitMdl = BoardModelCreate(mainFile, NULL, 0);
     BoardModelLayerSet(suitMdl, 7);
-    BoardModelAttrSet(suitMdl, 0x400000);
+    if (!BoardDXItemCheck(currItem)) {
+        BoardModelAttrSet(suitMdl, 0x400000);
+    }
     sp9C.x = sp9C.y = sp9C.z = 0.0f;
     sp9C.y = 45.0f;
     HuAudFXPlay(0x364);
@@ -1053,13 +1103,13 @@ static void ExecItemSwap(void)
     Hu3DMtxRotGet(spD8, &sp48);
     sp3C.x = sp48.x;
     for (var_r31 = 0; var_r31 < var_r28 / 2; var_r31++) {
-        temp_r29 = sp54[var_r31] = BoardModelCreate(itemMdlTbl[currItem], NULL, 1);
+        temp_r29 = sp54[var_r31] = BoardModelCreate(cardFile, NULL, 1);
         BoardModelLayerSet(temp_r29, 6);
         BoardModelPassSet(temp_r29, 0);
         BoardModelRotSetV(temp_r29, &sp3C);
         BoardModelVisibilitySet(temp_r29, 0);
         BoardModelAttrSet(temp_r29, 0x400000);
-        temp_r29 = sp54[var_r31 + 3] = BoardModelCreate(itemMdlTbl[currItem], NULL, 1);
+        temp_r29 = sp54[var_r31 + 3] = BoardModelCreate(cardFile, NULL, 1);
         BoardModelLayerSet(temp_r29, 6);
         BoardModelPassSet(temp_r29, 0);
         BoardModelRotSetV(temp_r29, &sp3C);
@@ -1078,7 +1128,7 @@ static void ExecItemSwap(void)
     for (var_r31 = 0; var_r31 < var_r28 / 2; var_r31++) {
         HuAudFXPlay(0x319);
         BoardModelVisibilitySet(sp54[var_r31], 1);
-        BoardModelVisibilitySet(sp54[var_r31 + 3], 1);
+        BoardModelVisibilitySet(sp54[var_r31 + 3], currItem != DX_ITEM_GADDBRUSH);
         sp1A4[var_r31] = sp180[var_r31] = spB4;
         Hu3D2Dto3D(&sp15C[var_r31], 1, &sp84);
         Hu3D2Dto3D(&sp138[var_r31], 1, &sp78);
@@ -1117,16 +1167,21 @@ static void ExecItemSwap(void)
         BoardModelPosSetV(sp54[var_r31], &sp1A4[var_r31]);
         BoardModelPosSetV(sp54[var_r31 + 3], &sp180[var_r31]);
     }
-    for (var_r31 = 0; var_r31 < 3; var_r31++) {
-        spC0[var_r31] = BoardPlayerItemRemove(currItemRestore, 0);
-        spC0[var_r31 + 3] = BoardPlayerItemRemove(temp_r24, 0);
+    if (currItem == DX_ITEM_GADDBRUSH) {
+        GaddbrushCopy(currItemRestore, temp_r24);
     }
-    for (var_r31 = 0; var_r31 < 3; var_r31++) {
-        if (spC0[var_r31 + 3] != -1) {
-            BoardPlayerItemAdd(currItemRestore, spC0[var_r31 + 3]);
+    else {
+        for (var_r31 = 0; var_r31 < 3; var_r31++) {
+            spC0[var_r31] = BoardPlayerItemRemove(currItemRestore, 0);
+            spC0[var_r31 + 3] = BoardPlayerItemRemove(temp_r24, 0);
         }
-        if (spC0[var_r31] != -1) {
-            BoardPlayerItemAdd(temp_r24, spC0[var_r31]);
+        for (var_r31 = 0; var_r31 < 3; var_r31++) {
+            if (spC0[var_r31 + 3] != -1) {
+                BoardPlayerItemAdd(currItemRestore, spC0[var_r31 + 3]);
+            }
+            if (spC0[var_r31] != -1) {
+                BoardPlayerItemAdd(temp_r24, spC0[var_r31]);
+            }
         }
     }
     for (var_r31 = (var_r28 / 2) - 1; var_r31 >= 0; var_r31--) {
@@ -1284,7 +1339,7 @@ static void ExecItemLight(void)
     HuAudFXPlay(0x350);
     ItemShowProc(NULL, NULL);
     BoardWinCreateChoice(2, MAKE_MESSID(18, 15), -1, 0);
-    BoardWinInsertMesSet(MAKE_MESSID(8, 8), 3);
+    BoardWinInsertMesSet(currItem == DX_ITEM_DOUBLE_STAR_CARD ? BoardDXItemNameMesGet(currItem) : MAKE_MESSID(8, 8), 3);
     if (GWPlayer[currItemRestore].com) {
         BoardComKeySetRight();
     }
@@ -1293,6 +1348,7 @@ static void ExecItemLight(void)
     BoardWinKill();
     if (temp_r31 == -1 || temp_r31 == 0) {
         BoardPlayerItemAdd(boardItemUser, currItem);
+        dxStatus[currItemRestore].doubleDip++; // keeping it does not use up the turn's item
     }
     HuPrcKill(NULL);
     while (1) {
@@ -2578,6 +2634,8 @@ static void ExecItemBagShow(void)
     }
 }
 
+static s8 plunderTarget;
+
 static void ExecItemBag(void)
 {
     UnkItemShowProcStruct sp3C;
@@ -2596,20 +2654,21 @@ static void ExecItemBag(void)
     u16 var_r25;
     Process *temp_r29;
     Process *temp_r24;
+    BOOL plunder = currItem == DX_ITEM_PLUNDER_CHEST;
 
     for (i = 0; i < 3; i++) {
         if (itemBagItems[i] == -1) {
-            itemBagItems[i] = rand8() % 13;
+            itemBagItems[i] = BoardDXCheck() ? BoardDXBagItemPick(FALSE) : rand8() % 13;
         }
     }
     temp_r23 = GWPlayer[currItemRestore].port;
-    suitMdl = BoardModelCreate(itemMdlTbl[currItem], NULL, 1);
+    suitMdl = BoardModelCreate(plunder ? BoardDXItemModelGet(currItem) : itemMdlTbl[currItem], NULL, 1);
     BoardModelLayerSet(suitMdl, 2);
     BoardCameraRotGet(&sp18);
     BoardModelRotYSet(suitMdl, sp18.y);
-    temp_r27 = var_r30 = 3 - BoardPlayerItemCount(currItemRestore);
+    temp_r27 = var_r30 = plunder ? 1 : 3 - BoardPlayerItemCount(currItemRestore);
     for (i = 0; i < temp_r27; i++) {
-        sp8[i] = BoardModelCreate(itemMdlTbl[itemBagItems[i]], NULL, 1);
+        sp8[i] = BoardModelCreate(BoardDXItemCheck(itemBagItems[i]) ? BoardDXItemModelGet(itemBagItems[i]) : itemMdlTbl[itemBagItems[i]], NULL, 1);
         if (itemBagItems[i] == 0xB) {
             BoardModelAttrSet(sp8[i], 0x40000001);
         }
@@ -2667,6 +2726,9 @@ static void ExecItemBag(void)
                 HuPrcVSleep();
             }
             HuPrcChildWatch();
+            if (plunder) {
+                BoardPlayerItemRemove(plunderTarget, BoardPlayerItemFind(plunderTarget, itemBagItems[0]));
+            }
             BoardPlayerItemAdd(currItemRestore, itemBagItems[var_r30]);
             BoardPlayerMotionShiftSet(currItemRestore, 1, 0.0f, 10.0f, HU3D_MOTATTR_LOOP);
             HuPrcSleep(10);
@@ -2795,4 +2857,315 @@ static void RestoreItemBowser(void)
     while (1) {
         HuPrcVSleep();
     }
+}
+
+
+// ---------------------------------------------------------------- Mario Party 4 DX items
+
+// Lets the player pick one of the choices in mess. withNames fills in all four characters. CPU players take pick.
+static s32 DXChoiceExec(s32 mess, BOOL withNames, s32 pick)
+{
+    s32 key[4];
+    float size[2];
+    s16 window;
+    s32 choice;
+    s32 port = GWPlayer[currItemRestore].port;
+    s32 delay;
+    s32 i, j;
+
+    if (withNames) {
+        for (i = 0; i < 4; i++) {
+            HuWinInsertMesSizeGet(GWPlayerCfg[i].character, i);
+        }
+    }
+    HuWinMesMaxSizeGet(1, size, mess);
+    window = HuWinCreate(-10000.0f, -10000.0f, size[0], size[1], 0);
+    if (withNames) {
+        for (i = 0; i < 4; i++) {
+            HuWinInsertMesSet(window, GWPlayerCfg[i].character, i);
+        }
+    }
+    HuWinMesSet(window, mess);
+    if (GWPlayer[currItemRestore].com) {
+        HuWinDisablePlayerSet(window, 0xF);
+        delay = GWMessDelayGet();
+        for (i = 0; i <= pick; i++) {
+            for (j = 0; j < 4; j++) {
+                key[j] = 0;
+            }
+            key[port] = i == pick ? 0x100 : 4;
+            HuWinComKeyWait(key[0], key[1], key[2], key[3], delay);
+        }
+    }
+    else {
+        winData[window].active_pad = 1 << port;
+    }
+    HuWinAttrSet(window, 0x10);
+    HuWinMesSpeedSet(window, 0);
+    do {
+        choice = HuWinChoiceGet(window, 0);
+    } while (choice < 0);
+    HuWinKill(window);
+    return choice;
+}
+
+static s32 DXTargetGet(BOOL allowSelf)
+{
+    s32 target;
+
+    if (allowSelf) {
+        target = DXChoiceExec(MAKE_MESSID(0x37, 0x7A), TRUE, BoardDXComTargetGet(currItemRestore, currItem));
+    }
+    else if (GWPlayer[currItemRestore].com) {
+        target = BoardDXComTargetGet(currItemRestore, currItem);
+    }
+    else {
+        target = ItemGetTarget();
+    }
+    OSReport("DX target: player %d\n", target);
+    return target;
+}
+
+// Gives a player a dice effect along with a startled voice line.
+static void DXEffectSound(s32 player)
+{
+    PlayerFXPlay(player, 0x12F);
+}
+
+// The player drops through the block and lands on a random space.
+static void DXWarpBlockExec(void)
+{
+    s32 player = currItemRestore;
+    s32 count = BoardSpaceCountGet(0);
+    s32 space;
+    s16 model;
+    Vec pos, scale;
+    float velocity;
+    s32 i;
+
+    do {
+        space = BoardRandMod(count) + 1;
+    } while (BoardSpaceTypeGet(0, space) == 0 || space == GWPlayer[player].space_curr);
+    HuAudFXPlay(0x350);
+    ItemShowProc(NULL, NULL);
+    model = BoardModelCreate(DATA_MAKE_NUM(DATADIR_BOARD, 211), NULL, 1);
+    BoardModelLayerSet(model, 2);
+    BoardPlayerPosGet(player, &pos);
+    BoardModelPosSetV(model, &pos);
+    scale.x = scale.z = 2.0f;
+    scale.y = 0.0f;
+    HuAudFXPlay(0x318);
+    for (i = 0; i < 60; i++) {
+        scale.y += 2.0f / 60.0f;
+        BoardModelScaleSetV(model, &scale);
+        pos.y += 200.0f / 60.0f;
+        BoardPlayerPosSetV(player, &pos);
+        HuPrcVSleep();
+    }
+    HuPrcSleep(10);
+    HuAudFXPlay(0x35A);
+    omVibrate(player, 12, 4, 2);
+    velocity = 5.0f;
+    for (i = 0; i < 24; i++) {
+        pos.y -= velocity;
+        velocity *= 1.08f;
+        BoardPlayerPosSetV(player, &pos);
+        HuPrcVSleep();
+    }
+    WipeColorSet(0, 0, 0);
+    WipeCreate(WIPE_MODE_OUT, WIPE_TYPE_NORMAL, 30);
+    while (WipeStatGet() != 0) {
+        HuPrcVSleep();
+    }
+    BoardModelKill(model);
+    BoardCameraMoveSet(0);
+    BoardPlayerMoveAwayStartCurr(GWPlayer[player].space_curr, 0);
+    GWPlayer[player].space_curr = space;
+    BoardSpacePosGet(0, space, &pos);
+    pos.y += 700.0f;
+    BoardPlayerPosSetV(player, &pos);
+    BoardCameraTargetSpaceSet(space);
+    HuPrcSleep(2);
+    BoardPlayerMotionStart(player, 4, 0);
+    WipeCreate(WIPE_MODE_IN, WIPE_TYPE_NORMAL, 30);
+    while (WipeStatGet() != 0) {
+        HuPrcVSleep();
+    }
+    BoardCameraMoveSet(1);
+    velocity = 4.0f;
+    for (i = 700; i > 0;) {
+        velocity += 1.0f;
+        i -= velocity;
+        pos.y -= velocity;
+        if (i <= 0) {
+            BoardSpacePosGet(0, space, &pos);
+        }
+        BoardPlayerPosSetV(player, &pos);
+        HuPrcVSleep();
+    }
+    HuAudFXPlay(829);
+    BoardPlayerIdleSet(player);
+    BoardCameraTargetPlayerSet(player);
+    HuPrcSleep(20);
+}
+
+static void ExecItemDX(void)
+{
+    s32 player = currItemRestore;
+    DXStatus *status = &dxStatus[player];
+    s32 target;
+    s32 i;
+
+    switch (currItem) {
+        case DX_ITEM_MUSHROOM:
+            status->extraDice += 1;
+            BoardDXStatusCancelBad(player);
+            break;
+        case DX_ITEM_GOLDEN_MUSHROOM:
+            status->extraDice += 2;
+            BoardDXStatusCancelBad(player);
+            break;
+        case DX_ITEM_PLUS_BLOCK:
+            status->extraDice += 1;
+            status->plus = 1;
+            BoardDXStatusCancelBad(player);
+            break;
+        case DX_ITEM_MINUS_BLOCK:
+            target = DXTargetGet(TRUE);
+            dxStatus[target].minus = 1;
+            DXEffectSound(target);
+            break;
+        case DX_ITEM_SPEED_BLOCK:
+            target = DXTargetGet(TRUE);
+            dxStatus[target].poison = 0;
+            if (target == player) {
+                BoardDXStatusCancelBad(player);
+            }
+            dxStatus[target].speed = target == player ? DX_EFFECT_BY_SELF : DX_EFFECT_BY_OTHER;
+            DXEffectSound(target);
+            break;
+        case DX_ITEM_SLOW_BLOCK:
+            i = DXChoiceExec(MAKE_MESSID(0x37, 0x7B), FALSE, BoardRandMod(5)) + 1;
+            BoardDXStatusCancelBad(player);
+            status->speed = DX_EFFECT_OFF;
+            status->slow = i;
+            break;
+        case DX_ITEM_POISON_MUSHROOM:
+            target = DXTargetGet(TRUE);
+            dxStatus[target].poison = 1;
+            dxStatus[target].speed = DX_EFFECT_OFF;
+            DXEffectSound(target);
+            break;
+        case DX_ITEM_POISON_SHROOM_BUNCH:
+            for (i = 0; i < 4; i++) {
+                if (i != player) {
+                    dxStatus[i].poison = 1;
+                    dxStatus[i].speed = DX_EFFECT_OFF;
+                    DXEffectSound(i);
+                }
+            }
+            break;
+        case DX_ITEM_REVERSE_MUSHROOM:
+            target = DXTargetGet(TRUE);
+            dxStatus[target].reverse = target == player ? DX_EFFECT_BY_SELF : DX_EFFECT_BY_OTHER;
+            DXEffectSound(target);
+            break;
+        case DX_ITEM_DOUBLE_DIP:
+            status->doubleDip += 2;
+            break;
+        case DX_ITEM_SUPER_WARP_PIPE:
+            ExecItemPipe();
+            break;
+        case DX_ITEM_BARTER_BOX:
+        case DX_ITEM_GADDBRUSH:
+            ExecItemSwap();
+            break;
+        case DX_ITEM_DOUBLE_STAR_CARD:
+            ExecItemLight();
+            break;
+        case DX_ITEM_WARP_BLOCK:
+            DXWarpBlockExec();
+            break;
+        case DX_ITEM_PLUNDER_CHEST:
+            plunderTarget = DXTargetGet(FALSE);
+            i = BoardPlayerItemCount(plunderTarget);
+            if (i > 0) {
+                itemBagItems[0] = GWPlayer[plunderTarget].items[BoardRandMod(i)];
+                itemBagItems[1] = itemBagItems[2] = BOARD_ITEM_MINI_MUSHROOM;
+                ExecItemBag();
+            }
+            break;
+        case DX_ITEM_HIDDEN_BLOCK_CARD:
+            BoardBlockExec(player);
+            break;
+        case DX_ITEM_CELLULAR_SHOPPER:
+            dxRemoteEvent = 1;
+            BoardShopExec(player, GWPlayer[player].space_curr);
+            dxRemoteEvent = 0;
+            break;
+        case DX_ITEM_BOWSER_PHONE:
+            target = DXTargetGet(TRUE);
+            BoardCameraTargetPlayerSet(target);
+            BoardCameraMotionWait();
+            dxRemoteEvent = 1;
+            GWSystem.player_curr = target; // the camera and Bowser follow the current player
+            BoardBowserExec(target, GWPlayer[target].space_curr);
+            GWSystem.player_curr = player;
+            dxRemoteEvent = 0;
+            GWSystem.bowser_event = 0xF;
+            BoardCameraTargetPlayerSet(player);
+            BoardCameraViewSet(2);
+            BoardCameraMotionWait();
+            break;
+        case DX_ITEM_FLY_GUY:
+            BoardDXFlyGuyExec(DXTargetGet(FALSE));
+            BoardCameraTargetPlayerSet(player);
+            BoardCameraViewSet(2);
+            BoardCameraMotionWait();
+            break;
+        case DX_ITEM_CHANCE_CHARM:
+            dxRemoteEvent = 1;
+            BoardDXResumeSet(player);
+            BoardFortuneExec(player, GWPlayer[player].space_curr);
+            dxRemoteEvent = 0;
+            if (_CheckFlag(FLAG_ID_MAKE(1, 5))) {
+                HuPrcSleep(-1); // leaving for the Chance Time stage
+            }
+            BoardDXResumeClear();
+            break;
+        case DX_ITEM_DUELING_SWORDS:
+            BoardDXDuelExec(player);
+            BoardMusStartBoard();
+            break;
+        case DX_ITEM_WACKY_WATCH:
+            GWSystem.turn = GWSystem.max_turn > 5 ? GWSystem.max_turn - 5 : 1;
+            BoardMusStart(0, 10, 127, 0);
+            BoardWinCreate(0, MAKE_MESSID(0x37, 0x79), -1);
+            BoardWinWait();
+            BoardWinKill();
+            break;
+        case DX_ITEM_SKELETON_KEY:
+            dxPortrait = DX_PORTRAIT_KEY;
+            BoardWinCreateChoice(1, MAKE_MESSID(0x37, 0x80), 1, 1);
+            if (GWPlayer[player].com) {
+                BoardComKeySetDown();
+            }
+            else {
+                BoardWinPlayerSet(player);
+            }
+            BoardWinWait();
+            i = BoardWinChoiceGet();
+            BoardWinKill();
+            if (i == 0) {
+                BoardDXWinExec(MAKE_MESSID(0x37, 0x82), player);
+            }
+            else {
+                BoardPlayerItemAdd(boardItemUser, currItem);
+                status->doubleDip++;
+                BoardDXWinExec(MAKE_MESSID(0x37, 0x81), player);
+            }
+            dxPortrait = DX_PORTRAIT_NONE;
+            break;
+    }
+    HuPrcEnd();
 }

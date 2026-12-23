@@ -4,6 +4,8 @@
 #include "game/object.h"
 #include "game/board/main.h"
 #include "game/board/player.h"
+#include "game/board/dx.h"
+#include "game/board/ui.h"
 #include "game/board/ui.h"
 #include "game/board/model.h"
 
@@ -71,6 +73,24 @@ static s32 CheckBox(void);
 static void StartItemGive(s32 arg0);
 static void ShowItemMdl(void);
 static void WaitItemGive(void);
+
+// "You got a <item>." in the game's own text encoding.
+static void DXItemMessExec(void) {
+    static char mess[] = "\x0BYou\x10got\x10" "a\x10\x1E\x05\x1F\x01\x1E\x08\x85\xFF";
+    static char messAll[] = "\x0BYou\x10got\x10\x1E\x07" "all\x10the\x10items\x10you\ncan\x10" "carry\xC2\xFF";
+    BOOL all = itemResult == BOARD_ITEM_ITEM_BAG;
+
+    if (BoardDXItemRareCheck(itemResult)) {
+        HuAudSStreamPlay(10);
+    }
+    BoardWinCreate(0, MAKE_MESSID(5, 2), -1);
+    BoardWinMessSetPtr(MAKE_MESSID_PTR(all ? messAll : mess));
+    if (!all) {
+        BoardWinInsertMesSet(BoardDXItemCheck(itemResult) ? BoardDXItemNameMesGet(itemResult) : MAKE_MESSID(8, itemResult + 0x0E), 0);
+    }
+    BoardWinWait();
+    BoardWinKill();
+}
 
 static void MushroomMain(void) {
     Vec sp14[2];
@@ -170,9 +190,14 @@ static void MushroomMain(void) {
             
             BoardPlayerMotionShiftSet(curPlayer, 0xC, 0.0f, 4.0f, HU3D_MOTATTR_NONE);
             HuPrcSleep(4);
-            BoardWinCreate(0, var_r27, -1);
-            BoardWinWait();
-            BoardWinKill();
+            if (BoardDXCheck()) {
+                DXItemMessExec();
+            }
+            else {
+                BoardWinCreate(0, var_r27, -1);
+                BoardWinWait();
+                BoardWinKill();
+            }
             MarkKillBox();
             BoardPlayerMotionEndWait(curPlayer);
             BoardPlayerIdleSet(curPlayer);
@@ -394,7 +419,13 @@ static void InitBox(s32 arg0) {
         itemResult = (boardTutorialData[0] ^ 1);
         var_r29 = 0;
     }
-    itemMdl = BoardModelCreate(sp8[itemResult], NULL, 0);
+    if (BoardDXCheck()) {
+        itemResult = BoardDXSpaceItemPick(arg0);
+        itemMdl = BoardModelCreate(BoardItemModelGet(itemResult), NULL, 0);
+    }
+    else {
+        itemMdl = BoardModelCreate(sp8[itemResult], NULL, 0);
+    }
     BoardModelVisibilitySet(itemMdl, 0);
     temp_r31 = OM_GET_WORK_PTR(boxObj[var_r29], boxObjWork);
     BoardModelScaleSet(temp_r31->unk_02, 1.5f, 1.5f, 1.5f);
@@ -507,7 +538,17 @@ static void DoItemGive(omObjData* arg0) {
         if (sp10.y > sp28.y) {
             BoardModelVisibilitySet(itemMdl, 0);
             HuAudFXPlay(0x30D);
-            BoardPlayerItemAdd(temp_r31->unk00_field1, sp8[itemResult]);
+            if (!BoardDXCheck()) {
+                BoardPlayerItemAdd(temp_r31->unk00_field1, sp8[itemResult]);
+            }
+            else if (itemResult == BOARD_ITEM_ITEM_BAG) {
+                while (BoardPlayerItemCount(temp_r31->unk00_field1) < 3) {
+                    BoardPlayerItemAdd(temp_r31->unk00_field1, BoardDXSpaceMultiItemPick());
+                }
+            }
+            else {
+                BoardPlayerItemAdd(temp_r31->unk00_field1, itemResult);
+            }
             temp_r31->unk00_field2 = 1;
         }
         /* fallthrough */

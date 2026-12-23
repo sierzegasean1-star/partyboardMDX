@@ -1035,8 +1035,24 @@ static void ItemUseTeamProc(s32 arg0)
     }
 }
 
+static s32 cardCount;
+
+static s32 CardCountGet(void)
+{
+    s32 count = 0;
+    s32 i;
+
+    for (i = 0; i < ARRAY_COUNT(GWPlayer->items); i++) {
+        if (GWPlayer[itemPlayer].items[i] == DX_ITEM_DOUBLE_STAR_CARD) {
+            count++;
+        }
+    }
+    return count;
+}
+
 static void ItemUseProc(void)
 {
+    BOOL uiHidden = FALSE;
     s32 var_r24;
     s16 temp_r23;
     s32 var_r25;
@@ -1059,6 +1075,7 @@ static void ItemUseProc(void)
             var_r25++;
         }
     }
+    cardCount = CardCountGet();
     temp_r23 = GWPlayer[itemPlayer].space_curr;
     ItemUseTeamProc(1);
     BoardFilterFadeInit(30, 0xA0);
@@ -1084,7 +1101,14 @@ static void ItemUseProc(void)
                 BoardMakeRandomItem();
                 break;
             case 11:
+            case DX_ITEM_BOWSER_PHONE:
+            case DX_ITEM_HIDDEN_BLOCK_CARD:
+            case DX_ITEM_CELLULAR_SHOPPER:
+            case DX_ITEM_CHANCE_CHARM:
+            case DX_ITEM_FLY_GUY:
+            case DX_ITEM_DUELING_SWORDS:
                 SetItemUIStatus(3);
+                uiHidden = TRUE;
                 break;
             case 12:
                 SetItemUIStatus(3);
@@ -1103,7 +1127,7 @@ static void ItemUseProc(void)
         }
         FinishItemUse(temp_r23, var_r25);
     }
-    if (itemUsed != BOARD_ITEM_BOOS_CRYSTAL_BALL && itemUsed != BOARD_ITEM_MAGIC_LAMP) {
+    if (itemUsed != BOARD_ITEM_BOOS_CRYSTAL_BALL && itemUsed != BOARD_ITEM_MAGIC_LAMP && !uiHidden) {
         SetItemUIStatus(3);
     }
     while (itemPickObj) {
@@ -1117,6 +1141,10 @@ static void ItemUseProc(void)
 
 static void FinishItemUse(s16 arg0, s32 arg1)
 {
+    if (itemUsed == DX_ITEM_DOUBLE_STAR_CARD && CardCountGet() == cardCount) {
+        itemUsed = BOARD_ITEM_NONE;
+    }
+
     s32 var_r30;
     s32 i;
     s16 temp_r29;
@@ -1170,6 +1198,13 @@ void BoardMakeRandomItem(void)
     s32 chosenItemIndex;
     s32 i;
 
+    if (BoardDXCheck()) {
+        for (i = 0; i < ARRAY_COUNT(itemRandTbl); i++) {
+            itemRandTbl[i] = BoardDXBagItemPick(!itemUseProc);
+        }
+        BoardItemBagItemSet(itemRandTbl);
+        return;
+    }
     for (i = 0; i < ARRAY_COUNT(itemRandTbl); i++) {
         chosenItemIndex = BoardRandMod(BOARD_ITEMS_END);
         if (chosenItemIndex != BOARD_ITEM_BOWSER_SUIT && chosenItemIndex != BOARD_ITEM_ITEM_BAG) {
@@ -1684,6 +1719,9 @@ static void UpdateItemPickup(omObjData *arg0)
                 BoardModelScaleGet(itemMdlId[var_r29][var_r28], &sp44);
                 itemUsed = GWPlayer[var_r29].items[var_r28];
                 boardItemUser = var_r29;
+                if (itemUsed == DX_ITEM_MYSTERY_SPHERE) {
+                    itemUsed = BoardDXSphereItemPick();
+                }
                 itemPickupMdlId = BoardModelCreate(ItemPickModelGet(itemUsed), NULL, 0);
                 BoardModelPosSetV(itemPickupMdlId, &sp50);
                 BoardModelRotSetV(itemPickupMdlId, &sp38);

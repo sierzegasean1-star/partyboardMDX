@@ -1,6 +1,7 @@
 #include "game/board/main.h"
 #include "game/board/model.h"
 #include "game/board/player.h"
+#include "game/board/dx.h"
 #include "game/board/tutorial.h"
 #include "game/board/audio.h"
 #include "game/board/ui.h"
@@ -84,7 +85,9 @@ void BoardFortuneExec(s32 player, s32 space)
 	while(fortuneProc) {
 		HuPrcVSleep();
 	}
-	GWPlayer[player].color = 3;
+	if(!dxRemoteEvent) {
+		GWPlayer[player].color = 3;
+	}
 }
 
 static void FortuneExec(void)

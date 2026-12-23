@@ -1,3 +1,4 @@
+#include <stdlib.h>
 #include "game/board/com.h"
 #include "game/gamework.h"
 #include "game/gamework_data.h"
@@ -271,7 +272,7 @@ s32 BoardComItemWeightGet(s32 player, s32 item) {
     s32 i;
 
     if (BoardDXItemCheck(item)) {
-        return BoardDXComItemWeightGet(item);
+        return BoardDXComItemWeightGet(player, item);
     }
     for (i = 0; i < SHOP_ITEMS_END; i++) {
         if (item == comItemPreferTbl[GWPlayer[player].character][i]) {
@@ -363,7 +364,7 @@ static s32 ChooseUseItem(s32 player) {
             }
         }
     }
-    if (weight == 100) {
+    if (weight == 100 || (BoardDXCheck() && BoardDXComUseItemGet(player) != -1 && (getenv("PARTYBOARD_DX_TEST") || BoardRandMod(2)))) {
         useItem = BoardDXComUseItemGet(player);
         if (useItem != -1) {
             itemUse = useItem;

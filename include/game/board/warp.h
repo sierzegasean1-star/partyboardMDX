@@ -5,5 +5,6 @@
 #include "game/wipe.h"
 
 void BoardWarpExec(s32 player, s32 space);
+void BoardDXFlyGuyExec(s32 target);
 
 #endif

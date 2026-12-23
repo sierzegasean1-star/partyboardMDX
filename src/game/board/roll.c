@@ -71,6 +71,7 @@ static s32 tutorialRoll[3];
 static s8 diceValue[3];
 static s8 rollPlayer;
 static s8 numDice;
+static s8 dxExtraDice;
 static s8 inputTimer;
 static s8 maxRoll;
 static s8 destMode;
@@ -118,11 +119,10 @@ s32 BoardRollExec(s32 playerNo)
             numDice = 3;
             break;
     }
+    dxExtraDice = 0;
     if (BoardDXCheck()) {
-        numDice += dxStatus[playerNo].extraDice;
-        if (numDice > 3) {
-            numDice = 3;
-        }
+        numDice = 1 + dxStatus[playerNo].extraDice;
+        BoardDXRollStart(playerNo);
     }
     if (BoardPlayerSizeGet(playerNo) == 1) {
         diceSize = 1;
@@ -131,9 +131,17 @@ s32 BoardRollExec(s32 playerNo)
     else if (BoardPlayerSizeGet(playerNo) == 2) {
         diceSize = 2;
         maxRoll = 10;
-        if (BoardMegaDoubleDiceCheck() != 0) {
+        if (BoardMegaDoubleDiceCheck() != 0 && numDice < 2) {
             numDice = 2;
         }
+        dxStatus[playerNo].poison = 0;
+    }
+    if (dxStatus[playerNo].poison && !dxStatus[playerNo].speed && !dxStatus[playerNo].slow) {
+        maxRoll = 3;
+    }
+    if (numDice > 3) { // only three dice fit on screen, the rest are added to the total
+        dxExtraDice = numDice - 3;
+        numDice = 3;
     }
     if (GWPlayer[rollPlayer].bowser_suit != 0) {
         diceSize = 3;
@@ -248,6 +256,27 @@ void BoardRollWinDispSet(s32 arg0)
     }
 }
 
+// Plus and Minus Blocks pay out as soon as the dice stop.
+static void DXCoinDiceExec(s32 roll)
+{
+    s32 i;
+
+    if (dxStatus[rollPlayer].plus) {
+        for (i = 0; i < roll; i++) {
+            BoardPlayerCoinsAdd(rollPlayer, 1);
+            HuAudFXPlay(7);
+            HuPrcSleep(5);
+        }
+    }
+    if (dxStatus[rollPlayer].minus) {
+        for (i = 0; i < roll * 2 && BoardPlayerCoinsGet(rollPlayer) > 0; i++) {
+            BoardPlayerCoinsAdd(rollPlayer, -1);
+            HuAudFXPlay(15);
+            HuPrcSleep(5);
+        }
+    }
+}
+
 static void RollMain(void)
 {
     s32 var_r28;
@@ -284,6 +313,10 @@ static void RollMain(void)
     for (var_r30 = i = 0; i < numDice; i++) {
         var_r30 += diceValue[i];
     }
+    for (i = 0; i < dxExtraDice; i++) {
+        var_r30 += BoardRandMod(10) + 1;
+    }
+    DXCoinDiceExec(var_r30);
     var_r28 = 0;
     switch (numDice) {
         case 2:
@@ -297,7 +330,7 @@ static void RollMain(void)
             }
             break;
     }
-    if (var_r28 != 0) {
+    if (var_r28 != 0 && !dxStatus[rollPlayer].plus) {
         SameRollExec();
     }
     BoardDicePauseAll();
@@ -433,6 +466,7 @@ static void DiceSetHit(s32 arg0)
     temp_r30->unk04 = 0;
     BoardModelMotionSpeedSet(diceMdl[arg0], 0.0f);
     diceValue[arg0] = (s32)BoardModelMotionTimeGet(diceMdl[arg0]) + 1;
+    diceValue[arg0] = BoardDXRollValueGet(rollPlayer, diceValue[arg0]);
     if (tutorialRollF != 0 && tutorialRoll[arg0] != -1) {
         BoardModelMotionTimeSet(diceMdl[arg0], tutorialRoll[arg0] - 1);
         diceValue[arg0] = tutorialRoll[arg0];

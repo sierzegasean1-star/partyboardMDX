@@ -8,6 +8,7 @@
 #include "game/board/main.h"
 #include "game/board/model.h"
 #include "game/board/player.h"
+#include "game/board/dx.h"
 #include "game/board/space.h"
 #include "game/board/tutorial.h"
 #include "game/board/ui.h"
@@ -150,6 +151,8 @@ void BoardStarExec(s32 arg0, s32 arg1)
         BoardRollDispSet(1);
     }
 }
+
+static BOOL doubleStarF;
 
 static void ExecStar(void)
 {
@@ -310,6 +313,12 @@ static void ExecStar(void)
         }
     block_A:
         temp_r29 = starMesTbl1[temp_r27] + 3;
+        doubleStarF = FALSE;
+        if (BoardPlayerItemFind(temp_r31, DX_ITEM_DOUBLE_STAR_CARD) != -1) {
+            BoardPlayerItemRemove(temp_r31, BoardPlayerItemFind(temp_r31, DX_ITEM_DOUBLE_STAR_CARD));
+            temp_r29 = MAKE_MESSID(0x37, 0x99);
+            doubleStarF = TRUE;
+        }
         BoardWinCreate(2, temp_r29, BoardWinPortraitGetStar());
         BoardWinWait();
         BoardWinKill();
@@ -626,7 +635,8 @@ void BoardStarGive(s32 arg0, Vec *arg1)
     BoardPlayerVoiceEnableSet(arg0, 7, 0);
     BoardPlayerMotionShiftSet(arg0, 7, 0.0f, 8.0f, HU3D_MOTATTR_NONE);
     HuAudFXPlay(boardStarSndTbl[GWPlayer[arg0].character]);
-    BoardPlayerStarsAdd(arg0, 1);
+    BoardPlayerStarsAdd(arg0, doubleStarF ? 2 : 1);
+    doubleStarF = FALSE;
     HuAudFXPlay(8);
     HuPrcSleep(10);
     if (_CheckFlag(FLAG_ID_MAKE(1, 11))) {

@@ -91,8 +91,11 @@ static void MoveShopItemChoice(omObjData *arg0, ItemChoiceWork *arg1);
 static void UpdateShopItemChoice(omObjData *arg0);
 static void GetShopItemChoiceInput(ItemChoiceWork *arg0, omObjData *arg1, u32 *arg2);
 
-static s32 activeItemTbl[5];
-static s32 choiceEnableTbl[6];
+#define SHOP_ITEM_MAX DX_SHOP_ITEMS
+#define SHOP_ITEM_NUM (BoardDXCheck() ? DX_SHOP_ITEMS : 5)
+
+static s32 activeItemTbl[SHOP_ITEM_MAX];
+static s32 choiceEnableTbl[SHOP_ITEM_MAX + 1];
 
 static s16 shopMdlIdx[2][1];
 static s16 *shopMdlPtr;
@@ -219,6 +222,8 @@ static void ExecShop(void)
     temp_r26 = BoardWinPortraitGet();
     comF = 0;
     temp_r28 = GWPlayer[shopPlayer].space_curr;
+    temp_f31 = BoardPlayerRotYGet(shopPlayer);
+    temp_r25 = temp_r28;
     if (BoardSpaceFlagGet(0, temp_r28) & 0x80000) {
         shopMdlPtr = shopMdlIdx[0];
     }
@@ -227,7 +232,7 @@ static void ExecShop(void)
     }
     BoardPlayerIdleSet(shopPlayer);
     var_r30 = 0;
-    if (BoardPlayerCoinsGet(shopPlayer) < 5) {
+    if (BoardPlayerCoinsGet(shopPlayer) < (BoardDXCheck() ? BoardDXShopPriceMinGet() : 5)) {
         var_r30 = MAKE_MESSID(15, 3);
     }
     if (BoardPlayerItemCount(shopPlayer) == 3) {
@@ -242,41 +247,47 @@ static void ExecShop(void)
         BoardWinKill();
         HuPrcEnd();
     }
-    BoardWinCreateChoice(0, MAKE_MESSID(15, 0), -1, 0);
-    DecideComEnter(shopPlayer);
-    BoardWinWait();
-    if (BoardWinChoiceGet() != 0) {
-        HuPrcEnd();
+    if (!dxRemoteEvent) {
+        BoardWinCreateChoice(0, MAKE_MESSID(15, 0), -1, 0);
+        DecideComEnter(shopPlayer);
+        BoardWinWait();
+        if (BoardWinChoiceGet() != 0) {
+            HuPrcEnd();
+        }
+        BoardWinKill();
     }
-    BoardWinKill();
     BoardAudSeqPause(0, 1, 1000);
     BoardStatusShowSetAll(0);
-    temp_r25 = BoardSpaceLinkFlagSearch(0, temp_r28, 0x02000000);
-    BoardSpacePosGet(0, temp_r28, &sp38);
-    BoardSpacePosGet(0, temp_r25, &sp2C);
-    VECSubtract(&sp2C, &sp38, &sp20);
-    VECNormalize(&sp20, &sp20);
-    temp_f31 = atan2d(-sp20.x, -sp20.z);
-    sp14.x = -10.0f;
-    sp14.y = temp_f31;
-    sp14.z = 0.0f;
-    sp8.x = 0.0f;
-    sp8.y = 170.0f;
-    sp8.z = 0.0f;
-    BoardCameraMotionStartEx(shopMdlPtr[0], &sp14, &sp8, 1360.0f, -1.0f, 27);
-    HuAudFXPlay(0x330);
-    HuAudFXPlay(0x32D);
-    PopupShop();
-    BoardModelMotionShiftSet(BoardShopHostGet(), shopMot[2], 0.0f, 4.0f, HU3D_MOTATTR_NONE);
-    HuPrcSleep(4);
-    BoardPlayerRotSet(shopPlayer, 0.0f, temp_f31, 0.0f);
-    BoardPlayerMoveBetween(shopPlayer, temp_r28, temp_r25);
-    BoardPlayerIdleSet(shopPlayer);
-    BoardMusStart(1, 3, 0x7F, 0);
-    while (!BoardModelMotionEndCheck(BoardShopHostGet())) {
-        HuPrcVSleep();
+    if (!dxRemoteEvent) {
+        temp_r25 = BoardSpaceLinkFlagSearch(0, temp_r28, 0x02000000);
+        BoardSpacePosGet(0, temp_r28, &sp38);
+        BoardSpacePosGet(0, temp_r25, &sp2C);
+        VECSubtract(&sp2C, &sp38, &sp20);
+        VECNormalize(&sp20, &sp20);
+        temp_f31 = atan2d(-sp20.x, -sp20.z);
+        sp14.x = -10.0f;
+        sp14.y = temp_f31;
+        sp14.z = 0.0f;
+        sp8.x = 0.0f;
+        sp8.y = 170.0f;
+        sp8.z = 0.0f;
+        BoardCameraMotionStartEx(shopMdlPtr[0], &sp14, &sp8, 1360.0f, -1.0f, 27);
+        HuAudFXPlay(0x330);
+        HuAudFXPlay(0x32D);
+        PopupShop();
+        BoardModelMotionShiftSet(BoardShopHostGet(), shopMot[2], 0.0f, 4.0f, HU3D_MOTATTR_NONE);
+        HuPrcSleep(4);
+        BoardPlayerRotSet(shopPlayer, 0.0f, temp_f31, 0.0f);
+        BoardPlayerMoveBetween(shopPlayer, temp_r28, temp_r25);
+        BoardPlayerIdleSet(shopPlayer);
     }
-    BoardModelMotionStart(BoardShopHostGet(), shopMot[0], 0x40000001);
+    BoardMusStart(1, 3, 0x7F, 0);
+    if (!dxRemoteEvent) {
+        while (!BoardModelMotionEndCheck(BoardShopHostGet())) {
+            HuPrcVSleep();
+        }
+        BoardModelMotionStart(BoardShopHostGet(), shopMot[0], 0x40000001);
+    }
     BoardStatusShowSetForce(shopPlayer);
     BoardStatusShowSet(shopPlayer, 1);
     GetShopItems(shopPlayer);
@@ -298,9 +309,15 @@ static void ExecShop(void)
             continue;
         }
         CreateShopWin();
-        BoardWinCreate(1, hostMessTbl[temp_r27] + 2, temp_r26);
+        if (BoardDXCheck()) {
+            BoardWinCreate(1, MAKE_MESSID(0x37, 0x83), temp_r26);
+            BoardWinPosYSet(90.5f);
+        }
+        else {
+            BoardWinCreate(1, hostMessTbl[temp_r27] + 2, temp_r26);
+        }
         BoardWinPriSet(1000);
-        for (i = 0; i < 5; i++) {
+        for (i = 0; i < SHOP_ITEM_NUM; i++) {
             var_r30 = MAKE_MESSID(15, activeItemTbl[i]);
             var_r30 += 0x16;
             if (BoardDXItemCheck(activeItemTbl[i])) {
@@ -316,7 +333,7 @@ static void ExecShop(void)
                 choiceEnableTbl[i] = 1;
             }
         }
-        choiceEnableTbl[5] = 1;
+        choiceEnableTbl[SHOP_ITEM_NUM] = 1;
         BoardWinSpeedSet(0);
         BoardWinPause();
         BoardWinAttrSet(0x10);
@@ -327,7 +344,7 @@ static void ExecShop(void)
         itemCurChoice = GetShopItemChoice();
         BoardWinKill();
         HuPrcSleep(0xF);
-        if (itemCurChoice == -1 || itemCurChoice == 5 || itemCurChoice == 0x7F) {
+        if (itemCurChoice == -1 || itemCurChoice == SHOP_ITEM_NUM || itemCurChoice == 0x7F) {
             PauseShopWin();
         }
         else {
@@ -335,7 +352,7 @@ static void ExecShop(void)
             while (!BoardStatusStopCheck(shopPlayer)) {
                 HuPrcVSleep();
             }
-            if (itemCurChoice == 5) {
+            if (itemCurChoice == SHOP_ITEM_NUM) {
                 BoardWinCreate(2, hostMessTbl[temp_r27] + 1, temp_r26);
                 BoardWinWait();
                 BoardWinKill();
@@ -375,6 +392,13 @@ static void ExecShop(void)
     }
     BoardAudSeqFadeOut(1, 1000);
     BoardModelVisibilitySet(itemMdl, 0);
+    if (dxRemoteEvent) {
+        BoardStatusShowSetAll(1);
+        BoardPlayerRotSet(shopPlayer, 0.0f, temp_f31, 0.0f);
+        BoardPlayerIdleSet(shopPlayer);
+        BoardAudSeqPause(0, 0, 1000);
+        HuPrcEnd();
+    }
     BoardModelMotionShiftSet(BoardShopHostGet(), shopMot[1], 0.0f, 10.0f, HU3D_MOTATTR_LOOP);
     BoardStatusShowSet(shopPlayer, 0);
     BoardCameraTargetPlayerSet(shopPlayer);
@@ -516,7 +540,7 @@ static void UpdateShopWin(omObjData *arg0)
     temp_r28->unk02 = GetShopItemWinChoice();
     if (temp_r28->unk02 != -1) {
         if (temp_r28->unk04 == 90 && temp_r28->unk03 != temp_r28->unk02) {
-            if (temp_r28->unk02 == 5) {
+            if (temp_r28->unk02 == SHOP_ITEM_NUM) {
                 HuWinDispOff(temp_r28->unk06);
                 if (temp_r28->unk00_field0 == 0) {
                     BoardModelVisibilitySet(itemMdl, 0);
@@ -777,6 +801,13 @@ static s8 rankItemGroupTbl[2][4][3] = { { { 0x00, 0x01, 0x03 }, { 0x00, 0x02, 0x
 static float cursorPosTbl[6][2]
     = { { 190.0f, 182.0f }, { 190.0f, 208.0f }, { 190.0f, 234.0f }, { 190.0f, 260.0f }, { 190.0f, 286.0f }, { 190.0f, 312.0f } };
 
+static float CursorPosYGet(s32 choice)
+{
+    static const float dxPosY[SHOP_ITEM_MAX + 1] = { 144.0f, 170.0f, 196.0f, 222.0f, 248.0f, 272.0f, 300.0f, 328.0f };
+
+    return BoardDXCheck() ? dxPosY[choice] : cursorPosTbl[choice][1];
+}
+
 static void GetShopItems(s32 arg0)
 {
     s32 temp_r25;
@@ -807,9 +838,7 @@ static void GetShopItems(s32 arg0)
         return;
     }
     if (BoardDXCheck()) {
-        for (var_r29 = 0; var_r29 < 5; var_r29++) {
-            activeItemTbl[var_r29] = BoardDXShopItemPick(var_r27, temp_r19, temp_r20, activeItemTbl, var_r29);
-        }
+        BoardDXShopItemsGet(arg0, activeItemTbl);
         return;
     }
     var_r23 = 0;
@@ -856,23 +885,24 @@ static void GetDefaultShopItems(s32 _unused) {
     } else {
         table = 0;
     }
-    for (slot = 0; slot < ARRAY_COUNT(activeItemTbl); slot++) {
+    for (slot = 0; slot < SHOP_ITEM_NUM; slot++) {
         activeItemTbl[slot] = defaultItemTbl[table];
     }
 }
 
 static void SortShopItems(void)
 {
-    s32 sp8[5];
+    s32 sp8[SHOP_ITEM_MAX];
+    s32 num = SHOP_ITEM_NUM;
     s32 var_r29;
     s32 i;
     s32 j;
 
-    for (i = 0; i < 5; i++) {
+    for (i = 0; i < num; i++) {
         sp8[i] = ItemPriceGet(activeItemTbl[i]);
     }
-    for (i = 0; i < 4; i++) {
-        for (j = 4; j >= i + 1; j--) {
+    for (i = 0; i < num - 1; i++) {
+        for (j = num - 1; j >= i + 1; j--) {
             if (sp8[j] < sp8[j - 1]) {
                 var_r29 = activeItemTbl[j];
                 activeItemTbl[j] = activeItemTbl[j - 1];
@@ -961,7 +991,7 @@ static s32 GetComItemChoice(s32 player) {
     }
     _space = GWPlayer[player].space_curr;
     num_coins = BoardPlayerCoinsGet(player);
-    for (max_desire = i = 0; i < 5; i++) {
+    for (max_desire = i = 0; i < SHOP_ITEM_NUM; i++) {
         if (num_coins >= ItemPriceGet(activeItemTbl[i])) {
             desire_for_item = BoardComItemWeightGet(player, activeItemTbl[i]);
         } else {
@@ -977,7 +1007,7 @@ static s32 GetComItemChoice(s32 player) {
     }
     if (max_desire == 0) {
         comF = 1;
-        choice = 5;
+        choice = SHOP_ITEM_NUM;
     } else {
         choice = i_most_desired;
     }
@@ -1029,10 +1059,10 @@ static void CreateShopItemChoice(s32 arg0, s32 arg1)
         }
     }
     temp_r30->trans.x = cursorPosTbl[0][0];
-    temp_r30->trans.y = cursorPosTbl[0][1];
+    temp_r30->trans.y = CursorPosYGet(0);
 #else
     temp_r30->trans.x = cursorPosTbl[0][0];
-    temp_r30->trans.y = cursorPosTbl[0][1];
+    temp_r30->trans.y = CursorPosYGet(0);
     if (GWLanguageGet() != 0) {
         temp_r30->trans.x -= 24.0f;
     }
@@ -1069,8 +1099,8 @@ static void MoveShopItemChoice(omObjData *arg0, ItemChoiceWork *arg1)
     s32 temp_r29;
 
     temp_r28 = arg1->unk02;
-    arg0->trans.x = cursorPosTbl[arg1->unk02][0];
-    arg0->trans.y = cursorPosTbl[arg1->unk02][1];
+    arg0->trans.x = cursorPosTbl[0][0];
+    arg0->trans.y = CursorPosYGet(arg1->unk02);
 #if VERSION_NTSC
     if (GWLanguageGet() != 0) {
         arg0->trans.x -= 24.0f;
@@ -1088,7 +1118,7 @@ static void MoveShopItemChoice(omObjData *arg0, ItemChoiceWork *arg1)
             HuAudFXPlay(4);
             return;
         }
-        if (arg1->unk02 != 5) {
+        if (arg1->unk02 != SHOP_ITEM_NUM) {
             itemChoice = arg1->unk02;
         }
         HuAudFXPlay(2);
@@ -1114,8 +1144,8 @@ static void MoveShopItemChoice(omObjData *arg0, ItemChoiceWork *arg1)
     if (arg1->unk02 < 0) {
         arg1->unk02 = 0;
     }
-    if (arg1->unk02 >= 6) {
-        arg1->unk02 = 5;
+    if (arg1->unk02 > SHOP_ITEM_NUM) {
+        arg1->unk02 = SHOP_ITEM_NUM;
     }
     if (arg1->unk02 != temp_r28) {
         HuAudFXPlay(0);

@@ -4,6 +4,7 @@
 #include "game/board/main.h"
 #include "game/board/model.h"
 #include "game/board/player.h"
+#include "game/board/dx.h"
 #include "game/board/shop.h"
 #include "game/board/star.h"
 #include "game/board/tutorial.h"
@@ -666,7 +667,7 @@ s32 BoardSpaceWalkExec(s32 player, s32 space)
     }
     if (space_ptr->flag & 0x600000) {
         s32 mg_param = GWSystem.unk_38;
-        if (BoardPlayerSizeGet(player) == 1) {
+        if (BoardPlayerSizeGet(player) == 1 || BoardDXMinigameKeyExec(player, space)) {
             BoardPlayerIdleSet(player);
             BoardMGCreate(mg_param);
         }
@@ -729,7 +730,7 @@ static s32 ExecPipeSpace(s32 player, s32 space)
     s32 mot_disable;
     BoardSpace *space_ptr;
     mot_disable = 0;
-    if (BoardPlayerSizeGet(player) != 1) {
+    if (BoardPlayerSizeGet(player) != 1 && !dxStatus[player].skeleton) {
         return 0;
     }
     BoardPlayerPosGet(player, &pos);

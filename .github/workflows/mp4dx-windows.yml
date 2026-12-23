@@ -44,7 +44,7 @@ jobs:
         run: cmake --preset x-windows-ci-msvc
 
       - name: Build
-        run: cmake --build --preset x-windows-ci-msvc
+        run: cmake --build --preset x-windows-ci-msvc -- -k 0
 
       - name: Upload game
         uses: actions/upload-artifact@v7
