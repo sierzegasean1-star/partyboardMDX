@@ -8,6 +8,7 @@
 #include "game/board/main.h"
 #include "game/board/model.h"
 #include "game/board/player.h"
+#include "game/board/dx.h"
 #include "game/board/space.h"
 #include "game/board/tutorial.h"
 #include "game/board/ui.h"
@@ -118,6 +119,11 @@ static s32 hostMessTbl[] = { MAKE_MESSID(0x0F, 0x04), MAKE_MESSID(0x0F, 0x07), M
     MAKE_MESSID(0x0F, 0x10), MAKE_MESSID(0x0F, 0x13), MAKE_MESSID(0x0F, 0x04), MAKE_MESSID(0x0F, 0x24), MAKE_MESSID(0x0F, 0x24) };
 
 static s8 itemPriceTbl[] = { 5, 5, 15, 15, 10, 10, 15, 15, 15, 15, 0, 25, 30, 30, 0, 0 };
+
+static s32 ItemPriceGet(s32 item)
+{
+    return BoardDXCheck() ? BoardDXItemPriceGet(item) : itemPriceTbl[item];
+}
 
 static s32 shopMotTbl[9][3] = { { DATA_MAKE_NUM(DATADIR_BGUEST, 0x01), DATA_MAKE_NUM(DATADIR_BGUEST, 0x03), DATA_MAKE_NUM(DATADIR_BGUEST, 0x04) },
     { DATA_MAKE_NUM(DATADIR_BGUEST, 0x09), DATA_MAKE_NUM(DATADIR_BGUEST, 0x0B), DATA_MAKE_NUM(DATADIR_BGUEST, 0x0C) },
@@ -297,8 +303,11 @@ static void ExecShop(void)
         for (i = 0; i < 5; i++) {
             var_r30 = MAKE_MESSID(15, activeItemTbl[i]);
             var_r30 += 0x16;
+            if (BoardDXItemCheck(activeItemTbl[i])) {
+                var_r30 = BoardDXItemShopMesGet(activeItemTbl[i]);
+            }
             BoardWinInsertMesSet(var_r30, i);
-            var_r29 = itemPriceTbl[activeItemTbl[i]];
+            var_r29 = ItemPriceGet(activeItemTbl[i]);
             if (var_r29 > BoardPlayerCoinsGet(shopPlayer)) {
                 BoardWinChoiceDisable(i);
                 choiceEnableTbl[i] = 0;
@@ -332,7 +341,7 @@ static void ExecShop(void)
                 BoardWinKill();
                 break;
             }
-            temp_r24 = itemPriceTbl[activeItemTbl[itemCurChoice]];
+            temp_r24 = ItemPriceGet(activeItemTbl[itemCurChoice]);
             if (temp_r24 >= 20) {
                 var_r23 = 3;
             }
@@ -797,6 +806,12 @@ static void GetShopItems(s32 arg0)
         GetDefaultShopItems(arg0);
         return;
     }
+    if (BoardDXCheck()) {
+        for (var_r29 = 0; var_r29 < 5; var_r29++) {
+            activeItemTbl[var_r29] = BoardDXShopItemPick(var_r27, temp_r19, temp_r20, activeItemTbl, var_r29);
+        }
+        return;
+    }
     var_r23 = 0;
     var_r29 = 0;
     while (var_r29 < 5) {
@@ -814,7 +829,7 @@ static void GetShopItems(s32 arg0)
                             break;
                         }
                     }
-                    if (var_r24 == 0 && (temp_r20 >= itemPriceTbl[var_r30] || var_r23 != 0)) {
+                    if (var_r24 == 0 && (temp_r20 >= ItemPriceGet(var_r30) || var_r23 != 0)) {
                         var_r23 = 1;
                         activeItemTbl[var_r29] = var_r30;
                         break;
@@ -854,7 +869,7 @@ static void SortShopItems(void)
     s32 j;
 
     for (i = 0; i < 5; i++) {
-        sp8[i] = itemPriceTbl[activeItemTbl[i]];
+        sp8[i] = ItemPriceGet(activeItemTbl[i]);
     }
     for (i = 0; i < 4; i++) {
         for (j = 4; j >= i + 1; j--) {
@@ -947,7 +962,7 @@ static s32 GetComItemChoice(s32 player) {
     _space = GWPlayer[player].space_curr;
     num_coins = BoardPlayerCoinsGet(player);
     for (max_desire = i = 0; i < 5; i++) {
-        if (num_coins >= itemPriceTbl[activeItemTbl[i]]) {
+        if (num_coins >= ItemPriceGet(activeItemTbl[i])) {
             desire_for_item = BoardComItemWeightGet(player, activeItemTbl[i]);
         } else {
             desire_for_item = 0;

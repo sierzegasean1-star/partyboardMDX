@@ -10,6 +10,7 @@ aurora::Module PartyBoardVersionLog("partyboard::version");
 using namespace std::string_view_literals;
 
 static bool versionInitialized;
+static bool gameIsDX = false;
 static GameVersion gameVersion;
 static DVDDiskID diskId;
 static char gameNameStr[sizeof(diskId.gameName) + 1];
@@ -25,11 +26,16 @@ void init() {
     std::string_view company(diskId.company, sizeof(diskId.company));
     std::string_view game(diskId.gameName, sizeof(diskId.gameName));
 
-    if (company != "01"sv) {
+    // Mario Party 4 DX discs carry their own IDs (GMPDX2 for 2.x, GMPEDX for 1.x) but are based on USA Rev 1.
+    const bool isDX = (game == "GMPD"sv && company == "X2"sv) || (game == "GMPE"sv && company == "DX"sv);
+
+    gameIsDX = isDX;
+
+    if (!isDX && company != "01"sv) {
         PartyBoardVersionLog.fatal("Wrong company ID in disc: {}", company);
     }
 
-    if (game == "GMPE"sv) {
+    if (isDX || game == "GMPE"sv) {
         gameVersion = GameVersion::UsaRev1;
     } else if (game == "GMPP") {
         gameVersion = GameVersion::PalRev2;
@@ -73,6 +79,11 @@ const DVDDiskID& getDiskID() {
 extern "C" u8 partyboard_version_get_version(void)
 {
     return static_cast<u8>(partyboard::version::getGameVersion());
+}
+
+extern "C" BOOL partyboard_version_is_dx(void)
+{
+    return partyboard::version::gameIsDX;
 }
 
 extern "C" BOOL partyboard_version_is_pal(void)

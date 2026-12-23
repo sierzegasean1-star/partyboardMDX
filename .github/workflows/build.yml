@@ -2,6 +2,8 @@ name: Build
 
 on:
   push:
+    branches-ignore:
+      - mp4dx # built by mp4dx-windows.yml
     paths-ignore:
       - '*.md'
       - '*LICENSE'

@@ -9,6 +9,7 @@
 #include "game/pad.h"
 #include "game/process.h"
 #include "game/sprite.h"
+#include "game/board/dx.h"
 #include "game/window.h"
 
 #include "ext_math.h"
@@ -664,6 +665,12 @@ static void HuWinDrawMes(s16 window)
                 case 31:
                     window_ptr->mess++;
                     insert_mess = window_ptr->mess[0] - 1;
+                    if (BoardDXPriceInsertGet(insert_mess)) {
+                        window_ptr->mess_stack[window_ptr->mess_stackptr] = window_ptr->mess;
+                        window_ptr->mess = BoardDXPriceInsertGet(insert_mess) - 1;
+                        window_ptr->mess_stackptr++;
+                        break;
+                    }
                     if (window_ptr->insert_mess[insert_mess] != 0) {
                         window_ptr->mess_stack[window_ptr->mess_stackptr] = window_ptr->mess;
                         window_ptr->mess = window_ptr->insert_mess[insert_mess];
@@ -1855,7 +1862,7 @@ static void GetMesMaxSizeSub(u32 mess)
                 break;
             case 31:
                 mess_data++;
-                char_w = mesWInsert[*mess_data - 1];
+                char_w = BoardDXPriceInsertGet(*mess_data - 1) ? 2 * (spcFontTbl[0].w + 1) : mesWInsert[*mess_data - 1];
                 break;
         }
 #ifdef TARGET_PC
@@ -1966,7 +1973,7 @@ static void GetMesMaxSizeSubPtr(uintptr_t mess)
                 break;
             case 31:
                 mess_data++;
-                char_w = mesWInsert[*mess_data - 1];
+                char_w = BoardDXPriceInsertGet(*mess_data - 1) ? 2 * (spcFontTbl[0].w + 1) : mesWInsert[*mess_data - 1];
                 break;
         }
 #ifdef TARGET_PC

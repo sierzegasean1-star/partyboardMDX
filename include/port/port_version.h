@@ -69,6 +69,7 @@ const T& versionSelect(const std::initializer_list<VersionOption<T>> options, co
 
 u8 partyboard_version_get_version(void);
 
+BOOL partyboard_version_is_dx(void);
 BOOL partyboard_version_is_pal(void);
 BOOL partyboard_version_is_usa(void);
 BOOL partyboard_version_is_ntsc(void);

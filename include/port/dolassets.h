@@ -122,6 +122,7 @@ enum RelIncludes {
 
 void InitializeDol();
 void *GetDolIncludeData(int index);
+void *GetDolTextData(unsigned int address);
 void *GetRelIncludeData(int index);
 
 #ifdef __cplusplus

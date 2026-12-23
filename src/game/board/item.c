@@ -8,6 +8,7 @@
 #include "game/board/main.h"
 #include "game/board/model.h"
 #include "game/board/player.h"
+#include "game/board/dx.h"
 #include "game/board/space.h"
 #include "game/board/star.h"
 #include "game/board/ui.h"
@@ -184,9 +185,15 @@ void BoardItemPlayerRestore(s32 arg0, s32 arg1)
     HuPrcDestructorSet2(itemProc, RestoreDestroy);
 }
 
+static void ExecItemDX(void)
+{
+    BoardDXItemExec(currItemRestore, currItem);
+    HuPrcEnd();
+}
+
 static void ItemProcess(void)
 {
-    void (*temp_r31)(void) = itemFuncTbl[currItem];
+    void (*temp_r31)(void) = BoardDXItemCheck(currItem) ? ExecItemDX : itemFuncTbl[currItem];
 
     HuPrcChildCreate(temp_r31, 0x2003, 0x1000, 0, HuPrcCurrentGet());
     HuPrcChildWatch();
@@ -195,7 +202,7 @@ static void ItemProcess(void)
 
 static void RestoreProcess(void)
 {
-    void (*temp_r31)(void) = itemRestoreFuncTbl[currItem];
+    void (*temp_r31)(void) = BoardDXItemCheck(currItem) ? RestoreItemNull : itemRestoreFuncTbl[currItem];
 
     HuPrcChildCreate(temp_r31, 0x2003, 0x1000, 0, HuPrcCurrentGet());
     HuPrcChildWatch();

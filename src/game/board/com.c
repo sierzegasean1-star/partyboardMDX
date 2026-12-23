@@ -4,6 +4,7 @@
 #include "game/board/com_path.h"
 #include "game/board/main.h"
 #include "game/board/player.h"
+#include "game/board/dx.h"
 #include "game/board/space.h"
 #include "game/board/tutorial.h"
 #include "game/board/window.h"
@@ -269,6 +270,9 @@ s32 BoardComItemWeightGet(s32 player, s32 item) {
     s32 weight;
     s32 i;
 
+    if (BoardDXItemCheck(item)) {
+        return BoardDXComItemWeightGet(item);
+    }
     for (i = 0; i < SHOP_ITEMS_END; i++) {
         if (item == comItemPreferTbl[GWPlayer[player].character][i]) {
             break;
@@ -340,7 +344,7 @@ static s32 ChooseUseItem(s32 player) {
     weight = 100;
     for (i = 0; i < 3; i++) {
         item = GWPlayer[player].items[i];
-        if (item == -1) {
+        if (item == -1 || BoardDXItemCheck(item)) {
             continue;
         }
         func = comItemUseCheckFuncTbl[item];
@@ -360,7 +364,11 @@ static s32 ChooseUseItem(s32 player) {
         }
     }
     if (weight == 100) {
-        return -1;
+        useItem = BoardDXComUseItemGet(player);
+        if (useItem != -1) {
+            itemUse = useItem;
+        }
+        return useItem;
     }
     useItem = comItemPreferTbl[character][weight];
     if (useItem == -1) {

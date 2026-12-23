@@ -6,6 +6,7 @@
 #include "game/board/model.h"
 #include "game/board/pause.h"
 #include "game/board/player.h"
+#include "game/board/dx.h"
 #include "game/board/tutorial.h"
 #include "game/board/window.h"
 #include "game/disp.h"
@@ -116,6 +117,12 @@ s32 BoardRollExec(s32 playerNo)
         case 3:
             numDice = 3;
             break;
+    }
+    if (BoardDXCheck()) {
+        numDice += dxStatus[playerNo].extraDice;
+        if (numDice > 3) {
+            numDice = 3;
+        }
     }
     if (BoardPlayerSizeGet(playerNo) == 1) {
         diceSize = 1;

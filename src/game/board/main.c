@@ -5,6 +5,7 @@
 #include "game/board/model.h"
 #include "game/board/pause.h"
 #include "game/board/player.h"
+#include "game/board/dx.h"
 #include "game/board/shop.h"
 #include "game/board/space.h"
 #include "game/board/start.h"
@@ -309,6 +310,7 @@ void BoardSaveInit(s32 board)
     GWSystem.block_pos = 0;
     memset(GWSystem.board_data, 0, sizeof(GWSystem.board_data));
     for(i=0; i<4; i++) {
+        BoardDXStatusClear(i);
         BoardPlayerAutoSizeSet(i, 0);
         GWPlayer[i].draw_ticket = 0;
         GWPlayer[i].color = 0;

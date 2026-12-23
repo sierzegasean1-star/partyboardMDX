@@ -109,6 +109,12 @@ void *GetDolIncludeData(int index)
     return ret;
 }
 
+// Raw bytes from the main .text section (0x800057C0 at file offset 0x2620), used for DX's data tables.
+void *GetDolTextData(uint32_t address)
+{
+    return &dolPtr[address - 0x800031A0u];
+}
+
 void *GetRelIncludeData(int index)
 {
     if (index < 0 || index >= REL_INCLUDE_COUNT)

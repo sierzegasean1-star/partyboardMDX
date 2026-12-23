@@ -6,6 +6,7 @@
 #include "game/board/main.h"
 #include "game/board/model.h"
 #include "game/board/player.h"
+#include "game/board/dx.h"
 #include "game/board/tutorial.h"
 #include "game/chrman.h"
 #include "game/data.h"
@@ -197,6 +198,11 @@ static s32 itemMdlTbl[14] = { DATA_MAKE_NUM(DATADIR_BOARD, 0x83), DATA_MAKE_NUM(
     DATA_MAKE_NUM(DATADIR_BOARD, 0x8A), DATA_MAKE_NUM(DATADIR_BOARD, 0x8B), DATA_MAKE_NUM(DATADIR_BOARD, 0x8C), DATA_MAKE_NUM(DATADIR_BOARD, 0x8D),
     DATA_MAKE_NUM(DATADIR_BOARD, 0x8E), DATA_MAKE_NUM(DATADIR_BOARD, 0x8F), DATA_MAKE_NUM(DATADIR_BOARD, 0x90) };
 
+static s32 ItemPickModelGet(s32 item)
+{
+    return BoardDXItemCheck(item) ? BoardDXItemPickModelGet(item) : itemMdlTbl[item];
+}
+
 static Vec teamItemStatusPosTbl[2] = { { HU_DISP_CENTERX - 98, 116.0f, 0.0f }, { HU_DISP_CENTERX + 98, 116.0f, 0.0f } };
 
 s32 BoardItemModelGet(s32 arg0)
@@ -207,6 +213,9 @@ s32 BoardItemModelGet(s32 arg0)
         DATA_MAKE_NUM(DATADIR_BOARD, 0x77), DATA_MAKE_NUM(DATADIR_BOARD, 0x78), DATA_MAKE_NUM(DATADIR_BOARD, 0x79),
         DATA_MAKE_NUM(DATADIR_BOARD, 0x7A), DATA_MAKE_NUM(DATADIR_BOARD, 0x7B) };
 
+    if (BoardDXItemCheck(arg0)) {
+        return BoardDXItemModelGet(arg0);
+    }
     return sp8[arg0];
 }
 
@@ -218,6 +227,9 @@ s32 BoardItemNameGet(s32 arg0)
         DATA_MAKE_NUM(DATADIR_EFFECT, 0x09), DATA_MAKE_NUM(DATADIR_EFFECT, 0x0A), DATA_MAKE_NUM(DATADIR_EFFECT, 0x0B),
         DATA_MAKE_NUM(DATADIR_EFFECT, 0x0C), DATA_MAKE_NUM(DATADIR_EFFECT, 0x0D), DATA_MAKE_NUM(DATADIR_EFFECT, 0x0E) };
 
+    if (BoardDXItemCheck(arg0)) {
+        return BoardDXItemDescMesGet(arg0);
+    }
     return sp8[arg0];
 }
 
@@ -1211,7 +1223,7 @@ static inline void ExecItemPickInlineFunc01(Vec (*arg0)[6])
             }
             else {
                 BoardCameraRotGet(&sp1C);
-                temp_r24 = BoardModelCreate(itemMdlTbl[sp14], 0, 0);
+                temp_r24 = BoardModelCreate(ItemPickModelGet(sp14), 0, 0);
                 itemMdlId[i][j] = temp_r24;
                 sp28.x = arg0[i][j + 2].x;
                 sp28.y = arg0[i][j + 2].y;
@@ -1572,7 +1584,7 @@ void BoardItemStatusKill(s32 arg0)
         for (i = 0; i < ARRAY_COUNT(GWPlayer->items); i++) {
             temp_r25 = GWPlayer[arg0].items[i];
             if (temp_r25 != BOARD_ITEM_NONE) {
-                temp_r28 = BoardModelCreate(itemMdlTbl[temp_r25], 0, 0);
+                temp_r28 = BoardModelCreate(ItemPickModelGet(temp_r25), 0, 0);
                 itemMdlId[arg0][i] = temp_r28;
                 BoardCameraRotGet(&sp14);
                 BoardModelPosSetV(temp_r28, &sp68[i]);
@@ -1672,7 +1684,7 @@ static void UpdateItemPickup(omObjData *arg0)
                 BoardModelScaleGet(itemMdlId[var_r29][var_r28], &sp44);
                 itemUsed = GWPlayer[var_r29].items[var_r28];
                 boardItemUser = var_r29;
-                itemPickupMdlId = BoardModelCreate(itemMdlTbl[itemUsed], NULL, 0);
+                itemPickupMdlId = BoardModelCreate(ItemPickModelGet(itemUsed), NULL, 0);
                 BoardModelPosSetV(itemPickupMdlId, &sp50);
                 BoardModelRotSetV(itemPickupMdlId, &sp38);
                 BoardModelScaleSetV(itemPickupMdlId, &sp44);
@@ -1785,6 +1797,11 @@ static void HideItemWindow(void)
     }
 }
 
+static s32 ItemSelectMesGet(s32 item)
+{
+    return BoardDXItemCheck(item) ? BoardDXItemSelectMesGet(item) : item + MAKE_MESSID(0x08, 0x0E);
+}
+
 static void CreateItemWindow(s32 arg0, s32 arg1)
 {
     Vec sp10;
@@ -1836,11 +1853,11 @@ static void CreateItemWindow(s32 arg0, s32 arg1)
             HuWinCenterPosSet(temp_r31->unk12[i], 0.0f, 48.0f);
             HuWinMesSpeedSet(temp_r31->unk12[i], 0);
             HuWinMesSet(temp_r31->unk12[i], BoardItemNameGet(temp_r28));
-            HuWinMesMaxSizeGet(1, sp8, temp_r28 + MAKE_MESSID(0x08, 0x0E));
+            HuWinMesMaxSizeGet(1, sp8, ItemSelectMesGet(temp_r28));
             temp_r31->unk1E[i] = HuWinCreate(temp_r31->unk2C[i].x, temp_r31->unk2C[i].y - (-94.0f), sp8[0], sp8[1], 0);
             HuWinDrawNoSet(temp_r31->unk1E[i], 0x40);
             HuWinMesSpeedSet(temp_r31->unk1E[i], 0);
-            HuWinMesSet(temp_r31->unk1E[i], temp_r28 + MAKE_MESSID(0x08, 0x0E));
+            HuWinMesSet(temp_r31->unk1E[i], ItemSelectMesGet(temp_r28));
             sp10.x = temp_r31->unk2C[i].x + 48.0f;
             sp10.y = temp_r31->unk2C[i].y;
             sp10.z = 400.0f;

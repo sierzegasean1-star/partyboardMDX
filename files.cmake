@@ -9,6 +9,7 @@ set(GAME_FILES
         src/game/board/char_wheel.c
         src/game/board/com.c
         src/game/board/com_path.c
+        src/game/board/dx.c
         src/game/board/fortune.c
         src/game/board/item.c
         src/game/board/last5.c

@@ -1,4 +1,7 @@
+#include <stdio.h>
+#include <stdlib.h>
 #include "ext_math.h"
+#include "game/board/main.h"
 #include "game/audio.h"
 #include "game/chrman.h"
 #include "game/data.h"
@@ -164,6 +167,40 @@ void ObjectSetup(void)
          for (i = 0; i < 4; i++) {
              GWPlayerCfg[i].character = -1;
          }
+         HuPrcEnd();
+         do {
+             HuPrcVSleep();
+         } while (1);
+     }
+#endif
+#ifdef TARGET_PC
+     if (omovlevtno == 0 && getenv("PARTYBOARD_DX_TEST")) {
+         s32 board = 0, item = -1, com = 1;
+         sscanf(getenv("PARTYBOARD_DX_TEST"), "%d,%d,%d", &board, &item, &com);
+         BootInitForSkippedSequence();
+         BoardPartyConfigSet(0, 1, 0, 10, 0, 0, 0, 0);
+         for (i = 0; i < 4; i++) {
+             GWPlayerCfg[i].character = i;
+             GWPlayerCfg[i].pad_idx = i;
+             GWPlayerCfg[i].diff = 1;
+             GWPlayerCfg[i].group = 0;
+             GWPlayerCfg[i].iscom = (i == 0) ? com : 1;
+         }
+         BoardSaveInit(board);
+         for (i = 0; i < 4; i++) {
+             GWPlayer[i].items[0] = item;
+             GWPlayer[i].player_idx = i;
+             GWPlayer[i].character = i;
+             GWPlayer[i].com = GWPlayerCfg[i].iscom;
+             GWPlayer[i].diff = 1;
+             GWPlayer[i].port = i;
+             GWPlayer[i].coins = 50;
+             CharMotionInit(i);
+         }
+         _SetFlag(FLAG_ID_MAKE(1, 1)); // skip the board intro
+         GWSystem.player_curr = 0;
+         OSReport("DXTEST start board %d item %d\n", board, item);
+         omOvlCallEx(DLL_w01dll + board, 1, 0, 0);
          HuPrcEnd();
          do {
              HuPrcVSleep();

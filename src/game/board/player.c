@@ -1,5 +1,6 @@
 #include "types.h"
 #include "game/board/player.h"
+#include "game/board/dx.h"
 
 #include "ext_math.h"
 #include "game/board/audio.h"
@@ -819,6 +820,7 @@ void BoardPlayerPostTurnHookSet(s32 arg0, s32 (*arg1)())
 void BoardPlayerTurnExec(s32 arg0)
 {
     BoardPauseDisableSet(1);
+    BoardDXTestTurnStart(arg0);
     BoardComUseItemSet(arg0, -1);
     GWSystem.bowser_event = 0xF;
     _ClearFlag(FLAG_ID_MAKE(1, 22));
@@ -976,6 +978,7 @@ void BoardPlayerTurnMoveExec(s32 arg0)
         BoardItemPrevSet(-1);
     }
     BoardPlayerSizeRestore(arg0);
+    BoardDXStatusClear(arg0);
     megaDoubleDiceF = 0;
     if (_CheckFlag(FLAG_ID_MAKE(1, 11)) != 0) {
         BoardTutorialHookExec(8, 0);

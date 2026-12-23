@@ -95,6 +95,9 @@ struct KnownDisc {
 
 const auto KNOWN_DISCS = std::to_array<KnownDisc>({
     {"GMPE01", Platform::GameCube, Region::NorthAmerica, {"5eda4b612c9d04d16f95b2643ae9faa2", "0f45c2365f5812d970188b7df0b1e2ff"}},
+    // Mario Party 4 DX. No reference hashes, so these report a (launchable) hash mismatch.
+    {"GMPDX2", Platform::GameCube, Region::NorthAmerica, {}},
+    {"GMPEDX", Platform::GameCube, Region::NorthAmerica, {}},
     {"GMPP01", Platform::GameCube, Region::Europe, {"7c8d20f1032f0025b4a681d23b421078", "ce3f0e8150d6c49093db11875e827023"}},
 });
 
