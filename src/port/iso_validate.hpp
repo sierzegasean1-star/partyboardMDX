@@ -28,6 +28,7 @@ struct VerificationStatus {
 
 struct DiscInfo {
     bool isPal = false;
+    bool isDX = false;
 };
 
 ValidationError inspect(const char* path, DiscInfo& info);

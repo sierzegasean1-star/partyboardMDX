@@ -95,11 +95,15 @@ struct KnownDisc {
 
 const auto KNOWN_DISCS = std::to_array<KnownDisc>({
     {"GMPE01", Platform::GameCube, Region::NorthAmerica, {"5eda4b612c9d04d16f95b2643ae9faa2", "0f45c2365f5812d970188b7df0b1e2ff"}},
-    // Mario Party 4 DX. No reference hashes, so these report a (launchable) hash mismatch.
+    // Mario Party 4 DX. DX is a modified disc, so there is no retail hash to compare against.
     {"GMPDX2", Platform::GameCube, Region::NorthAmerica, {}},
     {"GMPEDX", Platform::GameCube, Region::NorthAmerica, {}},
     {"GMPP01", Platform::GameCube, Region::Europe, {"7c8d20f1032f0025b4a681d23b421078", "ce3f0e8150d6c49093db11875e827023"}},
 });
+
+static bool is_dx(const KnownDisc& disc) {
+    return disc.id == "GMPDX2" || disc.id == "GMPEDX";
+}
 
 constexpr const KnownDisc* find_disc(std::string_view id) {
     for (const auto& disc : KNOWN_DISCS) {
@@ -225,8 +229,12 @@ ValidationError validate(const char* path, VerificationStatus& status, DiscInfo&
     }
     status.knownDisc = knownDisc;
     info.isPal = knownDisc->region == Region::Europe;
+    info.isDX = is_dx(*knownDisc);
     if (!knownDisc->supported) {
         return ValidationError::WrongVersion;
+    }
+    if (info.isDX) {
+        return ValidationError::Success;
     }
     return verify_disc(disc.handle, status);
 }
@@ -260,6 +268,7 @@ ValidationError inspect(const char* path, DiscInfo& info) {
         return ValidationError::WrongGame;
     }
     info.isPal = knownDisc->region == Region::Europe;
+    info.isDX = is_dx(*knownDisc);
     if (!knownDisc->supported) {
         return ValidationError::WrongVersion;
     }

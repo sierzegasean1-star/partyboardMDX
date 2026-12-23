@@ -201,6 +201,7 @@ body.mirrored version-info {
 }
 
 #disc-status {
+    max-width: 640dp;
     display: flex;
     align-items: center;
     gap: 8dp;

@@ -62,6 +62,7 @@ PrelaunchState &prelaunch_state() noexcept;
 void ensure_initialized() noexcept;
 void refresh_configured_disc_state() noexcept;
 void open_iso_picker() noexcept;
+void drop_disc_file(const char *path) noexcept;
 bool is_restart_pending() noexcept;
 void try_push_verification_modal(Document &host);
 

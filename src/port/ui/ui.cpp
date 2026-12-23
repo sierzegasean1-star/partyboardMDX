@@ -137,6 +137,10 @@ void handle_event(const SDL_Event &event) noexcept
         return;
     }
 
+    if (event.type == SDL_EVENT_DROP_FILE) {
+        drop_disc_file(event.drop.data);
+        return;
+    }
     if (event.type == SDL_EVENT_GAMEPAD_ADDED) {
         auto *gamepad = SDL_GetGamepadFromID(event.gdevice.which);
         if (SDL_GamepadConnected(gamepad)) {

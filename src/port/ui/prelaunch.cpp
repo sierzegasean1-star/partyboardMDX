@@ -3,6 +3,7 @@
 #include "prelaunch.hpp"
 
 #include "port/config.hpp"
+#include <utility>
 #include "../file_select.hpp"
 #include "../iso_validate.hpp"
 #include "port/main.h"
@@ -123,6 +124,10 @@ namespace {
         std::thread worker;
     };
 
+    constexpr const char *kSelectDiscPrompt
+        = "Please select your Mario Party 4 Deluxe (2.0.3) ISO, or drag and drop it into this menu.";
+
+    std::string sDroppedDiscPath;
     std::unique_ptr<DiscVerificationTask> sDiscVerificationTask;
     bool sDiscVerificationModalPushed = false;
 
@@ -212,9 +217,9 @@ namespace {
             case iso::ValidationError::InvalidImage:
                 return "The selected file is not a valid disc image.";
             case iso::ValidationError::WrongGame:
-                return "The selected game is not supported by Party Board.";
+                return "That isn't a Mario Party 4 disc. Please select your Mario Party 4 Deluxe (2.0.3) ISO.";
             case iso::ValidationError::WrongVersion:
-                return "Party Board currently supports GameCube USA Rev 0 disc images only.";
+                return "This version of Mario Party 4 is not supported.";
             case iso::ValidationError::Canceled:
                 return "Disc verification was canceled. Party Board cannot guarantee the selected disc image "
                        "is compatible.";
@@ -469,6 +474,11 @@ void refresh_configured_disc_state() noexcept
         verification = verification_from_config(getSettings().backend.isoVerification.getValue());
     }
 
+    // Also clears a mismatch saved by builds that still hashed DX discs.
+    if (info.isDX) {
+        verification = iso::ValidationError::Success;
+    }
+
     if (verification_state_allows_launch(verification)) {
         state.configuredDiscCanLaunch = true;
         state.configuredDiscInfo = info;
@@ -576,6 +586,14 @@ void ensure_initialized() noexcept
     state.errorString.clear();
     state.initialized = true;
     refresh_configured_disc_state();
+}
+
+// Picked up by the launch screen; files dropped while the game is running are ignored.
+void drop_disc_file(const char *path) noexcept
+{
+    if (path != nullptr) {
+        sDroppedDiscPath = path;
+    }
 }
 
 void open_iso_picker() noexcept
@@ -735,6 +753,10 @@ void Prelaunch::update()
 {
     ensure_initialized();
 
+    if (!sDroppedDiscPath.empty()) {
+        begin_disc_verification(std::exchange(sDroppedDiscPath, {}));
+    }
+
     if (top_document() == this) {
         try_push_verification_modal(*this);
     }
@@ -763,7 +785,7 @@ void Prelaunch::update()
     if (mDiscStatus != nullptr && discStatusLabel != nullptr) {
         if (!activeDiscLoaded) {
             mDiscStatus->RemoveAttribute("status");
-            discStatusLabel->SetInnerRML("No disc image found.");
+            discStatusLabel->SetInnerRML(kSelectDiscPrompt);
         }
         else if (discRestartPending) {
             mDiscStatus->SetAttribute("status", "pending");
@@ -790,7 +812,7 @@ void Prelaunch::update()
         if (activeDiscLoaded) {
             mDiscDetail->SetProperty(Rml::PropertyId::Display, Rml::Style::Display::Block);
             Rml::String innerRML = "GameCube • ";
-            innerRML += state.activeDiscInfo.isPal ? "EUR" : "USA";
+            innerRML += state.activeDiscInfo.isDX ? "Deluxe" : state.activeDiscInfo.isPal ? "EUR" : "USA";
             mDiscDetail->SetInnerRML(innerRML);
         }
         else {
