@@ -610,9 +610,9 @@ void fn_1_1E04(void)
     void *var_r27;
     Process *var_r26;
     ANIMDATA *var_r25;
-    s16 var_r24;
+    s16 var_r24 = 0;
     s16 var_r23;
-    s16 var_r22;
+    s16 var_r22 = 0;
     ANIMDATA *var_r21;
 
     HuAudSndGrpSet(39);
@@ -1987,7 +1987,7 @@ void fn_1_79A8(void)
     float var_f28;
     float var_f27;
 
-    UnkM414BssF0Struct *var_r31;
+    UnkM414BssF0Struct *var_r31 = NULL;
     s32 var_r30;
     s32 var_r29;
     UnkM414BssF0Struct *var_r28;
@@ -2070,7 +2070,7 @@ void fn_1_7FC8(s32 arg0)
     float var_f29;
     float var_f28;
 
-    UnkM414BssF0Struct *var_r31;
+    UnkM414BssF0Struct *var_r31 = NULL;
     UnkM414BssF0Struct *var_r30;
     s32 var_r29;
     s32 var_r28;
@@ -2247,7 +2247,7 @@ void fn_1_8A70(void)
 
     s32 var_r31;
     s32 var_r30;
-    s32 var_r29;
+    s32 var_r29 = 0;
     s16 var_r28;
     s16 var_r27;
     s32 var_r26;

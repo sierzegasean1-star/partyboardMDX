@@ -1,4 +1,7 @@
 #include "dolphin.h"
+#ifdef TARGET_PC
+#include "port/netplay.h"
+#endif
 #include "game/msm.h"
 #include "game/pad.h"
 
@@ -72,7 +75,7 @@ void HuPadInit(void)
     HuPadRead();
     for(i=0; i<4; i++) {
         if(_PadErr[i] == PAD_ERR_NONE) {
-            PADControlMotor(i, PAD_MOTOR_STOP_HARD);
+            partyboard_net_motor(i, PAD_MOTOR_STOP_HARD);
         }
         rumbleData[i].duration = 0;
         _PadRepCnt[i] = 0;
@@ -157,14 +160,14 @@ static void PadReadVSync(u32 retraceCount)
     s16 i;
     PADStatus status[4];
     if(!HuDvdErrWait) {
-        RumbleBit = PADRead(status);
+        RumbleBit = partyboard_net_pad_read(status);
         PADClamp(status);
         chan = 0;
         for(i=0; i<4; i++) {
             PADStatus *curr_status = &status[i];
             PadRumble *rumble = &rumbleData[i];
             if(padStatErrOld[i] && curr_status->err == PAD_ERR_NONE) {
-                PADControlMotor(i, PAD_MOTOR_STOP_HARD);
+                partyboard_net_motor(i, PAD_MOTOR_STOP_HARD);
                 rumble->duration = 0;
             }
             padStatErrOld[i] = curr_status->err;
@@ -206,21 +209,21 @@ static void PadReadVSync(u32 retraceCount)
                 if(rumble->duration) {
                     s16 time = rumble->time%(rumble->off+rumble->on);
                     if(time == 0) {
-                        PADControlMotor(i, PAD_MOTOR_RUMBLE);
+                        partyboard_net_motor(i, PAD_MOTOR_RUMBLE);
                     } else {
                         if(time == rumble->off) {
-                            PADControlMotor(i, PAD_MOTOR_STOP);
+                            partyboard_net_motor(i, PAD_MOTOR_STOP);
                         }
                     }
                     rumble->time++;
                     if(rumble->time > rumble->duration) {
-                        PADControlMotor(i, PAD_MOTOR_STOP_HARD);
+                        partyboard_net_motor(i, PAD_MOTOR_STOP_HARD);
                         rumble->duration = 0;
                     }
                 }
             }
         }
-        if(chan) {
+        if(chan && !partyboard_net_active()) {
             PADReset(chan);
         }
     }
@@ -289,7 +292,7 @@ void HuPadRumbleStop(s16 pad)
     PadRumble *rumble = &rumbleData[pad];
     if(_PadErr[pad] == PAD_ERR_NONE) {
         rumble->duration = 0;
-        PADControlMotor(pad, PAD_MOTOR_STOP_HARD);
+        partyboard_net_motor(pad, PAD_MOTOR_STOP_HARD);
     }
 }
 
@@ -299,7 +302,7 @@ void HuPadRumbleAllStop(void)
     for(i=0; i<4; i++) {
         rumbleData[i].duration = 0;
         if(_PadErr[i] == PAD_ERR_NONE) {
-            PADControlMotor(i, PAD_MOTOR_STOP_HARD);
+            partyboard_net_motor(i, PAD_MOTOR_STOP_HARD);
         }
     }
 }

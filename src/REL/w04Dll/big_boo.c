@@ -527,7 +527,7 @@ static void fn_1_7888(void) {
     s16 sp8[4];
     u16 var_r26;
     u16 var_r24;
-    s16 var_r28;
+    s16 var_r28 = 0;
     s16 var_r27;
     s16 var_r22;
     s16 var_r21;

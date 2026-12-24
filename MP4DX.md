@@ -13,6 +13,32 @@ and the 50 coin prize in the last five turns.
 
 Beyond DX: the item minigames on the boards can also give out DX items (DX itself keeps them to the original ones).
 
+## Multiplayer tab
+
+Up to four people play together online, each on their own PC. **F1 → Settings → Multiplayer** has everything:
+
+- **Create Room**: give it a name, a password if you want one, and the number of players.
+- **Search for Rooms**: the list of open rooms with their host, players and whether they need a password. Pick one to join.
+- In the room everyone sees who is there and which mods the host has turned on. The host can remove players and starts the game.
+  It restarts for everyone and goes on together.
+
+Before the first time, someone has to set up a small server that keeps the list of rooms. It is free and takes a few minutes,
+[server/README.md](server/README.md) says how. Everyone enters its address once.
+
+Good to know:
+
+- Everyone needs the same build (Play MP4DX.bat takes care of that) and the same MP4DX disc image.
+- Everyone uses the controller of port 1 on their own PC. Player 1 is the host, the others follow in the order they joined.
+- The host's mods, cheats and save file count for everyone. Nobody else's save file is touched.
+- Every PC runs the game itself and only button presses are sent. The better the connection, the shorter the delay between a
+  press and what it does. **Settings → Multiplayer** shows ping and delay during a game.
+- If someone leaves, the computer takes over for them. If the host leaves, the game ends. Joining a running game is not possible.
+- Players connect to each other directly, so they can find out each other's IP address. Play with people you trust.
+
+It uses [libjuice](https://github.com/paullouisageneau/libjuice) (MPL 2.0), [IXWebSocket](https://github.com/machinezone/IXWebSocket)
+(BSD 3-Clause), [Mbed TLS](https://github.com/Mbed-TLS/mbedtls) (Apache 2.0) and Mozilla's list of certificate authorities (MPL 2.0),
+all unchanged.
+
 ## Mods tab
 
 Press F1 in the game and open Settings. Everything on the Mods tab is off by default, and most of it takes effect right away.

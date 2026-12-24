@@ -248,7 +248,7 @@ void fn_1_9418(s16 arg0)
     s16 temp_r31;
     s16 temp_r29;
     s16 temp_r28;
-    s16 temp_r27;
+    s16 temp_r27 = 0;
     s16 temp_r26;
     s16 temp_r25;
     s16 temp_r24;

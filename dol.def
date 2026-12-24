@@ -1117,3 +1117,5 @@ EXPORTS
     partyboard_version_is_ntsc
     partyboard_version_is_usa
     partyboard_mod
+    partyboard_game_time
+    partyboard_game_tick

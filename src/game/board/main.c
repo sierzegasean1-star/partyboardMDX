@@ -1,4 +1,7 @@
 #include "port/mods.h"
+#ifdef TARGET_PC
+#include "port/netplay.h"
+#endif
 #include "game/board/main.h"
 #include "ext_math.h"
 #include "game/board/battle.h"
@@ -1460,7 +1463,7 @@ float BoardArcCos(float value)
 
 void BoardRandInit(void)
 {
-    boardRandSeed = OSGetTime();
+    boardRandSeed = partyboard_game_time();
 }
 
 u32 BoardRand(void)

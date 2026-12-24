@@ -505,7 +505,7 @@ static void UpdateOverheadView(omObjData *arg0)
     Vec sp8;
     float temp_f31;
     float temp_f30;
-    float *var_r29;
+    float *var_r29 = NULL;
     s32 var_r28;
     s32 var_r27;
     s32 i;

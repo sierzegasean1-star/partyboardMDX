@@ -372,7 +372,7 @@ void BoardStatusHammerCreate(s32 arg0)
 {
     UnkUiStatusStruct *temp_r31 = &uiStatus[arg0];
     float spC[2];
-    s32 var_r30;
+    s32 var_r30 = 0;
     s32 temp_r29;
     s16 sp8;
 
@@ -2048,7 +2048,7 @@ static void CreatePickerWindow(UnkUiWork01 *arg0, s32 arg1)
 
     float posX;
     float posY;
-    float yOfs;
+    float yOfs = 0.0;
     s32 var_r30;
 #if VERSION_NTSC
     switch (GWGameStat.language) {

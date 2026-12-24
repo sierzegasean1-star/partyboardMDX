@@ -85,8 +85,8 @@ void fn_1_34A0(unkStruct5* arg0, unkStruct4** arg1, s32 arg2, s32 arg3) {
     Vec sp10;
     unkStruct4* spC;
     s32 temp_r30;
-    s32 var_r22;
-    s32 var_r25;
+    s32 var_r22 = 0;
+    s32 var_r25 = 0;
     s32 var_r24;
     s32 temp_r23;
     unkStruct2* temp_r28;

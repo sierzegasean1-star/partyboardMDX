@@ -116,7 +116,7 @@ s32 fn_1_7754(SeqWork *work, char *mess)
     s32* fileTbl;
     s16 i;
     s16 grpNo;
-    s32 file;
+    s32 file = 0;
     s16 *posX;
     ANIMDATA **animP;
     s16 gid;

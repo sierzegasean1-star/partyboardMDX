@@ -50,7 +50,7 @@ void GambleExec(void)
 	Vec spC;
 	BoardSpace *playerBoardSpace;	// Seemingly goes unused?
 	s32 currPlayer;
-	s16 temp_r30; // ? Is this the Goomba model hook? Not sure what to name it
+	s16 temp_r30 = 0; // ? Is this the Goomba model hook? Not sure what to name it
 	s32 tmpValue; // Used for various temporary storage, sleep times, for loops, etc
 	s16 temp_r28;
 	s32 goombaDieResult;

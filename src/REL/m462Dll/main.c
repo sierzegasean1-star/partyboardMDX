@@ -163,7 +163,7 @@ void fn_1_4A0(void)
     ANIMDATA *var_r24;
     ANIMDATA *spC[4];
     s16 var_r30;
-    s16 var_r23;
+    s16 var_r23 = 0;
     s16 sp8;
     s32 i;
     s32 j;
@@ -536,7 +536,7 @@ void fn_1_1E10(StructBss70 *arg0)
     float spB0;
     float spAC;
     float spA0;
-    StructBss70 *var_r30;
+    StructBss70 *var_r30 = NULL;
     StructBss70 *temp_r28;
     s32 temp_r19;
     s32 var_r21;

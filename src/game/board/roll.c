@@ -165,7 +165,7 @@ s32 BoardRollExec(s32 playerNo)
 static void RollWinCreate(s32 playerNo)
 {
     float sp8[2];
-    float posX;
+    float posX = 0.0;
     float posY;
     s32 var_r29;
     s32 var_r27;
@@ -817,7 +817,7 @@ static void DiceDigitMove(DiceDigitWork *arg0, s32 arg1)
     Vec sp6C[3] = { { (HU_DISP_WIDTH * 1) / 4, (HU_DISP_HEIGHT * 155) / 480, 240.0f },
         { (HU_DISP_WIDTH * 3) / 4, (HU_DISP_HEIGHT * 155) / 480, 240.0f }, { (HU_DISP_WIDTH / 2), (HU_DISP_HEIGHT * 155) / 480, 240.0f } };
     Vec spC = { (HU_DISP_WIDTH / 2), (HU_DISP_HEIGHT * 176) / 480, 240.0f };
-    Vec *var_r29;
+    Vec *var_r29 = NULL;
     float var_f31;
     s16 var_r27;
     s16 i;

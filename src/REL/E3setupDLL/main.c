@@ -725,7 +725,7 @@ static s32 UpdateCharSelPlayerCursor(omObjData *object)
 {
 	E3CharSelWork *temp_r31;
 	s32 temp_r30;
-	s16 temp_r29;
+	s16 temp_r29 = 0;
 	s32 temp_r28;
 	s16 temp_r27;
 	s32 temp_r26;
@@ -827,7 +827,7 @@ static s32 UpdateCharSelComCursor(omObjData *object)
 {
 	E3CharSelWork *temp_r31;
 	s16 temp_r30;
-	s16 temp_r29;
+	s16 temp_r29 = 0;
 	s32 temp_r28;
 	s32 temp_r27;
 	s16 temp_r26;

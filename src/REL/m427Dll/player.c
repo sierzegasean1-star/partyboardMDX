@@ -1411,7 +1411,7 @@ void fn_1_12580(omObjData *var_r24)
     M427DllBss590Struct *var_r30;
     omObjData *var_r29;
     M427DllPlayerWork *var_r28;
-    s32 var_r27;
+    s32 var_r27 = 0;
     s32 var_r26;
     s32 var_r25;
 
@@ -1947,7 +1947,7 @@ s32 fn_1_15AF0(s32 arg0, Vec *arg1, Vec *arg2, Vec *arg3, Vec *arg4)
     Vec sp24;
     Vec sp18;
     Vec spC;
-    float sp8;
+    float sp8 = 0.0;
     float var_f31;
     float var_f29;
     M427DllBss590Struct *var_r30;

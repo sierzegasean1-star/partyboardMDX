@@ -464,7 +464,7 @@ begin:
 
 s32 BoardSpaceStarGetRandom(s32 excl_pos)
 {
-    s8 new_pos;
+    s8 new_pos = 0;
     int i;
     for (i = 0; i < 1024; i++) {
         new_pos = BoardRandMod(8);

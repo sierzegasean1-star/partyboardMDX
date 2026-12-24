@@ -1,4 +1,7 @@
 #include "game/audio.h"
+#ifdef TARGET_PC
+#include "port/netplay.h"
+#endif
 #include "game/chrman.h"
 #include "game/memory.h"
 #include "game/gamework.h"
@@ -486,7 +489,8 @@ void HuAudDllSndGrpSet(u16 ovl) {
 #define SNDGRP_TIMEOUT 500
 
 #define SNDGRP_WAIT(tickStart) \
-    while((msmMusGetNumPlay(TRUE) != 0 || msmSeGetNumPlay(TRUE) != 0) && OSTicksToMilliseconds(OSGetTick()-(tickStart)) < SNDGRP_TIMEOUT)
+    while((msmMusGetNumPlay(TRUE) != 0 || msmSeGetNumPlay(TRUE) != 0) && OSTicksToMilliseconds(partyboard_game_tick()-(tickStart)) < SNDGRP_TIMEOUT) \
+        partyboard_net_sound_wait()
 
 
 void HuAudSndGrpSetSet(s16 grpSet) {
@@ -498,10 +502,10 @@ void HuAudSndGrpSetSet(s16 grpSet) {
     if (sndGroupBak != grpSet) {
         msmMusStopAll(1, 0);
         msmSeStopAll(1, 0);
-        tickStart = OSGetTick();
+        tickStart = partyboard_game_tick();
         SNDGRP_WAIT(tickStart);
-        OSReport("%d\n", OSTicksToMilliseconds(OSGetTick() - tickStart));
-        if (OSTicksToMilliseconds(OSGetTick() - tickStart) >= 500) {
+        OSReport("%d\n", OSTicksToMilliseconds(partyboard_game_tick() - tickStart));
+        if (OSTicksToMilliseconds(partyboard_game_tick() - tickStart) >= 500) {
             numPlay = msmSeGetNumPlay(1);
             OSReport("Timed Out! Mus %d:SE %d\n", msmMusGetNumPlay(TRUE), numPlay);
         }
@@ -534,7 +538,7 @@ void HuAudSndCommonGrpSet(s16 grp, BOOL delGrpF) {
     }
     msmMusStopAll(TRUE, 0);
     msmSeStopAll(TRUE, 0);
-    tickStart = OSGetTick();
+    tickStart = partyboard_game_tick();
     SNDGRP_WAIT(tickStart);
     OSReport("CommonGrpSet %d\n", grp);
     if (delGrpF != 0) {
@@ -598,7 +602,7 @@ void HuAudSndCharGrpSet(s16 ovl) {
         }
         msmMusStopAll(TRUE, 0);
         msmSeStopAll(TRUE, 0);
-        tickStart = OSGetTick();
+        tickStart = partyboard_game_tick();
         SNDGRP_WAIT(tickStart);
         OSReport("############CharGrpSet\n");
         result = msmSysDelGroupBase(0);

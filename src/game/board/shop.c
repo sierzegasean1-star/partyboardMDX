@@ -921,7 +921,7 @@ static void DecideComEnter(s32 player) {
     s32 path_1;
     s32 path_2;
     s32 roll;
-    u32 skip_chance;
+    u32 skip_chance = 0;
 
     if (!GWPlayer[player].com) {
         return;
@@ -982,7 +982,7 @@ static s32 GetComItemChoice(s32 player) {
     s16 _space;
     s32 num_coins;
     s32 choice = 0;
-    s8 i_most_desired;
+    s8 i_most_desired = 0;
     s8 max_desire;
     s8 desire_for_item;
     s32 i;

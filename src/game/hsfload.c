@@ -1151,7 +1151,7 @@ static void FaceLoad(void)
     HSFFACE *data;
     HSFFACE *file_face_strip;
     HSFFACE *new_face_strip;
-    u8 *strip;
+    u8 *strip = NULL;
     s32 i;
     s32 j;
 

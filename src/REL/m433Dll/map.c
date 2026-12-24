@@ -404,7 +404,7 @@ void fn_1_39AC(omObjData *object)
 void fn_1_3C1C(omObjData *object)
 {
     M433DllMapWork *work;
-    s32 var_r29;
+    s32 var_r29 = 0;
     s32 var_r28;
 
     work = object->data;

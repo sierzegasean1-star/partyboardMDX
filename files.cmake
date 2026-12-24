@@ -101,6 +101,16 @@ set(PORT_FILES
         src/port/iso_validate.cpp
         src/port/mods.cpp
         src/port/msm.c
+        src/port/net/check.cpp
+        src/port/net/check.hpp
+        src/port/net/lobby.cpp
+        src/port/net/lobby.hpp
+        src/port/net/netplay.cpp
+        src/port/net/online.cpp
+        src/port/net/online.hpp
+        src/port/net/relaunch.cpp
+        src/port/net/session.cpp
+        src/port/net/session.hpp
         src/port/OS.c
         src/port/portmain.cpp
         src/port/settings.cpp
@@ -128,6 +138,8 @@ set(PORT_FILES
         src/port/ui/modal.cpp
         src/port/ui/modal.hpp
         src/port/ui/nav_types.hpp
+        src/port/ui/multiplayer.cpp
+        src/port/ui/multiplayer.hpp
         src/port/ui/number_button.cpp
         src/port/ui/number_button.hpp
         src/port/ui/overlay.cpp

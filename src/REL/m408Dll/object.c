@@ -185,7 +185,7 @@ void fn_1_11960(omObjData *object)
 {
     StructBssDA4 *temp_r31;
     s32 temp_r29;
-    s16 temp_r28;
+    s16 temp_r28 = 0;
     s16 temp_r27;
     s16 temp_r26;
     s16 temp_r25;
@@ -455,10 +455,10 @@ float fn_1_12674(StructBssDA4 *arg0)
 
 void fn_1_127A0(StructBssDA4 *arg0)
 {
-    float temp_f31;
-    float temp_f30;
+    float temp_f31 = 0.0;
+    float temp_f30 = 0.0;
     float temp_f29;
-    float temp_f26;
+    float temp_f26 = 0.0;
     float temp_f23;
     Work2FAC *temp_r31;
     s32 temp_r29;
@@ -1426,9 +1426,9 @@ void fn_1_15CA4(omObjData *object)
 void fn_1_15D64(HU3DMODEL *model, HU3DPARTICLE *particle, Mtx matrix)
 {
     float temp_f31;
-    float temp_f30;
-    float temp_f29;
-    float temp_f28;
+    float temp_f30 = 0.0;
+    float temp_f29 = 0.0;
+    float temp_f28 = 0.0;
     HU3DPARTICLEDATA *temp_r31;
     s32 temp_r29;
     u32 temp_r28;

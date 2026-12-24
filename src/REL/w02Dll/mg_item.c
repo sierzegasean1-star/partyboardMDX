@@ -184,7 +184,7 @@ void fn_1_6AB0(omObjData *object);
 
 void fn_1_6248(omObjData *object)
 {
-    float temp_f31;
+    float temp_f31 = 0.0;
     float temp_f30;
     Vec sp34;
     Vec sp28;
@@ -799,7 +799,7 @@ void fn_1_85FC(void)
     float temp_f31;
     float temp_f30;
     float temp_f29;
-    float temp_f28;
+    float temp_f28 = 0.0;
 
     Vec sp20[3];
     Vec sp14;

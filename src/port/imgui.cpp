@@ -255,6 +255,10 @@ class Limiter
 static Limiter g_frameLimiter;
 void frame_limiter()
 {
-    g_frameLimiter.Sleep(
-        std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::seconds{1}) / 60);
+    frame_limiter_paced(1.0);
+}
+
+void frame_limiter_paced(double pace)
+{
+    g_frameLimiter.Sleep(std::chrono::nanoseconds(static_cast<long long>(1e9 / 60.0 * pace)));
 }

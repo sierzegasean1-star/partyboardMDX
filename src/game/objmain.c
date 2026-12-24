@@ -321,13 +321,13 @@ omObjData *omAddObjEx(Process *objman_process, s16 prio, u16 mdlcnt, u16 mtncnt,
 
 static void omInsertObj(Process *objman_process, omObjData *object)
 {
-    omObjData *obj_new;
+    omObjData *obj_new = NULL;
     omObjMan *objman = objman_process->user_data;
     omObjData *obj_all = objman->obj;
     s16 next_idx_alloc = object->next_idx_alloc;
     s16 prio = object->prio;
     s16 obj_idx;
-    s16 prev_idx;
+    s16 prev_idx = 0;
     if (objman->obj_first == -1) {
         object->prev = -1;
         object->next = -1;

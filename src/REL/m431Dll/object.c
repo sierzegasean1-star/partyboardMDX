@@ -1204,7 +1204,7 @@ void fn_1_B16C(omObjData *object)
 void fn_1_B18C(omObjData *object)
 {
     Bss61CWork *temp_r31;
-    u32 temp_r28;
+    u32 temp_r28 = 0;
     HU3DMODEL *temp_r27;
     omObjFunc temp_r25;
     temp_r27 = &Hu3DData[object->model[0]];

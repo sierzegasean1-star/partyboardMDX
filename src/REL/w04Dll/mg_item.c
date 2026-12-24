@@ -217,12 +217,12 @@ static void fn_1_A7E8(void) {
     s16 var_r25;
     s16 var_r24;
     u16 temp_r29;
-    u16 var_r23;
+    u16 var_r23 = 0;
     s16 var_r22;
     s16 var_r21;
     s16 var_r19;
     u16 temp_r18;
-    u16 var_r17;
+    u16 var_r17 = 0;
     HU3DPARTICLE *spC;
     s32 sp8;
     s32 i;

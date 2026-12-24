@@ -1164,7 +1164,7 @@ s32 MGSeqInitMGCommon(SeqWork *work, va_list params)
     s16 i;
     float tp_lvl;
     s16 j;
-    s16 word_grp;
+    s16 word_grp = 0;
 
     work->state = va_arg(params, int);
     if (work->state == 2) {
@@ -1831,7 +1831,7 @@ s32 MGSeqUpdateMGStory(SeqWork *work)
                         for (i = 0; i < 4; i++) {
                             for (j = 0; j < work->word_len; j++) {
                                 s16 initF;
-                                float dx, dy;
+                                float dx, dy = 0.0;
                                 time = (work->time - 80) - i;
                                 if (time < 0 || time > 60) {
                                     continue;

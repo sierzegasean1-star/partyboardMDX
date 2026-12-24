@@ -1345,7 +1345,7 @@ void fn_1_52BC(void)
     s32 temp_r31;
     s32 temp_r30;
     Bss930Work *temp_r29;
-    s32 temp_r28;
+    s32 temp_r28 = 0;
     temp_r29 = lbl_1_bss_930[0][0]->data;
     temp_r29->unk64 = lbl_1_data_1E8;
     temp_f29 = -1;

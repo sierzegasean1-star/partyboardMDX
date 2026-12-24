@@ -36,7 +36,7 @@ void HostCreate(void) {
 }
 
 void HostWinExec(s32 arg0) {
-    s16 pos;
+    s16 pos = 0;
 
     switch (hostPos) {
     case 0:

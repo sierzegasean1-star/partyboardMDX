@@ -1111,7 +1111,7 @@ void fn_1_7EB8(Vec *var_r26, float sp8, Vec *var_r27)
     float var_f30;
 
     s32 var_r31;
-    M421DllPlayerWork *work;
+    M421DllPlayerWork *work = NULL;
     s32 var_r29;
     s32 var_r28;
 

@@ -434,9 +434,9 @@ void fn_1_5794(s32 arg0, s32 arg1, Vec *arg2)
     f32 var_f23;
     f32 var_f28;
     omObjData *temp_r27;
-    omObjData *var_r26;
+    omObjData *var_r26 = NULL;
     omObjData *temp_r25;
-    omObjData *var_r24;
+    omObjData *var_r24 = NULL;
     s32 var_r28;
     s32 var_r29;
     s32 var_r30;

@@ -1114,8 +1114,8 @@ void fn_1_4660(omObjData *object)
     s16 var_r24;
     s16 var_r23;
     unkStruct3 *temp_r22;
-    u8 var_r21;
-    u8 var_r20;
+    u8 var_r21 = 0;
+    u8 var_r20 = 0;
     s16 var_r19;
     s16 var_r18;
     s16 temp_r17;

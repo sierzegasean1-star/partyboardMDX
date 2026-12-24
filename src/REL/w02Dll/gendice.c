@@ -514,7 +514,7 @@ void fn_1_2830(m02GenDice *arg0, WorkGenDiceNum *arg1, s32 arg2)
 {
     float temp_f31;
     s16 temp_r31;
-    Vec *temp_r29;
+    Vec *temp_r29 = NULL;
     s16 temp_r27;
     s32 sp8 = 0;
     Vec sp30;

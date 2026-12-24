@@ -1,0 +1,10 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "mp4dx-online",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-11-01",
+  "durable_objects": {
+    "bindings": [{ "name": "LOBBY", "class_name": "LobbyObject" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["LobbyObject"] }]
+}

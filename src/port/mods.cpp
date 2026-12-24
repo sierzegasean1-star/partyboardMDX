@@ -1,4 +1,5 @@
 #include "port/mods.h"
+#include "port/netplay.h"
 #include "port/config.hpp"
 #include "port/settings.h"
 
@@ -71,16 +72,24 @@ int get(int id) {
 }
 
 void set(int id, int choice) {
+    if (partyboard_net_active()) {
+        return; // everyone plays with the host's options
+    }
     sVars[id]->setValue(choice);
     config::Save();
 }
 
 void reset_all() {
+    if (partyboard_net_active()) {
+        return;
+    }
     for (auto &var : sVars) {
         var->setValue(0);
     }
     config::Save();
 }
+
+void set_for_session(int id, int choice) { sVars[id]->setOverrideValue(choice); }
 
 void register_settings() {
     for (int i = 0; i < MOD_MAX; ++i) {

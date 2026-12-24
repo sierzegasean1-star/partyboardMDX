@@ -394,7 +394,7 @@ void fn_1_37FC(omObjData *object)
     s16 temp_r30;
     s16 temp_r29;
     s16 var_r28;
-    s16 var_r27;
+    s16 var_r27 = 0;
     s32 temp_r25;
 
     var_f30 = 1.0f;
@@ -630,7 +630,7 @@ void fn_1_4698(void) { }
 void fn_1_469C(omObjData *object)
 {
     s32 temp_r27;
-    s16 var_r28;
+    s16 var_r28 = 0;
     s16 var_r30;
     M424DllBallStruct *temp_r31;
 

@@ -100,6 +100,49 @@ FetchContent_Declare(json
 )
 FetchContent_MakeAvailable(json)
 
+# Online play: libjuice connects players to each other, IXWebSocket talks to the lobby server, Mbed TLS encrypts that.
+FetchContent_Declare(mbedtls
+        URL https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.8/mbedtls-3.6.8.tar.bz2
+        URL_HASH SHA256=bc54b818e87f49c0b3281dd85d24adaede0e63b4e822e3fbd49c005a38b9595b
+        DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+        EXCLUDE_FROM_ALL
+)
+FetchContent_Declare(juice
+        URL https://github.com/paullouisageneau/libjuice/archive/refs/tags/v1.7.6.tar.gz
+        URL_HASH SHA256=eeff67ebd5c163e219d93dc1957ec0c60bf9d9e3df5fcf4e7560fdd71d4db062
+        DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+        EXCLUDE_FROM_ALL
+)
+FetchContent_Declare(ixwebsocket
+        URL https://github.com/machinezone/IXWebSocket/archive/refs/tags/v13.0.0.tar.gz
+        URL_HASH SHA256=39620f5b7f85f806e8189cffde9c3ffbb37f8374fccf57d3e5aaced929690ea3
+        DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+        EXCLUDE_FROM_ALL
+)
+function(partyboard_add_network_libraries)
+    set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+    set(CMAKE_POLICY_DEFAULT_CMP0077 NEW)
+    set(BUILD_SHARED_LIBS OFF)
+    set(ENABLE_PROGRAMS OFF)
+    set(ENABLE_TESTING OFF)
+    set(DISABLE_PACKAGE_CONFIG_AND_INSTALL ON)
+    set(MBEDTLS_FATAL_WARNINGS OFF)
+    FetchContent_MakeAvailable(mbedtls)
+    set(NO_TESTS ON)
+    set(NO_SERVER ON)
+    FetchContent_MakeAvailable(juice)
+    set(USE_TLS ON)
+    set(USE_MBED_TLS ON)
+    set(USE_ZLIB OFF)
+    set(IXWEBSOCKET_INSTALL OFF)
+    set(MBEDTLS_FOUND TRUE)
+    set(MBEDTLS_INCLUDE_DIRS ${mbedtls_SOURCE_DIR}/include)
+    set(MBEDTLS_LIBRARIES mbedtls)
+    FetchContent_MakeAvailable(ixwebsocket)
+    target_compile_definitions(ixwebsocket PRIVATE IXWEBSOCKET_USE_MBED_TLS_MIN_VERSION_3)
+endfunction()
+partyboard_add_network_libraries()
+
 set(VERSION 1)
 set(PARTY_BOARD_BUNDLE_NAME PartyBoard)
 set(PARTY_BOARD_BUNDLE_IDENTIFIER com.mariopartyrd.partyboard)
@@ -166,6 +209,7 @@ set_target_properties(dol PROPERTIES C_VISIBILITY_PRESET default CXX_VISIBILITY_
 target_compile_definitions(dol PRIVATE TARGET_PC NON_MATCHING OPTIMIZED_TEXTURE_LOADING BYTESWAPPING TARGET_DOL VERSION=${VERSION})
 target_include_directories(dol PRIVATE include extern extern/aurora/include extern/aurora/include/dolphin ${CMAKE_BINARY_DIR})
 target_link_libraries(dol PUBLIC aurora::core aurora::card aurora::dvd aurora::gx aurora::mtx aurora::os aurora::si aurora::vi aurora::pad musyx absl::flat_hash_map nlohmann_json::nlohmann_json fmt::fmt rmlui_debugger)
+target_link_libraries(dol PRIVATE ixwebsocket LibJuice::LibJuiceStatic mbedcrypto zstd::libzstd)
 # TODO it doesn't work on Linux yet
 if (WIN32)
     if(USE_ASAN)

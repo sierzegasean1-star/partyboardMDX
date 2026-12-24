@@ -1,4 +1,7 @@
 #include "dolphin.h"
+#ifdef TARGET_PC
+#include "port/netplay.h"
+#endif
 
 static u32 frand_seed;
 
@@ -10,7 +13,7 @@ static inline u32 frandom(u32 param)
 
     if (param == 0) {
         param = rand8();
-        param = param ^ (s64)OSGetTime();
+        param = param ^ (s64)partyboard_game_time();
         param ^= 0xD826BC89;
     }
 
@@ -20,6 +23,12 @@ static inline u32 frandom(u32 param)
     param =  param - rand3 * 0x41A7;
     return param;
 }
+
+#ifdef TARGET_PC
+u32 frandSeedGet(void) {
+    return frand_seed;
+}
+#endif
 
 u32 frand(void) {
     return frand_seed = frandom(frand_seed);

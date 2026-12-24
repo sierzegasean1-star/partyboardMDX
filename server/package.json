@@ -1,0 +1,19 @@
+{
+  "name": "mp4dx-online",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Room list and matchmaking for MP4DX online play",
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "dev": "wrangler dev",
+    "start": "node src/node.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}

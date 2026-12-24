@@ -760,7 +760,7 @@ void fn_1_2FAC(omObjData *object)
 void fn_1_38D0(omObjData *object, s8 *arg1, s8 *arg2)
 {
     float temp_f31;
-    Work2FAC *temp_r30;
+    Work2FAC *temp_r30 = NULL;
     s8 temp_r29;
     s32 temp_r28;
     s32 temp_r25;

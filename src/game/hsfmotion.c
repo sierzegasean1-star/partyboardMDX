@@ -1022,7 +1022,7 @@ void SetObjAttrMotion(s16 arg0, HSFTRACK *arg1, float arg2) {
     HU3DMODEL *temp_r28;
     HSFDATA *temp_r27;
     HSFATTRIBUTE *temp_r30;
-    HU3DATTRANIM *var_r31;
+    HU3DATTRANIM *var_r31 = NULL;
     float var_f30;
 
     temp_r28 = &Hu3DData[arg0];

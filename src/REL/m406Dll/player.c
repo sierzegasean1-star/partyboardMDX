@@ -526,7 +526,7 @@ void fn_1_E214(omObjData *object)
     Vec sp28;
     Vec sp1C;
 
-    float var_f31;
+    float var_f31 = 0.0;
     float var_f30;
     float var_f29;
     double var_f28;
@@ -1907,7 +1907,7 @@ s32 fn_1_13C10(Vec *arg0, Vec *arg1)
 
     HSFFACE *var_r31;
     s32 var_r29;
-    HSFFACE *var_r28;
+    HSFFACE *var_r28 = NULL;
     HSFOBJECT *var_r27;
     HSFBUFFER *var_r26;
     HSFBUFFER *var_r24;

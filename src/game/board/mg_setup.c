@@ -382,8 +382,8 @@ static void DetermineMGList(bitcopy* arg0) {
 }
 
 static void SetupStatusLayout(void) {
-    s32 var_r27;
-    s32 var_r26;
+    s32 var_r27 = 0;
+    s32 var_r26 = 0;
     s32 var_r28;
     s32 var_r30;
     s32 var_r29;

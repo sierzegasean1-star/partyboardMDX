@@ -1,4 +1,7 @@
 #include "game/data.h"
+#ifdef TARGET_PC
+#include "port/netplay.h"
+#endif
 #include "game/armem.h"
 #include "game/process.h"
 #include "dolphin/dvd.h"
@@ -586,7 +589,7 @@ static s32 HuDataDVDdirDirectOpen(s32 dataNum, DVDFileInfo *fileInfo)
 
 static s32 HuDataDVDdirDirectRead(DVDFileInfo *fileInfo, void *dest, s32 len, s32 offset)
 {
-	s32 result = DVDReadAsync(fileInfo, dest, len, offset, NULL);
+	s32 result = partyboard_dvd_read_async(fileInfo, dest, len, offset, NULL, 2);
 	if(result != 1) {
 		OSPanic("data.c", 904, "HuDataDVDdirDirectRead: File Read Error");
 	}

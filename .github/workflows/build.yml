@@ -4,6 +4,7 @@ on:
   push:
     branches-ignore:
       - mp4dx # built by mp4dx-windows.yml
+      - 'mp4dx-*'
     paths-ignore:
       - '*.md'
       - '*LICENSE'

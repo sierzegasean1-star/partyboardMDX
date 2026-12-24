@@ -467,7 +467,7 @@ u8 fn_1_1634(omObjData *object)
     WorkA44 *temp_r30 = object->data;
     s32 temp_r29;
     s32 temp_r27;
-    s32 temp_r26;
+    s32 temp_r26 = 0;
     switch (lbl_1_bss_A) {
         case 0:
             if (fn_1_2090(224) == 64) {
@@ -838,7 +838,7 @@ void fn_1_4798(Work2110 *arg0);
 void fn_1_2C94(Work2110 *arg0)
 {
     float temp_f31;
-    float temp_f30;
+    float temp_f30 = 0.0;
     Unk2110Obj *temp_r31;
     s16 temp_r29;
     s16 temp_r28;

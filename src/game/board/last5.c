@@ -482,8 +482,8 @@ static void Last5Main(void)
 	s32 temp_r25;
 	s32 temp_r24;
 	s32 temp_r23;
-	s32 temp_r22;
-	s32 temp_r21;
+	s32 temp_r22 = 0;
+	s32 temp_r21 = 0;
 	s32 temp_r20;
 	s32 temp_r19;
 	s32 temp_r18;
@@ -1068,7 +1068,7 @@ static void ExecLotteryDraw(void)
 	s32 valid;
 	s32 character;
 	s32 stream;
-	s32 player;
+	s32 player = 0;
 	Vec rot;
 	Vec offset;
 	Vec confetti_pos;

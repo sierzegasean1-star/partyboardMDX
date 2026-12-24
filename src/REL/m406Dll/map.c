@@ -693,7 +693,7 @@ void fn_1_3158(void)
     UnkM406Struct4 *var_r28;
     UnkM406Struct3 *var_r27;
     HU3DMODEL *var_r26;
-    s32 var_r25;
+    s32 var_r25 = 0;
     Vec *var_r24;
     GXColor *var_r23;
     s16(*var_r22)[4];

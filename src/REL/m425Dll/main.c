@@ -1024,7 +1024,7 @@ void fn_1_3764(omObjData *object)
 
     M425DllWork *var_r31;
     s16 var_r30;
-    s16 var_r29;
+    s16 var_r29 = 0;
     s16 var_r27;
     s16 var_r26;
     s16 var_r25;
@@ -1520,7 +1520,7 @@ void fn_1_5C20(HU3DMODEL *var_r27, Mtx sp8)
 {
     Mtx sp5C;
     Mtx sp2C;
-    GXColor sp26;
+    GXColor sp26 = { 0 };
     s16 spC;
     GXTexMapID var_r29;
     M425DllUnkStruct3 *var_r31;

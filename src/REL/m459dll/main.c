@@ -1598,7 +1598,7 @@ void fn_1_4FC8(void)
     M459DllBss4CStruct *var_r31;
     s32 var_r30;
     s32 var_r29;
-    s32 var_r28;
+    s32 var_r28 = 0;
 
     var_r31 = &lbl_1_bss_4C;
     var_r31->unk_0C = 0;
@@ -2053,7 +2053,7 @@ static const s32 lbl_1_rodata_458[6][3] = {
 void fn_1_6198(M459DllBss7CStruct *var_r31)
 {
     float var_f31;
-    float var_f30;
+    float var_f30 = 0.0;
     s32 var_r30;
     s32 var_r29;
     s16 var_r28;

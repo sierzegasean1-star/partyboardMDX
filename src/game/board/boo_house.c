@@ -771,7 +771,7 @@ void SetBooBallPos(void)
 s32 BoardBooComUseCheck(s32 arg0)
 {
     s32 var_r31;
-    u32 var_r30;
+    u32 var_r30 = 0;
     s32 var_r29;
     s32 var_r28;
     s32 var_r27;

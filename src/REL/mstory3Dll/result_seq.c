@@ -355,7 +355,7 @@ void fn_1_7E88(s32 arg0, s32 arg1, s32 arg2, s32 arg3, s32 arg4) {
 }
 
 s32 fn_1_814C(s32 arg0) {
-    s32 var_r31;
+    s32 var_r31 = 0;
 
     if (arg0 == 0) {
         var_r31 = Hu3DParManCreate(HuSprAnimReadFile(DATA_MAKE_NUM(DATADIR_EFFECT, 1)), 100, &lbl_1_data_160);
@@ -1844,8 +1844,8 @@ void fn_1_FF7C(s32 arg0) {
 }
 
 void fn_1_1036C(omObjData* arg0) {
-    float var_f29;
-    float var_f30;
+    float var_f29 = 0.0;
+    float var_f30 = 0.0;
     float temp_f31;
     s32 temp_r25;
     s32 var_r26;
@@ -1953,8 +1953,8 @@ void fn_1_1036C(omObjData* arg0) {
 }
 
 void fn_1_10D74(omObjData* arg0) {
-    float var_f29;
-    float var_f30;
+    float var_f29 = 0.0;
+    float var_f30 = 0.0;
     float temp_f31;
     s32 temp_r25;
     s32 var_r26;

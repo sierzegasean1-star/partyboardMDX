@@ -34,6 +34,8 @@ struct DiscInfo {
 ValidationError inspect(const char* path, DiscInfo& info);
 ValidationError validate(const char* path, VerificationStatus& status, DiscInfo& info);
 bool isPal(const char* path);
+// The same for everyone with the same disc, no matter how the image is compressed. 0 if it cannot be read.
+uint64_t fingerprint(const char* path);
 void log_verification_state(std::string_view path, DiscVerificationState state);
 
 }  // namespace partyboard::iso

@@ -1154,9 +1154,9 @@ void fn_1_10B60(UnkFn10484 *arg0, HSFMATERIAL *arg1)
     HU3DATTRANIM *temp_r26;
     u16 temp_r25;
     u16 temp_r24;
-    s32 temp_r23;
+    s32 temp_r23 = 0;
     s32 temp_r22;
-    u16 temp_r20;
+    u16 temp_r20 = 0;
     temp_r27 = arg0->unk4;
     if (arg1->vtxMode == 2 || arg1->vtxMode == 3) {
         temp_r24 = 1;

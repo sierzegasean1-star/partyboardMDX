@@ -1099,7 +1099,7 @@ static void ParManFunc(void)
     Vec up;
     float c;
     float s;
-    float angleStart;
+    float angleStart = 0.0;
     float upRot;
     float accelVel;
     float rot;

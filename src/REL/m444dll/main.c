@@ -154,11 +154,11 @@ void fn_1_470(void)
     s16 temp_r31;
     s16 temp_r30;
     s16 temp_r29;
-    u32 temp_r28;
+    u32 temp_r28 = 0;
     s16 temp_r27;
     s16 temp_r26;
     s16 temp_r25;
-    u32 temp_r24;
+    u32 temp_r24 = 0;
     HU3DMODEL *temp_r23;
 
     Vec sp1C;
@@ -965,8 +965,8 @@ void fn_1_5E68(void);
 void fn_1_55B0(s16 arg0, s16 arg1, s16 arg2, s16 arg3, s32 arg4)
 {
     Work5774 *work;
-    Process *newProcess;
-    float temp_f31;
+    Process *newProcess = NULL;
+    float temp_f31 = 0.0;
 
     if (arg3 == 0) {
         lbl_1_bss_4--;
@@ -1016,8 +1016,8 @@ void fn_1_5774(void)
     s16 temp_r25;
     s16 temp_r24;
     s16 temp_r23;
-    s32 temp_r22;
-    s32 temp_r21;
+    s32 temp_r22 = 0;
+    s32 temp_r21 = 0;
 
     Vec sp20;
     Vec sp14;
@@ -1135,8 +1135,8 @@ void fn_1_5E68(void)
     s16 temp_r25;
     s16 temp_r24;
     s16 temp_r23;
-    s32 temp_r22;
-    s32 temp_r21;
+    s32 temp_r22 = 0;
+    s32 temp_r21 = 0;
 
     Vec sp20;
     Vec sp14;

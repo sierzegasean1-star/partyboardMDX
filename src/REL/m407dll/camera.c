@@ -126,7 +126,7 @@ void fn_1_2024(omObjData *arg0)
 {
     Vec sp14;
     Vec sp8;
-    f32 var_f31;
+    f32 var_f31 = 0.0;
     f32 cZoomTemp;
     unkDominationData2 *temp_r31;
 

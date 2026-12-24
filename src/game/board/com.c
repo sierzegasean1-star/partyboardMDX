@@ -294,7 +294,7 @@ s32 BoardComItemWeightGet(s32 player, s32 item) {
 
 s32 BoardComUseItemSlotGet(s32 player) {
     s32 slot;
-    s32 item;
+    s32 item = 0;
 
     if (!GWPlayer[player].com) {
         return -1;
@@ -404,8 +404,8 @@ static BOOL CheckMiniUse(s32 player, s32 item) {
     s32 diff;
     s32 character;
     s32 force_use_mini;
-    s32 max_dist;
-    s32 chance;
+    s32 max_dist = 0;
+    s32 chance = 0;
 
     force_use_mini = 0;
     space = GWPlayer[player].space_curr;
@@ -464,7 +464,7 @@ static BOOL CheckMegaUse(s32 player, s32 item) {
     s32 space;
     s32 diff;
     s16 path_len;
-    s16 max_len;
+    s16 max_len = 0;
     s16 space_search;
     s16 space_other;
     s16 i;
@@ -523,7 +523,7 @@ static BOOL CheckSparkUse(s32 player, s32 item) {
     s32 space;
     s32 character;
     s32 i;
-    s32 chance;
+    s32 chance = 0;
 
     space = GWPlayer[player].space_curr;
     diff = GWPlayer[player].diff;
@@ -566,7 +566,7 @@ static BOOL CheckBoardChangeUse(s32 player, s32 item) {
     s32 space;
     s32 length_min;
     s32 length;
-    s32 chance;
+    s32 chance = 0;
     s32 i;
 
     diff = GWPlayer[player].diff;
@@ -641,7 +641,7 @@ static BOOL CheckSwapUse(s32 player, s32 item) {
     s32 team_player;
     s32 character;
     s32 item_count;
-    s32 chance;
+    s32 chance = 0;
     s32 i;
 
     diff = GWPlayer[player].diff;
@@ -714,7 +714,7 @@ s32 BoardComJunctionInputGet(s32 item, Vec *input, s32 num_dirs, float *dirs) {
     Vec dir;
     float dist_min;
     float dist;
-    float angle;
+    float angle = 0.0;
     s32 chance_random;
     s32 best_dir;
     s32 board;

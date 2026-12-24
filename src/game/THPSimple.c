@@ -1,4 +1,7 @@
 #include "game/THPSimple.h"
+#ifdef TARGET_PC
+#include "port/netplay.h"
+#endif
 #include "game/THPDraw.h"
 #include <string.h>
 
@@ -229,7 +232,7 @@ static inline void THPSimpleInlineFunc(void) {
         SimpleControl.unkB4 = SimpleControl.unk3C.mFirstFrameSize;
     }
     SimpleControl.unkA8 = 1;
-    if (DVDReadAsyncPrio(&SimpleControl.unk00, SimpleControl.unkCC[SimpleControl.unkB0].unk00, SimpleControl.unkB4, SimpleControl.unkA0, __THPSimpleDVDCallback, 2) != 1) {
+    if (partyboard_dvd_read_async(&SimpleControl.unk00, SimpleControl.unkCC[SimpleControl.unkB0].unk00, SimpleControl.unkB4, SimpleControl.unkA0, __THPSimpleDVDCallback, 2) != 1) {
         SimpleControl.unkA8 = 0;
         SimpleControl.unkA4 = 1;
     }

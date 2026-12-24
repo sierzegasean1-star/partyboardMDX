@@ -788,7 +788,7 @@ s32 fn_1_34AC(M420DllPlayerStruct *arg0)
 
 void fn_1_355C(M420DllPlayerStruct *arg0)
 {
-    float var_f31;
+    float var_f31 = 0.0;
 
     arg0 = HuPrcCurrentGet()->user_data;
     Hu3DModelPosSet(arg0->unk_AC, arg0->unk_10.x, arg0->unk_10.y, arg0->unk_10.z);

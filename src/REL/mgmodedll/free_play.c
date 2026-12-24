@@ -1076,7 +1076,7 @@ s32 fn_1_C0C8(s32 arg0)
     WindowData *temp_r22;
     ANIMDATA *temp_r21;
 
-    float temp_f31;
+    float temp_f31 = 0.0;
     float temp_f30;
     float temp_f29;
     if (mgTypeCurr == 1) {

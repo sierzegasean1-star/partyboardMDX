@@ -726,7 +726,7 @@ static void ShowTicket(void)
 static void SetupTicket(s32 arg0)
 {
     u8 sp8[4];
-    u8 var_r29;
+    u8 var_r29 = 0;
     s32 var_r28;
     s32 var_r30;
     s32 var_r31;

@@ -651,7 +651,7 @@ u32 fn_1_AF24(s32 arg0)
     s32 spC;
     s32 sp8;
     s16 temp_r31;
-    s16 var_r30;
+    s16 var_r30 = 0;
     s8 temp_r0_2;
 
     spC = 0;

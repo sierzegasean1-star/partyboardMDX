@@ -1,4 +1,7 @@
 #include "ext_math.h"
+#ifdef TARGET_PC
+#include "port/netplay.h"
+#endif
 #include "game/audio.h"
 #include "game/chrman.h"
 #include "game/disp.h"
@@ -115,7 +118,7 @@ void fn_1_424(void)
     Vec sp8;
     float var_f31;
     float var_f30;
-    s16 var_r31;
+    s16 var_r31 = 0;
     s16 var_r30;
     s16 var_r29;
     s16 var_r28;
@@ -1117,10 +1120,10 @@ void fn_1_51BC(s16 arg0)
     if ((GWPlayerCfg->character >= 8) && (GWPlayerCfg->character >= 8) && (GWPlayerCfg->character >= 8) && (GWPlayerCfg->character >= 8)) {
         msmMusStopAll(1, 0);
         msmSeStopAll(1, 0);
-        var_r29 = OSGetTick();
+        var_r29 = partyboard_game_tick();
         while (TRUE) {
             if ((msmMusGetNumPlay(1) != 0) || (msmSeGetNumPlay(1) != 0)) {
-                if (((OSGetTick() - var_r29) / (*((u32 *)0x800000F8) / 4 / 1000)) >= 0x1F4) {
+                if (((partyboard_game_tick() - var_r29) / (*((u32 *)0x800000F8) / 4 / 1000)) >= 0x1F4) {
                     break;
                 }
             }

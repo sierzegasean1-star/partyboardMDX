@@ -599,7 +599,7 @@ void fn_1_19C8(omObjData *object)
         float temp_f24;
         s32 temp_r25;
         s32 temp_r23;
-        s32 temp_r22;
+        s32 temp_r22 = 0;
         StructBss2A6C *sp198;
 
         for (temp_r23 = 0; temp_r23 < 3; temp_r23++) {
@@ -953,7 +953,7 @@ void fn_1_52A4(s32 arg0)
     StructBss2A6C *sp2E48[14][19] = {NULL};
     StructBss2A6C *sp1E8 = NULL;
     StructBss2A6C *temp_r31;
-    StructBss2A6C *temp_r30;
+    StructBss2A6C *temp_r30 = NULL;
     s32 temp_r29;
     s32 temp_r23;
     s32 temp_r19;

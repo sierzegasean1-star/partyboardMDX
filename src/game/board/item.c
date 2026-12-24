@@ -665,7 +665,7 @@ static void ExecItemHammer(void)
     s32 i;
     s16 temp_r28;
     s16 temp_r27;
-    s16 var_r26;
+    s16 var_r26 = 0;
     s16 var_r30;
 
     HuAudFXPlay(0x350);
@@ -2657,7 +2657,7 @@ static void ExecItemBag(void)
     s16 var_r30;
     s16 temp_r23;
     s16 i;
-    u16 var_r25;
+    u16 var_r25 = 0;
     Process *temp_r29;
     Process *temp_r24;
     BOOL plunder = currItem == DX_ITEM_PLUNDER_CHEST;

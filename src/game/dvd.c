@@ -1,4 +1,7 @@
 #include "game/dvd.h"
+#ifdef TARGET_PC
+#include "port/netplay.h"
+#endif
 #include "game/data.h"
 
 #include "dolphin/dvd.h"
@@ -49,7 +52,7 @@ static void *HuDvdDataReadWait(DVDFileInfo *file, int heap, int mode, int num, D
     DCInvalidateRange(buf, OSRoundUp32B(len));
     OSReport("Rest Memory %x\n", HuMemHeapSizeGet(3)-HuMemUsedMallocSizeGet(3));
     CallBackStatus = 0;
-    DVDReadAsync(file, buf, OSRoundUp32B(len), 0, cb);
+    partyboard_dvd_read_async(file, buf, OSRoundUp32B(len), 0, cb, 2);
     if(!async) {
         while(!CallBackStatus) {
             HuDvdErrorWatch();

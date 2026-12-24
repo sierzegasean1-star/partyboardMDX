@@ -215,7 +215,7 @@ void pfDrawFonts(void)
         }
         else {
             if (strline[i].str[0] != '\0') {
-                float shadow_ofs_x, shadow_ofs_y;
+                float shadow_ofs_x = 0.0, shadow_ofs_y = 0.0;
                 float char_w;
                 float char_h;
                 float texcoord_x, texcoord_y;

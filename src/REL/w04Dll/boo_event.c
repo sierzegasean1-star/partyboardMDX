@@ -241,7 +241,7 @@ static void fn_1_28BC(void)
     Vec sp14;
     Vec sp8;
     float temp_f30;
-    float var_f31;
+    float var_f31 = 0.0;
     BoardSpace *var_r30;
     s16 var_r29;
     s32 var_r31;
@@ -907,7 +907,7 @@ static void fn_1_4848(void)
     Vec sp20;
     Vec sp14;
     float temp_f28;
-    BssE4Data *var_r29;
+    BssE4Data *var_r29 = NULL;
     s32 temp_r30;
     s32 i;
 

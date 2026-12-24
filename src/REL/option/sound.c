@@ -1560,8 +1560,8 @@ static void HandleNote(omObjData *note)
     NoteWork *noteWork = note->data;
     float time;
     float scale;
-    float angle;
-    float zRot;
+    float angle = 0.0;
+    float zRot = 0.0;
     float radius;
     float x;
     float z;
@@ -1602,8 +1602,8 @@ static void HandleNote(omObjData *note)
 
 static void CreateNote(omObjData *object, s32 type, s32 side, s32 color)
 {
-    omObjData *noteObj;
-    NoteWork *note;
+    omObjData *noteObj = NULL;
+    NoteWork *note = NULL;
     s32 i;
 
     for (i = 0; i < NUM_NOTES; i++) {

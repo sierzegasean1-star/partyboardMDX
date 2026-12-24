@@ -106,7 +106,7 @@ void fn_1_7F30(omObjData *object)
     s32 temp_r28;
     s32 temp_r27;
     s16 temp_r26;
-    s16 temp_r25;
+    s16 temp_r25 = 0;
     s16 temp_r24;
     ANIMDATA *temp_r23;
     object->stat |= 0x100;

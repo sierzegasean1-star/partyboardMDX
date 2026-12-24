@@ -402,8 +402,8 @@ static void MoveStaff(void)
 {
     float sp8[2];
     float var_f30;
-    float var_f31;
-    s16 var_r30;
+    float var_f31 = 0.0;
+    s16 var_r30 = 0;
     u32 var_r29;
     StaffData *var_r31;
 

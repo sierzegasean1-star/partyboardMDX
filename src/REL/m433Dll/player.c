@@ -1198,7 +1198,7 @@ void fn_1_74D4(omObjData *object)
 void fn_1_8408(omObjData *object)
 {
     Vec sp14;
-    Vec sp8;
+    Vec sp8 = { 0 };
     float var_f31;
     float var_f30;
 
@@ -1294,7 +1294,7 @@ s32 fn_1_8938(u32 var_r27, Vec *var_r29)
     Vec sp2C[2];
     Vec sp20;
     Vec sp14;
-    Vec sp8;
+    Vec sp8 = { 0 };
     float var_f31;
     float var_f30;
     float var_f29;

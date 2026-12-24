@@ -447,8 +447,8 @@ s32 fn_1_5A7C(s32 arg0)
 s32 fn_1_5AA8(s32 arg0, float arg1)
 {
     M420DllUnkMapStruct *var_r31;
-    s32 var_r29;
-    s32 var_r30;
+    s32 var_r29 = 0;
+    s32 var_r30 = 0;
 
     var_r31 = &lbl_1_bss_C0[arg0];
     if ((var_r31->unk_1C += arg1) >= 200.0f) {
@@ -798,7 +798,7 @@ void fn_1_6D5C(void)
 
 void fn_1_6DF0(M420DllUnkMapStruct2 *arg0)
 {
-    float var_f31;
+    float var_f31 = 0.0;
 
     if (arg0->unk_00_field3) {
         if (arg0->unk_00_field0) {

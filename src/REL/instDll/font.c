@@ -368,7 +368,7 @@ s32 FontCreate(SeqWork *work, char *mess, s16 jp_flag)
     ANIMDATA **animP;
     s16 gid;
     s16 sprid;
-    s32 file;
+    s32 file = 0;
 
     fileTbl = FontCharFile;
     for (grpNo = 0; grpNo < 0x10; grpNo++) {

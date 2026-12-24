@@ -744,7 +744,7 @@ static void ShowMG(omObjData *object, s32 page)
     RecordWork *work = object->data;
     s32 value;
     s32 mg;
-    s32 timeDigit;
+    s32 timeDigit = 0;
     s32 timeCenti;
     s32 scoreDigit;
     s32 timeMin;

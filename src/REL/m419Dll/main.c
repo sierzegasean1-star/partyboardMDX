@@ -871,7 +871,7 @@ void fn_1_344C(void)
     s32 var_r24;
     s32 var_r23;
     s16 var_r22;
-    s32 var_r25;
+    s32 var_r25 = 0;
     s32 var_r28;
     s32 i;
 
@@ -1473,7 +1473,7 @@ s32 fn_1_67A0(float arg0, float arg1, StructBss200 *arg2, StructBss200 **arg3)
 s32 fn_1_6D04(void)
 {
     StructBss200 *sp8[3];
-    StructBss200 *var_r29;
+    StructBss200 *var_r29 = NULL;
     s32 var_r30;
     s32 var_r28;
     s32 i;
@@ -1601,13 +1601,13 @@ void fn_1_78B4(StructBss200 *arg0)
     float sp118;
     float sp114;
     float sp110;
-    float var_f27; // ! - uninitialized
+    float var_f27 = 0.0; // ! - uninitialized
     float var_f29;
     float var_f28;
     float var_f30;
     float var_f31;
     float var_f26;
-    s32 var_r21;
+    s32 var_r21 = 0;
     s32 var_r22;
     s32 var_r29;
     s32 var_r30;
@@ -2126,12 +2126,12 @@ void fn_1_B054(StructBss200 *arg0)
     float sp188;
     float sp184;
     float sp180;
-    s32 sp17C;
+    s32 sp17C = 0;
     float sp178;
     float sp174;
-    float var_f30;
-    float var_f29;
-    float var_f31;
+    float var_f30 = 0.0;
+    float var_f29 = 0.0;
+    float var_f31 = 0.0;
     s32 var_r21;
     s32 var_r20;
     StructBss200 *temp_r30;
@@ -2494,7 +2494,7 @@ void fn_1_DF98(void)
     float var_f26;
     StructBss200 *temp_r31;
     StructBss200 *temp_r30;
-    s32 var_r25;
+    s32 var_r25 = 0;
     s32 var_r29;
     s32 var_r28;
     s32 sp90;
@@ -2844,7 +2844,7 @@ void fn_1_DF98(void)
 
 void fn_1_F73C(void)
 {
-    StructBss200 *var_r31;
+    StructBss200 *var_r31 = NULL;
     float var_f31;
     s32 var_r30;
     s32 var_r29;
@@ -2973,7 +2973,7 @@ void fn_1_F9BC(void)
 
 void fn_1_10258(s32 arg0)
 {
-    StructBss200 *var_r30;
+    StructBss200 *var_r30 = NULL;
     float temp_f31;
     float temp_f30;
     float temp_f29;

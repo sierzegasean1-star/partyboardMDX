@@ -525,7 +525,7 @@ void fn_1_1A00(s32 arg0)
 
 void fn_1_1A10(float arg0)
 {
-    float weight;
+    float weight = 0.0;
     CameraView *view1 = &lbl_1_bss_1C[lbl_1_bss_39C - 1];
     CameraView *view2 = view1 - 1;
     if (lbl_1_bss_39C < 2) {

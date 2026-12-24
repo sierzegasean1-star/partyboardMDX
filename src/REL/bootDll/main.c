@@ -1,4 +1,7 @@
 #include <stdio.h>
+#ifdef TARGET_PC
+#include "port/netplay.h"
+#endif
 #include <stdlib.h>
 #include "ext_math.h"
 #include "game/board/main.h"
@@ -190,6 +193,9 @@ void ObjectSetup(void)
              GWPlayerCfg[i].diff = 1;
              GWPlayerCfg[i].group = 0;
              GWPlayerCfg[i].iscom = (i == 0) ? com : 1;
+             if (getenv("PARTYBOARD_DX_TEST_HUMANS")) {
+                 GWPlayerCfg[i].iscom = i >= atoi(getenv("PARTYBOARD_DX_TEST_HUMANS"));
+             }
          }
          BoardSaveInit(board);
          for (i = 0; i < 4; i++) {
@@ -259,7 +265,7 @@ void ObjectSetup(void)
          }
          WipeColorSet(255, 255, 255);
          if (!SystemInitF) {
-             tick_prev = OSGetTick();
+             tick_prev = partyboard_game_tick();
              CharInit();
              HuWindowInit();
              MGSeqInit();
@@ -270,7 +276,7 @@ void ObjectSetup(void)
              HuSprGrpMemberSet(group, 1, sprite_hudson);
              HuSprPosSet(group, 1, 288, 240);
              HuSprAttrSet(group, 1, HUSPR_ATTR_DISPOFF);
-             while (OSTicksToMilliseconds(OSGetTick() - tick_prev) < 3000) {
+             while (OSTicksToMilliseconds(partyboard_game_tick() - tick_prev) < 3000) {
                 HuPrcVSleep();
              }
          }
@@ -313,11 +319,11 @@ void ObjectSetup(void)
          }
          if (!SystemInitF) {
              void *group_samp;
-             tick_prev = OSGetTick();
+             tick_prev = partyboard_game_tick();
              group_samp = HuMemDirectMalloc(HEAP_DATA, msmSysGetSampSize(0));
              msmSysLoadGroup(0, group_samp, 0);
              HuMemDirectFree(group_samp);
-             while (OSTicksToMilliseconds(OSGetTick() - tick_prev) < 3000) {
+             while (OSTicksToMilliseconds(partyboard_game_tick() - tick_prev) < 3000) {
                 HuPrcVSleep();
              }
          }
@@ -354,12 +360,12 @@ void ObjectSetup(void)
          while (WipeStatGet()) {
              HuPrcVSleep();
          }
-         tick_prev = OSGetTick();
+         tick_prev = partyboard_game_tick();
          if (!SystemInitF) {
              HuAudSndGrpSetSet(0);
              SystemInitF = 1;
          }
-         while (OSTicksToMilliseconds(OSGetTick() - tick_prev) < 1000) {
+         while (OSTicksToMilliseconds(partyboard_game_tick() - tick_prev) < 1000) {
             HuPrcVSleep();
          }
          HuSprAttrSet(group, 0, HUSPR_ATTR_DISPOFF);
@@ -772,10 +778,10 @@ void ObjectSetup(void)
      float scale;
      float scale_time;
      int seNo[32];
-     s16 pressStartMemberNo;
-     s16 languageMemberNo;
+     s16 pressStartMemberNo = 0;
+     s16 languageMemberNo = 0;
      s16 i;
-     s16 choice;
+     s16 choice = 0;
      float temp;
  repeat:
      Hu3DModelAttrReset(titleMdlId[0], HU3D_ATTR_DISPOFF);

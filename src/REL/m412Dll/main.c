@@ -195,8 +195,8 @@ void fn_1_8BC(void)
     Process *var_r23;
     s32 temp_r22;
     ANIMDATA *var_r21;
-    s16 var_r20;
-    s16 var_r19;
+    s16 var_r20 = 0;
+    s16 var_r19 = 0;
     s32 var_r18;
     HSFOBJECT *var_r17;
 
@@ -576,7 +576,7 @@ void fn_1_2064(void)
     unkStruct *temp_r28;
     unkStruct3 *temp_r29;
     unkStruct *temp_r31;
-    unkStruct4 *var_r27;
+    unkStruct4 *var_r27 = NULL;
 
     temp_r31 = HuPrcCurrentGet()->user_data;
     temp_r31->unk8 = 0;
@@ -1273,7 +1273,7 @@ void fn_1_5838(unkStruct3 *arg0)
     s32 var_r25;
     s32 var_r29;
     unkStruct3 *temp_r27;
-    unkStruct3 *var_r30;
+    unkStruct3 *var_r30 = NULL;
     s32 var_r24;
 
     var_r24 = fn_1_561C(arg0, &sp68);
@@ -1430,7 +1430,7 @@ void fn_1_6814(unkStruct3 *arg0)
     unkStruct *temp_r27;
     s32 var_r28;
     unkStruct3 *temp_r29;
-    unkStruct *var_r30;
+    unkStruct *var_r30 = NULL;
 
     arg0->unk88 = arg0->unk89 = 0;
     arg0->unk8B = arg0->unk8A = 0;

@@ -278,7 +278,7 @@ static void ExecComFortuneWin(void)
 	s32 player_curr = GWSystem.player_curr;
 	u32 mess_player1;
 	u32 mess_player2;
-	u32 mess_main;
+	u32 mess_main = 0;
 	u32 mess_prize;
 
 	GWSystem.player_curr = -1;

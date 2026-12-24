@@ -373,7 +373,7 @@ s32 fn_1_1CB80(SeqWork *arg0, char *arg1, s16 arg2)
     ANIMDATA **animP;
     s16 gid;
     s16 sprid;
-    s32 file;
+    s32 file = 0;
 
     fileTbl = FontCharFile;
 

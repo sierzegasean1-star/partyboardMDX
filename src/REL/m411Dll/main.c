@@ -405,8 +405,8 @@ s32 fn_1_1520(void)
     void *var_r26;
     s16 var_r27;
     s16 var_r24;
-    s16 var_r22;
-    s16 var_r21;
+    s16 var_r22 = 0;
+    s16 var_r21 = 0;
     s32 i;
     s32 j;
 
@@ -620,7 +620,7 @@ s32 fn_1_20C8(void)
     Process *var_r26;
     void *var_r28;
     s16 var_r30;
-    s16 var_r25;
+    s16 var_r25 = 0;
     s32 i;
 
     var_r31 = &lbl_1_bss_138;
@@ -2725,7 +2725,7 @@ void fn_1_AD58(void)
     s16 temp_r25;
     s32 var_r24;
     s32 var_r29;
-    s32 var_r30;
+    s32 var_r30 = 0;
     s32 i;
 
     lbl_1_bss_E98 = 0;

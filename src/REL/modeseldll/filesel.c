@@ -1,4 +1,7 @@
 #include "game/audio.h"
+#ifdef TARGET_PC
+#include "port/netplay.h"
+#endif
 #include "game/card.h"
 #include "game/gamework.h"
 #include "game/gamework_data.h"
@@ -228,7 +231,7 @@ void fn_1_BA20(void);
 
 s32 fn_1_3AAC(void)
 {
-    s16 temp_r31;
+    s16 temp_r31 = 0;
     s16 temp_r30;
     s32 temp_r29;
     s32 temp_r28;
@@ -1053,7 +1056,7 @@ s32 fn_1_61B4(void)
                 if (!lbl_1_bss_140[temp_r30]) {
                     HuWinMesSet(lbl_1_bss_148, MAKE_MESSID(16, 0x0B));
                     HuWinMesWait(lbl_1_bss_148);
-                    sp8 = OSGetTime();
+                    sp8 = partyboard_game_time();
                     SLSaveDataMake(1, &sp8);
                     GWGameStatReset();
 #ifdef TARGET_PC

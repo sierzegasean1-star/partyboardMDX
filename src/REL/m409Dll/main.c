@@ -271,7 +271,7 @@ s8 fn_1_10E8(omObjData *object)
     f32 temp_f28;
     f32 temp_f30;
     f32 var_f31;
-    s8 var_r29;
+    s8 var_r29 = 0;
     unkStruct3 *temp_r30;
 
     temp_r31 = &Hu3DData[lbl_1_bss_DC->model[4]];
@@ -590,7 +590,7 @@ void fn_1_2DCC(omObjData *object)
     s16 var_r22;
     s16 var_r23;
     s16 var_r28;
-    s16 var_r27;
+    s16 var_r27 = 0;
     s16 var_r29;
     unkStruct4 *var_r31;
 
@@ -919,7 +919,7 @@ void fn_1_44F0(s16 arg0, f32 arg8, f32 arg9, f32 argA, s8 arg1, s16 arg2)
     HU3DMODEL *temp_r30;
     f32 temp_f31;
     s16 var_r29;
-    unkStruct5 *var_r31;
+    unkStruct5 *var_r31 = NULL;
 
     temp_r30 = &Hu3DData[lbl_1_bss_DC->model[4]];
     sp10 = (unkStruct4 *)temp_r30->hookData;

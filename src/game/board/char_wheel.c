@@ -173,7 +173,7 @@ static void InitCharWheel(CharWheelWork *arg0) {
     float temp_f28;
     float temp_f27;
     s32 var_r26;
-    s16 var_r27;
+    s16 var_r27 = 0;
     s16 var_r25;
     s16 i;
     s16 spA;

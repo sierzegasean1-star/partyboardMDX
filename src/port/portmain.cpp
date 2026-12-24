@@ -2,6 +2,8 @@
 
 #include "imgui/ImGuiEngine.hpp"
 #include "iso_validate.hpp"
+#include "net/check.hpp"
+#include "net/online.hpp"
 #include "ui/ui.hpp"
 
 #include "partyboard_version.h"
@@ -29,6 +31,7 @@
 #include <aurora/lib/logging.hpp>
 #include <game/card.h>
 #include <stdio.h>
+#include <math.h>
 #include <stdlib.h>
 
 extern "C" int game_main();
@@ -60,8 +63,8 @@ static void LanguageInit() {
     selectedLanguage = static_cast<u8>(partyboard::getSettings().game.language.getValue());
 }
 
-bool launchUILoop() {
-    while (PartyBoard_IsRunning && !PartyBoard_IsGameLaunched) {
+template <typename Condition> bool uiLoop(Condition condition) {
+    while (PartyBoard_IsRunning && condition()) {
         const AuroraEvent* event = aurora_update();
         while (event != nullptr && event->type != AURORA_NONE) {
             switch (event->type) {
@@ -94,6 +97,10 @@ bool launchUILoop() {
     }
 
     return PartyBoard_IsRunning;
+}
+
+bool launchUILoop() {
+    return uiLoop([] { return !PartyBoard_IsGameLaunched; });
 }
 
 void aurora_log_callback(AuroraLogLevel level, const char* module, const char *message, unsigned int len)
@@ -373,7 +380,7 @@ static constexpr PADDefaultMapping defaultPadMapping = {
     },
 };
 
-extern "C" int port_main(int argc, char* argv[]) {
+static int run(int argc, char* argv[]) {
     // On iOS, when connected to an external monitor, SDLUIKitSceneDelegate scene:willConnectToSession:
     // can call our main function again. Explicitly guard against this reinitialization.
     if (mainCalled) {
@@ -387,6 +394,10 @@ extern "C" int port_main(int argc, char* argv[]) {
     PartyBoard_ConfigPath = calculate_config_path();
 
     partyboard::config::LoadFromUserPreferences();
+    const bool online = partyboard::net::session_requested();
+    if (online) {
+        partyboard::net::apply_early_settings();
+    }
     EnsureInitialPipelineCache(PartyBoard_ConfigPath);
     // TODO: How to handle this?
     //PADSetDefaultMapping(&defaultPadMapping, PAD_TYPE_STANDARD);
@@ -452,6 +463,8 @@ extern "C" int port_main(int argc, char* argv[]) {
     partyboard::ui::push_document(std::make_unique<partyboard::ui::Overlay>(), true, true);
     partyboard::ui::push_document(std::make_unique<partyboard::ui::MenuBar>(), false);
 
+    partyboard::net::session_first_message();
+
     // Invalidate a bad saved isoPath so that Party Board can't get blocked from starting up.
     // This is only a metadata check; full hash verification is handled by the prelaunch UI.
     bool forcePreLaunchUI = false;
@@ -485,7 +498,7 @@ extern "C" int port_main(int argc, char* argv[]) {
         partyboard::config::Save();
     }
 
-    if (!partyboard::getSettings().backend.skipPreLaunchUI) {
+    if (!online && !partyboard::getSettings().backend.skipPreLaunchUI) {
         partyboard::ui::push_document(std::make_unique<partyboard::ui::Prelaunch>(), true);
 
         // pre game launch ui main loop
@@ -495,6 +508,7 @@ extern "C" int port_main(int argc, char* argv[]) {
 #ifdef PARTY_BOARD_DISCORD
             partyboard::discord::shutdown();
 #endif
+            partyboard::net::shutdown();
             partyboard::ui::shutdown();
             aurora_shutdown();
             return 0;
@@ -514,6 +528,17 @@ extern "C" int port_main(int argc, char* argv[]) {
     PartyBoardMainLog.info("Loading DVD image: {}", dvd_path);
     if (!aurora_dvd_open(dvd_path.c_str())) {
         PartyBoardMainLog.error("Failed to open DVD image: {}", dvd_path);
+    }
+
+    if (online) {
+        partyboard::version::init();
+        partyboard::net::open_session();
+        if (!uiLoop([] { return partyboard::net::session_starting(); })) {
+            partyboard::net::shutdown();
+            partyboard::ui::shutdown();
+            aurora_shutdown();
+            return 0;
+        }
     }
 
     PartyBoard_IsGameLaunched = true;
@@ -538,6 +563,8 @@ extern "C" int port_main(int argc, char* argv[]) {
 
     game_main();
 
+    partyboard::net::shutdown();
+
     partyboard_audio_shutdown();
 
     // partyboard::MoviePlayerShutdown();
@@ -555,4 +582,17 @@ extern "C" int port_main(int argc, char* argv[]) {
     aurora_shutdown();
 
     return 0;
+}
+
+extern "C" int port_main(int argc, char* argv[]) {
+#if defined(_MSC_VER) && defined(_M_X64)
+    // Sine and the like give slightly different results on processors with and without FMA. Online games need the same ones.
+    _set_FMA3_enable(0);
+#endif
+    if (const char* check = getenv("PARTYBOARD_NET_CHECK")) {
+        return partyboard::net::run_check(check, partyboard::net::certificates());
+    }
+    const int result = run(argc, argv);
+    partyboard::net::relaunch(argc, argv);
+    return result;
 }

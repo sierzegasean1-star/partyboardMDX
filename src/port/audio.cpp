@@ -1,6 +1,9 @@
 #include "port/audio.h"
+#include "port/netplay.h"
 
+#include <SDL3/SDL_audio.h>
 #include <SDL3/SDL_error.h>
+#include <SDL3/SDL_init.h>
 #include <aurora/lib/logging.hpp>
 #include <dolphin/ai.h>
 #include <musyx/musyx.h>
@@ -44,6 +47,11 @@ std::condition_variable sReadCond;
 std::deque<StreamRead> sReadQueue;
 std::thread sReadThread;
 bool sReadStop = false;
+
+// Netplay: the main loop renders, always in the same format, and SDL converts it for the device.
+constexpr u32 kNetRate = 48000;
+constexpr u32 kNetFrameSamples = kNetRate / 60;
+SDL_AudioStream *sNetStream = nullptr;
 
 void output_callback(s16 *output, size_t frames, u32 rate, u32 channels) {
     (void)rate;
@@ -129,6 +137,12 @@ void partyboard_audio_pre_init(void) {
     partyboard_audio_volume_update();
     sndPCSetSynchronization(partyboard_audio_lock, partyboard_audio_unlock);
 
+    if (partyboard_net_active()) {
+        const SND_PC_CONFIG config{kNetRate, 2};
+        sndPCConfigure(&config);
+        return;
+    }
+
     SND_PC_CONFIG obtained{};
     sDeviceOpened = sndPCOpenAudio(nullptr, &obtained);
     if (sDeviceOpened) {
@@ -140,6 +154,19 @@ void partyboard_audio_pre_init(void) {
 
 void partyboard_audio_start(void) {
     sndPCSetOutputCallback(output_callback);
+
+    if (partyboard_net_active()) {
+        const SDL_AudioSpec spec{SDL_AUDIO_S16, 2, static_cast<int>(kNetRate)};
+        if (SDL_InitSubSystem(SDL_INIT_AUDIO)) {
+            sNetStream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
+        }
+        if (sNetStream != nullptr) {
+            SDL_ResumeAudioStreamDevice(sNetStream);
+        } else {
+            Log.warn("Unable to open an audio device, sound will be muted: {}", SDL_GetError());
+        }
+        return;
+    }
 
     {
         std::lock_guard lock(sReadMutex);
@@ -159,6 +186,10 @@ void partyboard_audio_start(void) {
 }
 
 void partyboard_audio_shutdown(void) {
+    if (sNetStream != nullptr) {
+        SDL_DestroyAudioStream(sNetStream);
+        sNetStream = nullptr;
+    }
     // stop rendering first
     if (sDeviceOpened) {
         sndPCStopAudio();
@@ -189,6 +220,34 @@ BOOL partyboard_audio_read_async(DVDFileInfo *fileInfo, void *addr, s32 length, 
     sReadCond.notify_one();
     return TRUE;
 }
+
+static void net_render(u32 frames) {
+    s16 buffer[kNetFrameSamples * 2];
+    const int bytes = static_cast<int>(frames * 2 * sizeof(s16));
+
+    if (sndPCRender(buffer, frames) && sNetStream != nullptr) {
+        // Too much waiting means this PC was behind for a moment. Dropping some keeps the sound close to the picture.
+        if (SDL_GetAudioStreamQueued(sNetStream) < static_cast<int>(kNetFrameSamples * 2 * sizeof(s16)) * 8) {
+            SDL_PutAudioStreamData(sNetStream, buffer, bytes);
+        }
+    }
+    // Music streams from the disc: every read that was asked for finishes here.
+    while (!sReadQueue.empty()) {
+        const StreamRead request = sReadQueue.front();
+        sReadQueue.pop_front();
+        const s32 result = DVDReadPrio(request.fileInfo, request.addr, request.length, request.offset, 2);
+        if (request.callback != nullptr) {
+            request.callback(result, request.fileInfo);
+        }
+    }
+}
+
+void partyboard_audio_net_render(u32 frame) {
+    (void)frame;
+    net_render(kNetFrameSamples);
+}
+
+void partyboard_audio_net_step(void) { net_render(kNetRate / 200); }
 
 void AIInit(u8 *stack) { (void)stack; }
 

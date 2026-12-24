@@ -89,10 +89,10 @@ static s32 lbl_1_data_478[8] = {
 
 void fn_1_7BB0(void) {
     Vec sp8;
-    float var_f29;
+    float var_f29 = 0.0;
     BoardSpace *var_r26;
     s16 temp_r27;
-    s32 var_r28;
+    s32 var_r28 = 0;
     s32 i;
 
     if (GWSystem.star_pos < 4) {
@@ -221,8 +221,8 @@ static s32 fn_1_8490(s32 arg0, s8 arg1) {
     Vec sp18;
     Vec spC;
     float temp_f30;
-    float var_f29;
-    float var_f28;
+    float var_f29 = 0.0;
+    float var_f28 = 0.0;
     s32 temp_r27;
     omObjData *var_r26;
     BssCCWork *temp_r29;

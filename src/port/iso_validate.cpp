@@ -6,6 +6,7 @@
 #include <nod.h>
 #include <xxhash.h>
 
+#include <algorithm>
 #include <array>
 #include <memory>
 #include <os.h>
@@ -273,6 +274,41 @@ ValidationError inspect(const char* path, DiscInfo& info) {
         return ValidationError::WrongVersion;
     }
     return ValidationError::Success;
+}
+
+uint64_t fingerprint(const char* path) {
+    const auto sdlStream = SDL_IOFromFile(path, "rb");
+    if (sdlStream == nullptr) {
+        return 0;
+    }
+    NodHandleWrapper disc;
+    const NodDiscStream nod_stream{
+        .user_data = sdlStream,
+        .read_at = StreamReadAt,
+        .stream_len = StreamLength,
+        .close = StreamClose,
+    };
+    if (nod_disc_open_stream(&nod_stream, nullptr, &disc.handle) != NOD_RESULT_OK || disc.handle == nullptr) {
+        return 0;
+    }
+    // Everything up to the end of the file table: the game's code, and the name, place and size of every file.
+    std::vector<uint8_t> data;
+    size_t wanted = 0x440;
+    while (data.size() < wanted) {
+        size_t available;
+        const auto buf = nod_buf_read(disc.handle, &available);
+        if (available == 0) {
+            return 0;
+        }
+        const size_t used = std::min(available, wanted - data.size());
+        data.insert(data.end(), static_cast<const uint8_t*>(buf), static_cast<const uint8_t*>(buf) + used);
+        nod_buf_consume(disc.handle, used);
+        if (data.size() == 0x440 && wanted == 0x440) {
+            const auto word = [&](size_t at) { return size_t(data[at]) << 24 | data[at + 1] << 16 | data[at + 2] << 8 | data[at + 3]; };
+            wanted = std::clamp<size_t>(word(0x424) + word(0x428), 0x441, 32 * 1024 * 1024);
+        }
+    }
+    return XXH3_64bits(data.data(), data.size());
 }
 
 bool isPal(const char* path) {

@@ -918,7 +918,7 @@ void fn_2_3838(omObjData *object)
 {
     Work2FA4 *temp_r31;
     s32 temp_r29;
-    float temp_f31;
+    float temp_f31 = 0.0;
     temp_r31 = object->data;
     temp_r31->unk4 = 5.0 * sind(temp_r31->unk8.x);
     temp_r31->unk8.y += temp_r31->unk8.z;
@@ -2537,7 +2537,7 @@ omObjData *fn_2_A0B0(omObjData *object)
 {
     omObjData *temp_r31;
     s32 temp_r30;
-    omObjData *temp_r29;
+    omObjData *temp_r29 = NULL;
     M401WorkPlayer *spC;
 
     float temp_f27;

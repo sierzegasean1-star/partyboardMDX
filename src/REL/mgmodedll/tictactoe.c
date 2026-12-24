@@ -815,7 +815,7 @@ void fn_1_17A5C(void)
 void fn_1_17BE0(void)
 {
     s16 temp_r31;
-    s16 temp_r30;
+    s16 temp_r30 = 0;
     s16 temp_r29;
     s16 temp_r28;
     s16 temp_r27;

@@ -552,7 +552,7 @@ float fn_1_1858(float arg0)
 
 UnkM445Struct_01 *fn_1_18D8(void)
 {
-    UnkM445Struct_01 *var_r30;
+    UnkM445Struct_01 *var_r30 = NULL;
     s32 i;
 
     for (i = 0; i < 10; i++) {
@@ -684,7 +684,7 @@ void fn_1_1C64(void)
 {
     UnkM445Struct_00 *temp_r31;
     UnkM445Struct_01 *var_r25;
-    UnkM445Struct_01 *var_r29;
+    UnkM445Struct_01 *var_r29 = NULL;
     s32 var_r23;
     s32 var_r26;
 
@@ -1051,7 +1051,7 @@ u16 fn_1_3010(s32 arg0)
 u16 fn_1_3094(s32 arg0)
 {
     UnkM445Struct_02 *temp_r31;
-    u16 var_r30;
+    u16 var_r30 = 0;
 
     temp_r31 = &lbl_1_bss_588[arg0];
     if (lbl_1_bss_6DC < 4) {
@@ -1145,7 +1145,7 @@ void fn_1_3548(UnkM445Struct_02 *arg0)
     float var_f27;
     float var_f26;
     float var_f25;
-    UnkM445Struct_02 *var_r30;
+    UnkM445Struct_02 *var_r30 = NULL;
     UnkM445Struct_02 *temp_r27;
     s32 i;
 
@@ -1558,7 +1558,7 @@ void fn_1_6268(void)
     UnkM445Struct_02 *temp_r31;
     UnkM445Struct_00 *temp_r30;
     u32 var_r24;
-    s32 var_r26;
+    s32 var_r26 = 0;
     s32 var_r28;
     s32 i;
 

@@ -213,12 +213,12 @@ void CreatePauseScreen(void)
     Vec sp24;
     Vec sp18;
     float temp_f30;
-    float var_f31;
+    float var_f31 = 0.0;
     void *sp14;
     omObjData *temp_r27;
     ConfigWork *temp_r29;
     s16 sp8;
-    s32 var_r28;
+    s32 var_r28 = 0;
     s32 i;
 
     sp14 = boardObjMan->user_data;
@@ -1117,7 +1117,7 @@ static s32 UpdatePauseBox(omObjData *arg0, ConfigWork *arg1, s32 arg2)
 static s32 UpdatePauseBoxExt(omObjData *arg0, ConfigWork *arg1, s32 arg2)
 {
     float var_f31;
-    float var_f30;
+    float var_f30 = 0.0;
     float var_f29;
     s32 temp_r26;
     s32 var_r27;

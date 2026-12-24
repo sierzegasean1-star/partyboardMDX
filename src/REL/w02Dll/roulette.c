@@ -108,7 +108,7 @@ s32 fn_1_BE88(void)
     s32 bribeChoice;
     s32 i;
     s32 rouletteChoice;
-    s32 mesg;
+    s32 mesg = 0;
 
     var_r30 = -1;
     coinAmount = BoardPlayerCoinsGet((s32)lbl_1_bss_388);
@@ -411,7 +411,7 @@ void fn_1_CD04(s32 arg0)
     s16 var_r25;
     u32 var_r26;
     s32 var_r27;
-    s32 var_r29;
+    s32 var_r29 = 0;
     s32 var_r28;
     s32 var_r30;
     BoardSpace *temp_r31;

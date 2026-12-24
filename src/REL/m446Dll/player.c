@@ -466,7 +466,7 @@ s32 fn_1_5678(unkStruct8 *arg0, unkStruct4 **arg1, s32 arg2)
     s32 var_r24;
     s32 var_r27;
     s32 var_r26;
-    unkStruct4 *var_r29;
+    unkStruct4 *var_r29 = NULL;
 
     var_r27 = 0;
     var_r26 = 0;
@@ -679,7 +679,7 @@ void fn_1_5D00(unkStruct8 *arg0)
 void fn_1_5E54(unkStruct8 *arg0, s32 arg1)
 {
     Vec sp14;
-    Vec sp8;
+    Vec sp8 = { 0 };
     f32 var_f31;
     f32 var_f30;
     f32 var_f29;

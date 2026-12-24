@@ -18,6 +18,7 @@
 #include "prelaunch.hpp"
 #include "window.hpp"
 
+#include "../net/online.hpp"
 #include <port/settings.h>
 
 namespace partyboard::ui {
@@ -240,6 +241,7 @@ void update() noexcept
     }
 
     input::update_input();
+    net::update();
     const auto update_documents = [](auto &documents) {
         const std::size_t count = documents.size();
         for (std::size_t i = 0; i < count && i < documents.size(); ++i) {

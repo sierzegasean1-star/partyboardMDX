@@ -122,6 +122,11 @@ struct UserSettings {
         ConfigVar<int> cardFileType;
         ConfigVar<bool> enableAdvancedSettings;
     } backend;
+
+    struct {
+        ConfigVar<std::string> playerName;
+        ConfigVar<std::string> server;
+    } online;
 };
 
 UserSettings& getSettings();

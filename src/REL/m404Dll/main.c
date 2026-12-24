@@ -1340,8 +1340,8 @@ ANIMDATA *fn_1_5D64(u16 sizeX, u16 sizeY, s32 arg2)
 void fn_1_5E74(ANIMDATA *arg0, u16 arg1, u16 arg2, u16 arg3)
 {
     u8 *var_r31;
-    u16 var_r30;
-    u16 var_r29;
+    u16 var_r30 = 0;
+    u16 var_r29 = 0;
     s32 var_r28;
     s32 temp_r0_2;
     s32 temp_r7;
@@ -1386,8 +1386,8 @@ void fn_1_5E74(ANIMDATA *arg0, u16 arg1, u16 arg2, u16 arg3)
 
 u16 fn_1_607C(ANIMDATA *arg0, u16 arg1, u16 arg2)
 {
-    u16 var_r31;
-    u16 var_r30;
+    u16 var_r31 = 0;
+    u16 var_r30 = 0;
     u8 *var_r29;
     s32 var_r28;
     u32 temp_r0_2;

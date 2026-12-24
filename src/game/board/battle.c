@@ -145,7 +145,7 @@ static void ExecBattle(void) {
     s16 temp_r28;
     s16 var_r26;
     s32 temp_r22;
-    s32 var_r21;
+    s32 var_r21 = 0;
     s32 var_r30;
     s32 var_r31;
     s32 var_r25;

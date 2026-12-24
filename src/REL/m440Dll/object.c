@@ -374,7 +374,7 @@ void fn_1_C1D4(omObjData *arg0, unkObjStruct *arg1)
     s16 sp12[5];
     s16 sp8[5];
     f32 var_f30;
-    f32 var_f31;
+    f32 var_f31 = 0.0;
     s16 var_r29;
     s16 var_r28;
     s16 var_r30;
@@ -487,7 +487,7 @@ void fn_1_C944(omObjData *arg0, unkObjStruct *arg1)
     f32 var_f30;
     f32 var_f31;
     s16 var_r30;
-    s16 var_r29;
+    s16 var_r29 = 0;
 
     if (fn_1_17CC() < -1) {
         fn_1_1708();
@@ -1126,7 +1126,7 @@ void fn_1_F228(void)
 {
     omObjData *temp_r30;
     s16 var_r29;
-    s32 var_r28;
+    s32 var_r28 = 0;
     unkObjStruct *temp_r31;
 
     for (var_r29 = 0; var_r29 < 4; var_r29++) {

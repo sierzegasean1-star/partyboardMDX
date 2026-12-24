@@ -1139,7 +1139,7 @@ f32 fn_1_61A4(omObjData *arg0, w03UnkStruct5 *arg1)
     f32 temp_f31;
     s16 i;
     w03StructUnk2 *temp_r29;
-    s16 var_r28;
+    s16 var_r28 = 0;
     f32 *temp_r31;
 
     if (lbl_1_bss_74) {

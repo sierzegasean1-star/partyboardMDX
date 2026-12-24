@@ -180,7 +180,7 @@ void fn_1_7344(omObjData *arg0)
     s16 temp_r22;
     s16 temp_r26;
     s16 temp_r25;
-    s16 var_r27;
+    s16 var_r27 = 0;
     s16 var_r28;
     s32 var_r24;
     s32 temp_r23;

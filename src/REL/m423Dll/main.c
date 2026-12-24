@@ -1282,7 +1282,7 @@ void fn_1_2C08(s32 arg0)
     float temp_f31;
     float temp_f28;
     float temp_f30;
-    float var_f29;
+    float var_f29 = 0.0;
     float var_f27;
     StructM423_02 *temp_r30;
     StructM423_01 *var_r28;
@@ -5521,10 +5521,10 @@ s32 fn_1_12C6C(Vec *arg0, Vec *arg1, float *arg2)
 
 float fn_1_12D6C(Vec *arg0, Vec *arg1, s32 arg2, float arg3, float arg4)
 {
-    float var_f31;
-    float var_f30;
-    float var_f29;
-    float var_f28;
+    float var_f31 = 0.0;
+    float var_f30 = 0.0;
+    float var_f29 = 0.0;
+    float var_f28 = 0.0;
     float var_f27;
 
     switch (arg2) {
@@ -5555,8 +5555,8 @@ u8 lbl_1_data_914[][2] = { { 0, 1 }, { 1, 2 }, { 2, 0 } };
 
 float fn_1_12E68(Vec *arg0, Vec *arg1, s32 arg2)
 {
-    float var_f31;
-    float var_f30;
+    float var_f31 = 0.0;
+    float var_f30 = 0.0;
     float var_f29;
     s32 i;
 

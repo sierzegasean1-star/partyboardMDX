@@ -2,7 +2,7 @@ name: MP4DX Windows build
 
 on:
   push:
-    branches: [mp4dx]
+    branches: [mp4dx, 'mp4dx-*'] # only mp4dx gets published
     paths-ignore:
       - '*.md'
   workflow_dispatch:
@@ -12,7 +12,7 @@ permissions:
 
 # Only the newest push gets published.
 concurrency:
-  group: mp4dx-windows
+  group: mp4dx-windows-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -65,6 +65,23 @@ jobs:
 
       - name: Test the updater
         run: ./platforms/windows/test-updater.ps1 "$pwd\dist" "$pwd\release"
+
+      - name: Test online play
+        timeout-minutes: 10
+        run: |
+          Push-Location server
+          npm ci --omit=dev
+          Pop-Location
+          ./platforms/windows/test-online.ps1 "$pwd\dist" "$pwd\server"
+
+      # Encrypted, with a certificate from the outside world. Not our server, so a failure does not stop the build.
+      - name: Test an encrypted connection
+        continue-on-error: true
+        timeout-minutes: 2
+        working-directory: dist
+        env:
+          PARTYBOARD_NET_CHECK: "wss://echo.websocket.org,1,0"
+        run: ./partyboard.exe | Out-Host
 
       - name: Upload game
         uses: actions/upload-artifact@v7

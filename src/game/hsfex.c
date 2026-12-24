@@ -39,7 +39,7 @@ void CamMotionEx(s16 arg0, s16 arg1, Vec *arg2, Vec *arg3, Vec *arg4, float arg5
     float temp_f29;
     float var_f27;
     float var_f26;
-    float var_f30;
+    float var_f30 = 0.0;
     float var_f31;
     s16 sp1A;
     s16 var_r25;

@@ -1,4 +1,7 @@
 #include "game/data.h"
+#ifdef TARGET_PC
+#include "port/netplay.h"
+#endif
 #include "game/dvd.h"
 #include "game/gamework.h"
 #include "game/gamework_data.h"
@@ -155,6 +158,11 @@ void main(void)
             break;
         }
 #endif
+#ifdef TARGET_PC
+        if (!partyboard_net_frame_ready()) {
+            continue;
+        }
+#endif
         retrace = VIGetRetraceCount();
         if (HuSoftResetButtonCheck() != 0 || HuDvdErrWait != 0) {
             continue;
@@ -201,7 +209,8 @@ void main(void)
 #ifdef TARGET_PC
         ui_update();
         aurora_end_frame();
-        if (!disableFrameLimiter) {
+        partyboard_net_frame_end();
+        if (!partyboard_net_frame_limiter() && !disableFrameLimiter) {
             frame_limiter();
         }
 #endif

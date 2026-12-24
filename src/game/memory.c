@@ -1,4 +1,8 @@
 #include "game/memory.h"
+#include <string.h>
+#ifdef TARGET_PC
+#include "port/netplay.h"
+#endif
 #include "dolphin/os.h"
 
 #ifdef SKIP_HU_ALLOC
@@ -85,6 +89,11 @@ static void *HuMemMemoryAlloc2(void *heap_ptr, size_t size, uintptr_t num, uintp
             block->magic = 165;
             block->num = num;
             block->retaddr = retaddr;
+#ifdef TARGET_PC
+            if (partyboard_net_active()) {
+                memset(BLOCK_GET_DATA(block), 0, alloc_size - 64);
+            }
+#endif
             return BLOCK_GET_DATA(block);
         }
         block = block->next;

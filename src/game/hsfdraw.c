@@ -923,7 +923,7 @@ static Mtx refMtx = { { 0.25f, 0.0f, 0.0f, -0.5f }, { 0.0f, -0.25f, 0.0f, -0.5f 
 static void SetTevStageTex(HU3DDRAWOBJ *drawObj, HSFMATERIAL *matP) {
     GXColor color;
     GXTexMapID bumpTexMap;
-    GXTevStageID bumpTevStage;
+    GXTevStageID bumpTevStage = GX_TEVSTAGE0;
     s32 texBlendF;
     u32 flags;
     GXChannelID colorChan;
@@ -940,7 +940,7 @@ static void SetTevStageTex(HU3DDRAWOBJ *drawObj, HSFMATERIAL *matP) {
     u16 texCoordId;
     u16 tevStage;
     u16 matHiliteF;
-    u16 lightOnF;
+    u16 lightOnF = 0;
     u16 i;
     s16 texMapId;
     Mtx mtx;

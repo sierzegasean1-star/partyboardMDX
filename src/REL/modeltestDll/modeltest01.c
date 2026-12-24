@@ -551,7 +551,7 @@ void fn_1_814C(void)
     s16 temp_r31 = 0;
     s16 temp_r30 = 0;
     s16 temp_r29 = 0;
-    s16 temp_r28;
+    s16 temp_r28 = 0;
     Vec sp8 = { 0, 0, 0 };
     while (1) {
         lbl_1_bss_A14 = HuAudFXEmiterPlay(1282, &sp8);

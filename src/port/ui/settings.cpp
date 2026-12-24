@@ -14,6 +14,8 @@
 #include "menu_bar.hpp"
 #include "number_button.hpp"
 #include "pane.hpp"
+#include "multiplayer.hpp"
+#include "port/netplay.h"
 #include "prelaunch.hpp"
 #include "ui.hpp"
 
@@ -608,6 +610,7 @@ SettingsWindow::SettingsWindow(bool prelaunch)
                 .key = "Speedrun Mode",
                 .helpText = "Enables speedrunning options while restricting certain gameplay modifiers.",
                 .onChange = [](bool) { reset_for_speedrun_mode(); },
+                .isDisabled = [] { return partyboard_net_active() != FALSE; }, // the host decided
             });
     });
 
@@ -620,7 +623,7 @@ SettingsWindow::SettingsWindow(bool prelaunch)
                 {
                     .key = key,
                     .helpText = helpText,
-                    .isDisabled = [] { return getSettings().game.speedrunMode; },
+                    .isDisabled = [] { return getSettings().game.speedrunMode || partyboard_net_active(); },
                 });
         };
 
@@ -652,7 +655,7 @@ SettingsWindow::SettingsWindow(bool prelaunch)
             leftPane.register_control(leftPane.add_select_button({
                                           .key = info.name,
                                           .getValue = [id] { return mod_choice_name(id, mods::get(id)); },
-                                          .isDisabled = [] { return getSettings().game.speedrunMode.getValue(); },
+                                          .isDisabled = [] { return getSettings().game.speedrunMode.getValue() || partyboard_net_active(); },
                                           .isModified = [id] { return mods::get(id) != 0; },
                                       }),
                 rightPane, [id](Pane &pane) {
@@ -673,6 +676,12 @@ SettingsWindow::SettingsWindow(bool prelaunch)
             pane.clear();
             pane.add_text("Goes back to Mario Party 4 DX as it was made.");
         });
+    });
+
+    add_tab("Multiplayer", [this](Rml::Element *content) {
+        auto &leftPane = add_child<Pane>(content, Pane::Type::Controlled);
+        auto &rightPane = add_child<Pane>(content, Pane::Type::Uncontrolled);
+        add_child<Multiplayer>(leftPane, rightPane);
     });
 
     add_tab("Interface", [this](Rml::Element *content) {
@@ -771,6 +780,7 @@ SettingsWindow::SettingsWindow(bool prelaunch)
                 .key = "Pause On Focus Lost",
                 .helpText = "Pause the game when window focus is lost.",
                 .onChange = [](bool value) { aurora_set_pause_on_focus_lost(value); },
+                .isDisabled = [] { return partyboard_net_active() != FALSE; }, // everyone else would have to wait
             });
         // config_bool_select(leftPane, rightPane, getSettings().backend.enableAdvancedSettings,
         //     {

@@ -24,6 +24,7 @@ const char *choice_name(int id, int choice, int &length);
 int get(int id);
 void set(int id, int choice);
 void reset_all();
+void set_for_session(int id, int choice); // the host's choice, not saved
 void register_settings();
 }
 extern "C" {

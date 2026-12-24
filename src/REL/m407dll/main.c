@@ -399,8 +399,8 @@ void fn_1_5630(void) {
 }
 
 s16 fn_1_5804(void) {
-    f32 var_f31;
-    f32 var_f30;
+    f32 var_f31 = 0.0;
+    f32 var_f30 = 0.0;
     s16 temp_r28;
     s16 temp_r3;
     s16 var_r29;

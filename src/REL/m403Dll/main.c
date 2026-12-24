@@ -997,7 +997,7 @@ static void fn_1_2FDC(omObjData *arg0)
     float var_f29;
     Unkm403Struct_01 *temp_r31;
     s32 temp_r25;
-    s16 var_r27;
+    s16 var_r27 = 0;
     s16 var_r28;
     s16 temp_r30;
     s16 temp_r29;

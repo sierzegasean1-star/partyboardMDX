@@ -1536,7 +1536,7 @@ static s32 ExecJunction(s32 arg0, s16 *arg1)
     s32 var_r24;
     BoardSpace *var_r22;
     s32 var_r21;
-    u32 var_r20;
+    u32 var_r20 = 0;
     f32 var_f29;
     f32 var_f28;
 
@@ -2514,7 +2514,7 @@ static s32 DoSparkSpace(s32 player, s32 pause_cam)
     s8 sp124[4] = { -1, -1, -1, -1 };
     s8 sp120[4] = { -1, -1, -1, -1 };
     s16 sp34;
-    s16 sp32;
+    s16 sp32 = 0;
     s16 sp30;
     s16 sp2E;
     s16 sp2C;

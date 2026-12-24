@@ -1792,7 +1792,7 @@ static void GetMesMaxSizeSub(u32 mess)
     s16 from_messdata;
     s16 char_h;
     s32 cr_flag;
-    u8 *mess_data;
+    u8 *mess_data = NULL;
 
     mess_start = NULL;
     cr_flag = 0;
@@ -2094,7 +2094,7 @@ static s32 GetMesMaxSizeSub2(WindowData *window, u8 *mess_data)
 s16 HuWinKeyWaitNumGet(u32 mess)
 {
     s16 wait_num;
-    u8 *mess_data;
+    u8 *mess_data = NULL;
 #ifdef TARGET_PC
     assert(mess <= 0x10000000);
 #endif

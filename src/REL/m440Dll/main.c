@@ -1932,7 +1932,7 @@ void fn_1_8470(HSFMATERIAL *arg0, HSFATTRIBUTE *arg1)
     u32 temp_r24;
     u16 var_r28;
     u16 var_r27;
-    s32 var_r25;
+    s32 var_r25 = 0;
 
     sp40.attr = 0x20000;
     temp_r24 = arg0->flags;

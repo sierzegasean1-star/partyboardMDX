@@ -1216,7 +1216,7 @@ void fn_1_35C0(omObjData *object)
     s16 var_r30;
     s16 var_r29;
     s16 var_r28;
-    s16 var_r27;
+    s16 var_r27 = 0;
     s32 var_r25;
     s32 var_r24;
     M438MainWork4 *var_r23;

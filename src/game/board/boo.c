@@ -314,7 +314,7 @@ s32 BoardBooStealTypeSet(s32 arg0) {
 static void ComSetupStealPlayer(s32 arg0) {
     s32 var_r25;
     s32 var_r26;
-    s32 var_r29;
+    s32 var_r29 = 0;
     s32 temp_r28;
     s32 var_r27;
     s32 var_r30;

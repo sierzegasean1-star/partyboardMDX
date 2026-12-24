@@ -1333,7 +1333,7 @@ void fn_1_48C4(void)
 {
     u32 temp_r31;
     s32 temp_r30;
-    s32 temp_r29;
+    s32 temp_r29 = 0;
     s16 temp_r21;
     s32 sp14;
     s32 sp10;

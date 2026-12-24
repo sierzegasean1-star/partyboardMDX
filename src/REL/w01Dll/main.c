@@ -389,7 +389,7 @@ static s32 WalkEvent(void)
     s32 playerNo;
     s32 i;
     s32 type;
-    s32 spaceLinkId;
+    s32 spaceLinkId = 0;
     BoardSpace *space;
     BoardSpace *spaceLink;
 

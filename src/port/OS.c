@@ -1,4 +1,7 @@
 #include <stdio.h>
+#ifdef TARGET_PC
+#include "port/netplay.h"
+#endif
 #include <stdlib.h>
 
 #include <dolphin.h>
@@ -150,7 +153,7 @@ static long DLSize(struct Cell *list)
 void *OSAllocFromHeap(int heap, u32 size)
 {
 #ifdef TARGET_PC
-    return malloc(size);
+    return partyboard_net_active() ? calloc(1, size) : malloc(size);
 #endif
     struct HeapDesc *hd;
     struct Cell *cell;

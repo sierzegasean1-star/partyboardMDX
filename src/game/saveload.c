@@ -1,4 +1,7 @@
 #include "game/saveload.h"
+#ifdef TARGET_PC
+#include "port/netplay.h"
+#endif
 #include "data_num/win.h"
 #include "game/card.h"
 #include "game/data.h"
@@ -381,7 +384,7 @@ void SLCommonSet(void)
 {
     OSTime create_time;
 
-    create_time = OSGetTime();
+    create_time = partyboard_game_time();
     GWGameStat.create_time = create_time;
     memcpy(&saveBuf.data.stat, &GWGameStat, sizeof(GameStat));
 #ifdef TARGET_PC
@@ -835,7 +838,7 @@ s32 SLFormat(s16 slotNo)
     HuWinExCleanup(window2);
     CARDGetSerialNo(curSlotNo, &SLSerialNo);
     curBoxNo = 0;
-    time = OSGetTime();
+    time = partyboard_game_time();
     SLSaveDataMake(0, &time);
     SLCheckSumSet();
     return result;
@@ -846,7 +849,7 @@ s16 SLMessOut(s16 mess)
     WindowData *var_r26;
     float size[2];
     uintptr_t slot_mess;
-    s32 save_mess;
+    s32 save_mess = 0;
     s32 has_choice;
     s16 window;
     s16 choice;

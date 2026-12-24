@@ -888,7 +888,7 @@ void fn_1_67D4(omObjData *arg0)
 {
     s32 var_r30;
     UnkM410Struct2 *var_r29;
-    s16 var_r28;
+    s16 var_r28 = 0;
 
     arg0->stat |= 0x100;
     var_r29 = HuMemDirectMallocNum(HEAP_SYSTEM, sizeof(UnkM410Struct2) * 60, MEMORY_DEFAULT_NUM);

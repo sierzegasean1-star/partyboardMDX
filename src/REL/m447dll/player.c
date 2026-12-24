@@ -289,7 +289,7 @@ void fn_1_4764(UnkM447Struct_04 *arg0)
 {
     Vec sp8;
     float temp_f31;
-    s32 var_r29;
+    s32 var_r29 = 0;
     s32 var_r28;
     s32 i;
 

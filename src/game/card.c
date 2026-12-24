@@ -1,3 +1,6 @@
+#ifdef TARGET_PC
+#include "port/netplay.h"
+#endif
 #include "dolphin.h"
 #include "game/memory.h"
 #include "game/card.h"
@@ -17,6 +20,7 @@ void HuCardInit(void)
 {
 #ifdef TARGET_PC
         CARDSetLoadType(partyboard_settings_card_file_type());
+        partyboard_net_card_setup();
         CARDInit(partyboard_version_get_game_name(), partyboard_version_get_company());
 #else
 	CARDInit();

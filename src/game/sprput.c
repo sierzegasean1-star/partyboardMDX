@@ -65,7 +65,7 @@ void HuSprDisp(HUSPRITE *sprite)
         
     } else {
         ANIMLAYER *layer;
-        ANIMBMP *bg_bmp;
+        ANIMBMP *bg_bmp = NULL;
         GXColor color;
         GXSetNumTexGens(1);
         GXSetTexCoordGen(GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_TEX0, GX_IDENTITY);
