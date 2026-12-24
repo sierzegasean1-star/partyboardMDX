@@ -570,13 +570,6 @@ void Session::drop_locked(int slot) {
     }
     mSlots[slot].here = false;
     extend_absent();
-    bool alone = true;
-    for (int i = 1; i < mInfo.count; ++i) {
-        alone &= !mSlots[i].here;
-    }
-    if (alone) {
-        end(mSlots[slot].name + " left the game.");
-    }
 }
 
 void Session::end(const std::string &why) {

@@ -1,5 +1,4 @@
 #include "port/netplay.h"
-#include "game/hu3d.h"
 #include "online.hpp"
 #include "port/imgui.h"
 #include "port/main.h"
@@ -16,6 +15,7 @@
 
 extern "C" {
 #include "game/gamework_data.h"
+#include "game/hu3d.h"
 extern u32 boardRandSeed;
 extern s32 rnd_seed;
 u32 frandSeedGet(void);
