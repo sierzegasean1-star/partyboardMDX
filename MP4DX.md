@@ -33,7 +33,7 @@ Options about how a game starts (turns, coins, items) need a new game. Speedrun 
 
 - Double the Turns. A new game lasts twice as many turns as you pick, up to 99.
 - Hot Potato: Half of the Turns, Every Turn. Everyone trades places on the board at the end of the turn.
-- Skip Most Turn-End Minigames. Only the turn before the last five and the last turn end in a minigame.
+- Skip Most Turn-End Minigames. Only the turn before the last five and the last turn end in a minigame. The game saves after minigames, so it saves less often too.
 - Last Five Turns Event: Random, Coins Doubled, Red to Bowser Spaces, Red to Fortune Spaces, Free Stars. Decides what the roulette lands on when the last five turns begin.
 - End the Game From the Pause Menu. Press Z on the board's pause screen to end the game.
 
@@ -44,7 +44,7 @@ Options about how a game starts (turns, coins, items) need a new game. Speedrun 
 - Hidden Blocks: Normal, Coins Only, No Coins, No Stars, No Items, None. Chooses what hidden blocks can hold. Coins Only hides three coin blocks.
 - Hidden Block Ztars. Hidden blocks that hold a Star take one away instead.
 - Toad: Teacups Are Junctions: Both, Bottom Right Only. Choose your own way instead of riding the teacups in Toad's Midway Madness.
-- Goomba: Never Sent to Start. Goomba always wins the dice game in Goomba's Greedy Gala.
+- Goomba: Never Sent to Start. You always win the dice game against Goomba in Goomba's Greedy Gala.
 - Boo: Red Boo Bridges Always On. The bridges in Boo's Haunted Bash never disappear.
 - Koopa: Banana Peels Are Junctions. Choose your own way instead of slipping in Koopa's Seaside Soiree.
 - Bowser: Bridges Fall After One Cross. The bridges in Bowser's Gnarly Party normally hold for three.

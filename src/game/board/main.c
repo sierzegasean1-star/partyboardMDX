@@ -351,10 +351,6 @@ void BoardSaveInit(s32 board)
             GWStarsSet(i, 0);
         } else {
             GWStarsSet(i, BoardPlayerHandicapGet(i));
-            if(partyboard_mod(MOD_START_ITEMS)) {
-                GWPlayer[i].items[0] = BOARD_ITEM_MINI_MUSHROOM;
-                GWPlayer[i].items[1] = BOARD_ITEM_MEGA_MUSHROOM;
-            }
         }
     }
 }

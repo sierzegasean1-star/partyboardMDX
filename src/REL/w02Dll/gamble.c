@@ -134,8 +134,8 @@ void GambleExec(void)
 		}
 	}
 
-	if(partyboard_mod(MOD_GOOMBA_START)) {
-		goombaDie.unk1C[0] = 10; // the player does not even get to roll
+	if(partyboard_mod(MOD_GOOMBA_START) && goombaDie.unk1C[0] == 10) {
+		goombaDie.unk1C[0] = 9; // leaves the player a way to win
 	}
 	// Start dice roll
 	fn_1_1254(&goombaDie);
@@ -195,6 +195,9 @@ void GambleExec(void)
 
 		// Generate player's die roll, ensuring it is not the same as Goomba's
 		playerDie.unk1C[0] = frandmod(10)+1;
+		if(partyboard_mod(MOD_GOOMBA_START)) {
+			playerDie.unk1C[0] = 10;
+		}
 		if(playerDie.unk1C[0] == goombaDieResult) {
 			if(playerDie.unk1C[0] == 9) {
 				playerDie.unk1C[0]--; // Player loses if both roll 9

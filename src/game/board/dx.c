@@ -98,6 +98,7 @@ void BoardDXTestTurnStart(s32 player)
                 BoardSpace *spaceP = BoardSpaceGet(0, i);
                 s32 j;
 
+                OSReport("SP %d: type %d flag %08x links %d: %d %d\n", i, spaceP->type, spaceP->flag, spaceP->link_cnt, spaceP->link[0], spaceP->link[1]);
                 for (j = 0; j < spaceP->link_cnt; j++) {
                     if (BoardSpaceFlagGet(0, spaceP->link[j]) & 0x20000000) {
                         OSReport("DX gate: from %d to %d flags %08x\n", i, spaceP->link[j], BoardSpaceFlagGet(0, spaceP->link[j]));
@@ -177,6 +178,9 @@ void BoardDXTestTurnStart(s32 player)
     // PARTYBOARD_DX_TEST_DUEL=0..4 picks the duel minigame, PARTYBOARD_DX_TEST_MG=401.. goes straight to that minigame,
     // PARTYBOARD_DX_TEST_COM=1 hands out random items and leaves their use to the CPU rules, 2 also lists every decision,
     // PARTYBOARD_DX_TEST_SHOP=1 opens the shop there straight away.
+    if (getenv("PARTYBOARD_DX_TEST_COINS")) { // everyone's coins, set every turn
+        BoardPlayerCoinsSet(player, atoi(getenv("PARTYBOARD_DX_TEST_COINS")));
+    }
     if (getenv("PARTYBOARD_DX_TEST_SHOP") && player == 0 && GWSystem.turn == 1) {
         s32 space = BoardSpaceFlagSearch(0, 0x80000);
         Vec pos;
@@ -249,7 +253,7 @@ static void TestKeysInit(void)
 {
 #ifdef TARGET_PC
     static BOOL done;
-    PADKeyButtonBinding buttons[4] = { { 4, PAD_BUTTON_A }, { 5, PAD_BUTTON_B }, { 27, PAD_BUTTON_X }, { 29, PAD_TRIGGER_Z } };
+    PADKeyButtonBinding buttons[5] = { { 4, PAD_BUTTON_A }, { 5, PAD_BUTTON_B }, { 27, PAD_BUTTON_X }, { 29, PAD_TRIGGER_Z }, { 40, PAD_BUTTON_START } };
     PADKeyAxisBinding axes[4]
         = { { 79, PAD_AXIS_LEFT_X_POS, 100 }, { 80, PAD_AXIS_LEFT_X_NEG, 100 }, { 82, PAD_AXIS_LEFT_Y_POS, 100 }, { 81, PAD_AXIS_LEFT_Y_NEG, 100 } };
     s32 i;
@@ -259,8 +263,10 @@ static void TestKeysInit(void)
     }
     done = TRUE;
     PADSetKeyboardActive(0, TRUE);
-    for (i = 0; i < 4; i++) {
+    for (i = 0; i < 5; i++) {
         PADSetKeyButtonBinding(0, buttons[i]);
+    }
+    for (i = 0; i < 4; i++) {
         PADSetKeyAxisBinding(0, axes[i]);
     }
 #endif

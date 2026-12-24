@@ -16,7 +16,7 @@ MOD(MOD_RESULT_LOCK, "mods.resultLock", "Quality of Life", "Protect Final Result
 
 MOD(MOD_DOUBLE_TURNS, "mods.doubleTurns", "Turns", "Double the Turns", "Off|On", "A new game lasts twice as many turns as you pick, up to 99.")
 MOD(MOD_HOT_POTATO, "mods.hotPotato", "Turns", "Hot Potato", "Off|Half of the Turns|Every Turn", "Everyone trades places on the board at the end of the turn.")
-MOD(MOD_FEW_MINIGAMES, "mods.fewMinigames", "Turns", "Skip Most Turn-End Minigames", "Off|On", "Only the turn before the last five and the last turn end in a minigame.")
+MOD(MOD_FEW_MINIGAMES, "mods.fewMinigames", "Turns", "Skip Most Turn-End Minigames", "Off|On", "Only the turn before the last five and the last turn end in a minigame. The game saves after minigames, so it saves less often too.")
 MOD(MOD_LAST5, "mods.last5", "Turns", "Last Five Turns Event", "Random|Coins Doubled|Red to Bowser Spaces|Red to Fortune Spaces|Free Stars", "Decides what the roulette lands on when the last five turns begin.")
 MOD(MOD_PAUSE_END, "mods.pauseEnd", "Turns", "End the Game From the Pause Menu", "Off|On", "Press Z on the board's pause screen to end the game.")
 
@@ -25,7 +25,7 @@ MOD(MOD_FORTUNE_SPACES, "mods.fortuneSpaces", "Boards", "Fortune Spaces Become I
 MOD(MOD_BLOCKS, "mods.blocks", "Boards", "Hidden Blocks", "Normal|Coins Only|No Coins|No Stars|No Items|None", "Chooses what hidden blocks can hold. Coins Only hides three coin blocks.")
 MOD(MOD_BLOCK_ZTAR, "mods.blockZtar", "Boards", "Hidden Block Ztars", "Off|On", "Hidden blocks that hold a Star take one away instead.")
 MOD(MOD_TOAD_CUPS, "mods.toadCups", "Boards", "Toad: Teacups Are Junctions", "Off|Both|Bottom Right Only", "Choose your own way instead of riding the teacups in Toad's Midway Madness.")
-MOD(MOD_GOOMBA_START, "mods.goombaStart", "Boards", "Goomba: Never Sent to Start", "Off|On", "Goomba always wins the dice game in Goomba's Greedy Gala.")
+MOD(MOD_GOOMBA_START, "mods.goombaStart", "Boards", "Goomba: Never Sent to Start", "Off|On", "You always win the dice game against Goomba in Goomba's Greedy Gala.")
 MOD(MOD_BOO_RED, "mods.booRed", "Boards", "Boo: Red Boo Bridges Always On", "Off|On", "The bridges in Boo's Haunted Bash never disappear.")
 MOD(MOD_KOOPA_PEEL, "mods.koopaPeel", "Boards", "Koopa: Banana Peels Are Junctions", "Off|On", "Choose your own way instead of slipping in Koopa's Seaside Soiree.")
 MOD(MOD_BOWSER_BRIDGE, "mods.bowserBridge", "Boards", "Bowser: Bridges Fall After One Cross", "Off|On", "The bridges in Bowser's Gnarly Party normally hold for three.")

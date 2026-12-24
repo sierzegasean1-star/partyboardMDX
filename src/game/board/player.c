@@ -319,6 +319,10 @@ void BoardPlayerModelInit(void)
             for (i = 0; i < ARRAY_COUNT(temp_r27->items); i++) {
                 temp_r27->items[i] = BOARD_ITEM_NONE;
             }
+            if (partyboard_mod(MOD_START_ITEMS) && GWPartyGet() && !_CheckFlag(FLAG_ID_MAKE(1, 11))) {
+                temp_r27->items[0] = BOARD_ITEM_MINI_MUSHROOM;
+                temp_r27->items[1] = BOARD_ITEM_MEGA_MUSHROOM;
+            }
             temp_r24 = GWPlayerCfg[var_r31].group;
             GWPlayer[var_r31].team = temp_r24;
             GWPlayerCfg[var_r31].group = temp_r24;
