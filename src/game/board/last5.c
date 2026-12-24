@@ -1,3 +1,4 @@
+#include <stdlib.h>
 #include "game/board/dx.h"
 #include "game/board/main.h"
 #include "game/board/model.h"
@@ -702,6 +703,9 @@ static void Last5Main(void)
 	HuWinDispOff(stopWin);
 	SetLotteryDrawState(3);
 	temp_r20 = GetLast5RouletteResult();
+	if(getenv("PARTYBOARD_DX_TEST_LAST5")) {
+		temp_r20 = atoi(getenv("PARTYBOARD_DX_TEST_LAST5"));
+	}
 	GWSystem.last5_effect = temp_r20;
 	if(GWSystem.last5_effect == 2) {
             BoardSpaceTypeForce(2, 3);
@@ -712,6 +716,7 @@ static void Last5Main(void)
 	if(BoardDXCheck() && temp_r20 == 1) {
 		// Spaces are worth triple anyway in DX, so this result pays out instead.
 		BoardPlayerCoinsAdd(temp_r30, 50);
+		OSReport("DX last five: player %d has %d coins\n", temp_r30, BoardPlayerCoinsGet(temp_r30));
 		HuAudFXPlay(7);
 	}
 	temp_r24 = 18+messBase+temp_r20;

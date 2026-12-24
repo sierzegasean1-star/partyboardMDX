@@ -66,6 +66,9 @@ static struct {
 
 // ---------------------------------------------------------------- test aids
 
+static void TestComTable(void);
+void BoardLast5Exec(void);
+
 // PARTYBOARD_DX_TEST="board,item,com" gives every player the item at the start of each turn.
 void BoardDXTestTurnStart(s32 player)
 {
@@ -75,11 +78,17 @@ void BoardDXTestTurnStart(s32 player)
     if (getenv("PARTYBOARD_DX_TEST_TURN") && player == 0 && GWSystem.turn == 1) {
         GWSystem.turn = atoi(getenv("PARTYBOARD_DX_TEST_TURN"));
     }
-    if (getenv("PARTYBOARD_DX_TEST_COM") && BoardPlayerItemCount(player) < 3) {
+    if (getenv("PARTYBOARD_DX_TEST_LAST5") && player == 0) {
+        BoardLast5Exec();
+    }
+    if (getenv("PARTYBOARD_DX_TEST_COM") && BoardPlayerItemCount(player) < 3 && atoi(getenv("PARTYBOARD_DX_TEST_COM")) != 3) {
         BoardPlayerItemAdd(player, BoardRandMod(DX_ITEM_END)); // a random item every turn, for long CPU games
         OSReport("DX com: turn %d player %d char %d space %d coins %d stars %d items %d %d %d\n", GWSystem.turn, player, GWPlayer[player].character,
             GWPlayer[player].space_curr, BoardPlayerCoinsGet(player), GWStarsGet(player), GWPlayer[player].items[0], GWPlayer[player].items[1],
             GWPlayer[player].items[2]);
+    }
+    if (getenv("PARTYBOARD_DX_TEST_COM") && atoi(getenv("PARTYBOARD_DX_TEST_COM")) == 2 && player == 0) {
+        TestComTable();
     }
     if (env && sscanf(env, "%d,%d", &board, &item) == 2 && item >= 0) {
         GWPlayer[player].items[0] = item;
@@ -88,7 +97,7 @@ void BoardDXTestTurnStart(s32 player)
             static const s8 items[4][3] = { { 0, 0, 0 }, { 0, 8, -1 }, { 15, -1, -1 }, { 16, 26, 27 } };
             s32 i, j;
 
-            GWPlayer[0].items[1] = 5;
+            GWPlayer[0].items[1] = getenv("PARTYBOARD_DX_TEST_COM") ? BOARD_ITEM_NONE : 5;
             for (i = 1; i < 4; i++) {
                 s32 space = 5 + i * 7;
                 Vec pos;
@@ -111,7 +120,7 @@ void BoardDXTestTurnStart(s32 player)
     // PARTYBOARD_DX_TEST_ROLL=n fixes every die, PARTYBOARD_DX_TEST_PICK=n fixes what an Item Space gives,
     // PARTYBOARD_DX_TEST_BLOCK=1..3 puts a hidden block on every space, PARTYBOARD_DX_TEST_TURN=n starts at turn n,
     // PARTYBOARD_DX_TEST_DUEL=0..4 picks the duel minigame,
-    // PARTYBOARD_DX_TEST_COM=1 hands out random items and leaves their use to the CPU rules,
+    // PARTYBOARD_DX_TEST_COM=1 hands out random items and leaves their use to the CPU rules, 2 also lists every decision,
     // PARTYBOARD_DX_TEST_SHOP=1 opens the shop there straight away.
     if (getenv("PARTYBOARD_DX_TEST_SHOP") && player == 0 && GWSystem.turn == 1) {
         s32 space = BoardSpaceFlagSearch(0, 0x80000);
@@ -784,6 +793,33 @@ static BOOL ComUseCheck(s32 player, s32 item)
             // Item Bag, Hidden Block Card, Plus and Minus Blocks, Poison Mushrooms
             return BoardDXItemCheck(item) || item == BOARD_ITEM_ITEM_BAG || BoardComItemRuleCheck(player, item, item);
     }
+}
+
+// Lists what a CPU player with only one item would do, for a few amounts of coins.
+static void TestComTable(void)
+{
+    static const s16 coins[] = { 0, 10, 25, 60, 150 };
+    PlayerState backup = GWPlayer[0];
+    s32 i, j;
+
+    for (i = 0; i < DX_ITEM_END; i++) {
+        char use[ARRAY_COUNT(coins) + 1] = "";
+        s32 weight[ARRAY_COUNT(coins)];
+
+        for (j = 0; j < ARRAY_COUNT(coins); j++) {
+            GWPlayer[0].coins = coins[j];
+            GWPlayer[0].items[0] = BOARD_ITEM_NONE;
+            weight[j] = BoardDXComItemWeightGet(0, i);
+            GWPlayer[0].items[0] = i;
+            GWPlayer[0].items[1] = GWPlayer[0].items[2] = BOARD_ITEM_NONE;
+            use[j] = ComUseCheck(0, i) ? 'Y' : '-';
+        }
+        OSReport("DX table: item %2d use %s want %2d %2d %2d %2d %2d target %d\n", i, use, weight[0], weight[1], weight[2], weight[3], weight[4],
+            BoardDXComTargetGet(0, i));
+    }
+    GWPlayer[0] = backup;
+    OSReport("DX table: star dist %d, slow pick %d, reverse star %d boo %d\n", StarDistGet(0), BoardDXComSlowPick(0), ReverseReachCheck(0, FALSE),
+        ReverseReachCheck(0, TRUE));
 }
 
 s32 BoardDXComUseItemGet(s32 player)

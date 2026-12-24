@@ -1,3 +1,4 @@
+#include <stdlib.h>
 #include "types.h"
 #include "game/board/dx.h"
 #include "game/board/lottery.h"
@@ -1772,6 +1773,9 @@ static void ExecPrize(void)
         if (GWPlayer[GWSystem.player_curr].items[i] != -1) {
             var_r24++;
         }
+    }
+    if (getenv("PARTYBOARD_DX_TEST_PRIZE")) {
+        currPrize = atoi(getenv("PARTYBOARD_DX_TEST_PRIZE"));
     }
     var_r31 = currPrize;
     if (var_r31 == 0) {
