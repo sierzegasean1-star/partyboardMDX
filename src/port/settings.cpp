@@ -1,5 +1,6 @@
 #include "port/settings.h"
 #include "port/config.hpp"
+#include "port/mods.h"
 
 namespace partyboard {
 
@@ -122,6 +123,8 @@ void registerSettings() {
     Register(g_userSettings.backend.checkForUpdates);
     Register(g_userSettings.backend.cardFileType);
     Register(g_userSettings.backend.enableAdvancedSettings);
+
+    mods::register_settings();
 }
 
 }

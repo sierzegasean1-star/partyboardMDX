@@ -1,3 +1,4 @@
+#include "port/mods.h"
 #include "game/audio.h"
 #include "game/board/dx.h"
 #include "game/board/basic_space.h"
@@ -109,7 +110,7 @@ void BoardLandBlueExec(s32 player, s32 space) {
     }
 
     // Set the value of the coins to receive, modifying as necessary
-    coins = 3;
+    coins = partyboard_mod(MOD_BLUE_COINS) ? 5 : 3;
     if (BoardDXCheck()) {
         if (BoardDXLast5Check()) {
             coins *= 3; // always, and never doubled on top
@@ -184,7 +185,7 @@ void BoardLandRedExec(s32 player, s32 space) {
     }
 
     // Set the value of the coins to remove, modifying as necessary
-    coins = 3;
+    coins = partyboard_mod(MOD_RED_COINS) ? 20 : 3;
     if (BoardDXCheck()) {
         if (BoardDXLast5Check()) {
             coins *= 3; // always, and never doubled on top

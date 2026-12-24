@@ -1,3 +1,4 @@
+#include "port/mods.h"
 #include "game/board/dx.h"
 #include "game/board/ui.h"
 #include "REL/w02Dll.h"
@@ -223,11 +224,11 @@ s32 fn_1_800(void)
     if ((currSpace->flag & 0x30) != 0) {
 
         // If mega mushroom state return
-        if (BoardPlayerSizeGet(currPlayer) == 2) {
+        if (BoardPlayerSizeGet(currPlayer) == 2 && !partyboard_mod(MOD_ANY_SIZE)) {
             return 0;
         }
         // If using the bowser suit return
-        if (GWPlayer[currPlayer].bowser_suit) {
+        if (GWPlayer[currPlayer].bowser_suit && !partyboard_mod(MOD_ANY_SIZE)) {
             return 0;
         }
 

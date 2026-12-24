@@ -5,7 +5,9 @@
 #include "aurora/gfx.h"
 #include "bool_button.hpp"
 #include "controller_config.hpp"
+#include "port/audio.h"
 #include "port/config.hpp"
+#include "port/mods.h"
 #include "../imgui/ImGuiEngine.hpp"
 #include "../file_select.hpp"
 #include "graphics_tuner.hpp"
@@ -16,6 +18,7 @@
 #include "ui.hpp"
 
 #include <algorithm>
+#include <fmt/format.h>
 #include <aurora/aurora.h>
 #include <game/disp.h>
 #include <gx/GXAurora.h>
@@ -185,6 +188,13 @@ namespace {
     int float_setting_percent(ConfigVar<float> &var)
     {
         return static_cast<int>(var.getValue() * 100.0f + 0.5f);
+    }
+
+    Rml::String mod_choice_name(int id, int choice)
+    {
+        int length = 0;
+        const char *name = mods::choice_name(id, choice, length);
+        return Rml::String(name, length);
     }
 
     struct ConfigBoolProps {
@@ -536,56 +546,38 @@ SettingsWindow::SettingsWindow(bool prelaunch)
             [] { return getSettings().game.speedrunMode; });
     });
 
-    // add_tab("Audio", [this](Rml::Element *content) {
-    //     auto &leftPane = add_child<Pane>(content, Pane::Type::Controlled);
-    //     auto &rightPane = add_child<Pane>(content, Pane::Type::Uncontrolled);
-    //
-    //     // TODO: Individual sliders for Main Music, Sub Music, Sound Effects, and Fanfare.
-    //     // leftPane.add_section("Volume");
-    //     // leftPane.register_control(
-    //     //     leftPane.add_child<NumberButton>(NumberButton::Props {
-    //     //         .key = "Master Volume",
-    //     //         .getValue = [] { return getSettings().audio.masterVolume.getValue(); },
-    //     //         .setValue =
-    //     //             [](int value) {
-    //     //                 getSettings().audio.masterVolume.setValue(value);
-    //     //                 config::Save();
-    //     //                 // audio::SetMasterVolume(value / 100.f); // TODO PC
-    //     //             },
-    //     //         .isModified = [] { return getSettings().audio.masterVolume.getValue() != getSettings().audio.masterVolume.getDefaultValue(); },
-    //     //         .max = 100,
-    //     //         .suffix = "%",
-    //     //     }),
-    //     //     rightPane, [](Pane &pane) {
-    //     //         pane.clear();
-    //     //         pane.add_text("Adjusts the volume of all sounds in the game.");
-    //     //     });
-    //
-    //     leftPane.add_section("Effects");
-    //     // config_bool_select(leftPane, rightPane, getSettings().audio.enableReverb,
-    //     //     {
-    //     //         .key = "Enable Reverb",
-    //     //         .helpText = "Enables the reverb effect in game audio.",
-    //     //         .onChange = [](bool value) {
-    //     //             // audio::SetEnableReverb(value); // TODO PC
-    //     //         },
-    //     //     });
-    //     // config_bool_select(leftPane, rightPane, getSettings().audio.enableHrtf,
-    //     //     {
-    //     //         .key = "Enable Spatial Sound",
-    //     //         .helpText = "Emulate surround sound via HRTF. Recommended only for use with headphones!",
-    //     //         .onChange = [](bool value) {
-    //     //             // audio::EnableHrtf = value; // TODO PC
-    //     //         },
-    //     //     });
-    //     // config_bool_select(leftPane, rightPane, getSettings().audio.menuSounds,
-    //     //     {
-    //     //         .key = "Party Board Menu Sounds",
-    //     //         .helpText = "Play sound effects when navigating the Party Board menu.",
-    //     //     });
-    //
-    //     leftPane.add_section("Tweaks");
-    // });
+    add_tab("Audio", [this](Rml::Element *content) {
+        auto &leftPane = add_child<Pane>(content, Pane::Type::Controlled);
+        auto &rightPane = add_child<Pane>(content, Pane::Type::Uncontrolled);
+
+        auto addVolume = [&](const Rml::String &key, ConfigVar<int> &var, const Rml::String &helpText) {
+            leftPane.register_control(leftPane.add_select_button({
+                                          .key = key,
+                                          .getValue = [&var] { return fmt::format("{}%", var.getValue()); },
+                                          .isModified = [&var] { return var.getValue() != var.getDefaultValue(); },
+                                      }),
+                rightPane, [&var, helpText](Pane &pane) {
+                    pane.clear();
+                    for (int value = 100; value >= 0; value -= 10) {
+                        pane.add_button({
+                                            .text = fmt::format("{}%", value),
+                                            .isSelected = [&var, value] { return var.getValue() == value; },
+                                        })
+                            .on_pressed([&var, value] {
+                                var.setValue(value);
+                                config::Save();
+                                partyboard_audio_volume_update();
+                            });
+                    }
+                    pane.add_rml("<br/>" + helpText);
+                });
+        };
+
+        leftPane.add_section("Volume");
+        addVolume("Master Volume", getSettings().audio.masterVolume, "The volume of everything in the game.");
+        addVolume("Music", getSettings().audio.mainMusicVolume, "The volume of music and jingles. Set it to 0 to turn music off.");
+        addVolume("Sound Effects", getSettings().audio.soundEffectsVolume, "The volume of sound effects and character voices.");
+    });
 
     add_tab("Gameplay", [this](Rml::Element *content) {
         auto &leftPane = add_child<Pane>(content, Pane::Type::Controlled);
@@ -644,6 +636,43 @@ SettingsWindow::SettingsWindow(bool prelaunch)
         // addCheat("Infinite Hearts", getSettings().game.infiniteHearts, "Keeps your health full.");
 
         // leftPane.add_section("Abilities");
+    });
+
+    add_tab("Mods", [this](Rml::Element *content) {
+        auto &leftPane = add_child<Pane>(content, Pane::Type::Controlled);
+        auto &rightPane = add_child<Pane>(content, Pane::Type::Uncontrolled);
+
+        const char *section = "";
+        for (int id = 0; id < MOD_MAX; ++id) {
+            const auto &info = mods::info(id);
+            if (std::string_view(section) != info.section) {
+                section = info.section;
+                leftPane.add_section(section);
+            }
+            leftPane.register_control(leftPane.add_select_button({
+                                          .key = info.name,
+                                          .getValue = [id] { return mod_choice_name(id, mods::get(id)); },
+                                          .isDisabled = [] { return getSettings().game.speedrunMode.getValue(); },
+                                          .isModified = [id] { return mods::get(id) != 0; },
+                                      }),
+                rightPane, [id](Pane &pane) {
+                    pane.clear();
+                    for (int choice = 0; choice < mods::choice_count(id); ++choice) {
+                        pane.add_button({
+                                            .text = mod_choice_name(id, choice),
+                                            .isSelected = [id, choice] { return mods::get(id) == choice; },
+                                        })
+                            .on_pressed([id, choice] { mods::set(id, choice); });
+                    }
+                    pane.add_rml(Rml::String("<br/>") + mods::info(id).help);
+                });
+        }
+
+        leftPane.add_section("All Mods");
+        leftPane.register_control(leftPane.add_button("Turn Everything Off").on_pressed([] { mods::reset_all(); }), rightPane, [](Pane &pane) {
+            pane.clear();
+            pane.add_text("Goes back to Mario Party 4 DX as it was made.");
+        });
     });
 
     add_tab("Interface", [this](Rml::Element *content) {

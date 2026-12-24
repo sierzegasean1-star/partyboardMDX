@@ -1,3 +1,4 @@
+#include "port/mods.h"
 #include "game/armem.h"
 #include "game/audio.h"
 #include "game/disp.h"
@@ -3271,6 +3272,8 @@ void MGSeqPauseInit(void)
 #define PAUSE_WIN_DIST (HU_DISP_CENTERX + 112)
 #define PAUSE_EXIT_Y (HU_DISP_HEIGHT - 80)
 
+extern s32 omSysPauserGet(void);
+
 static void PauseProc(void)
 {
     s16 mg;
@@ -3282,6 +3285,7 @@ static void PauseProc(void)
     s16 window[3] = { -1, -1, -1 };
 
     SeqWork work;
+    char pauserStr[16];
     static char *pauseStr[] = { "ﾎﾟｰｽﾞ", "PAUSE" };
     float ratio;
 
@@ -3289,7 +3293,13 @@ static void PauseProc(void)
     for (i = 0; i < 16; i++) {
         work.sprite[i] = work.spr_grp[i] = -1;
     }
-    SeqMakeWord(&work, pauseStr[GET_LANG_IDX()], 0);
+    if (partyboard_mod(MOD_SHOW_PAUSER) && omSysPauserGet() >= 0) {
+        sprintf(pauserStr, "PAUSE P%d", omSysPauserGet() + 1);
+        SeqMakeWord(&work, pauserStr, 0);
+    }
+    else {
+        SeqMakeWord(&work, pauseStr[GET_LANG_IDX()], 0);
+    }
     for (i = 0; i < work.word_len; i++) {
         HuSprPriSet(work.spr_grp[0], i, 0);
     }

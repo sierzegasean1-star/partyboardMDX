@@ -1,3 +1,4 @@
+#include "port/mods.h"
 #include "game/board/dx.h"
 #include "game/board/boo.h"
 #include "game/audio.h"
@@ -1495,6 +1496,9 @@ static void UpdatePlayerCoins(void) {
         }
     }
     stealValue = var_r29 - stealSuccess;
+    if (partyboard_mod(MOD_BOO_MIN) && stealValue < 15) {
+        stealValue = 15;
+    }
     if (BoardPlayerCoinsGet(stealTarget) < stealValue) {
         stealValue = BoardPlayerCoinsGet(stealTarget);
     }

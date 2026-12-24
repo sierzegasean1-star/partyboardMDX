@@ -1,3 +1,4 @@
+#include "port/mods.h"
 #include "game/audio.h"
 #include "game/object.h"
 #include "game/hu3d.h"
@@ -72,6 +73,14 @@ void omSystemKeyCheckSetup(Process *objman)
 	object->work[2] = 0;
 }
 
+static s32 omSysPauser = -1;
+
+// The controller that paused the minigame, -1 if none did.
+s32 omSysPauserGet(void)
+{
+	return omSysPauser;
+}
+
 void omSystemKeyCheck(omObjData *object)
 {
 	if(!omSysPauseEnableFlag) {
@@ -118,6 +127,7 @@ void omSystemKeyCheck(omObjData *object)
 		if(pause) {
 			object->work[0] |= 0x1;
 			object->work[1] = i;
+			omSysPauser = i < 4 ? i : -1;
 			omAllPause(1);
 			HuPrcAllPause(1);
 			Hu3DPauseSet(1);

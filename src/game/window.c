@@ -1,3 +1,4 @@
+#include "port/mods.h"
 #include "game/gamework_data.h"
 
 #include "game/armem.h"
@@ -629,7 +630,7 @@ static void HuWinDrawMes(s16 window)
     s16 mess_w;
 
     window_ptr->mess_time += VERSION_JP ? 1 : 3;
-    while (window_ptr->mess_time >= window_ptr->speed || (window_ptr->attr & 0x2000)) {
+    while (window_ptr->mess_time >= window_ptr->speed || (window_ptr->attr & 0x2000) || partyboard_mod(MOD_INSTANT_TEXT)) {
 #if VERSION_JP
         window_ptr->mess_time = 0;
 #else
@@ -942,12 +943,20 @@ void HuWinKeyWaitEntry(s16 window)
     }
 }
 
+static s16 keyWaitTimer[32];
+
 static void HuWinKeyWait(s16 window)
 {
     WindowData *window_ptr = &winData[window];
 
-    if (window_ptr->push_key & HuWinActivePadGet(window_ptr)) {
-        window_ptr->key_down = HuWinActivePadGet(window_ptr);
+    BOOL autoF = FALSE;
+
+    if (partyboard_mod(MOD_AUTO_TEXT) && ++keyWaitTimer[window] >= (partyboard_mod(MOD_AUTO_TEXT) == 1 ? 75 : 2)) {
+        autoF = TRUE;
+    }
+    if (autoF || (window_ptr->push_key & HuWinActivePadGet(window_ptr))) {
+        window_ptr->key_down = autoF ? PAD_BUTTON_A : HuWinActivePadGet(window_ptr);
+        keyWaitTimer[window] = 0;
         window_ptr->stat = 1;
         HuAudFXPlay(28);
         HuWinSprKill(window, window_ptr->advance_sprite);

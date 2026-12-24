@@ -1,3 +1,4 @@
+#include "port/mods.h"
 #include "game/board/dx.h"
 #include "game/board/ui.h"
 #include "game/board/main.h"
@@ -34,6 +35,14 @@
 
 #ifndef __MWERKS__
 #include "game/hsfex.h"
+
+// Teacups turned into plain junctions by the Mods tab. 0x8000 is the one at the bottom right.
+static u32 CupsOffMaskGet(void)
+{
+    static const u16 mask[] = { 0, 0xC000, 0x8000 };
+
+    return mask[partyboard_mod(MOD_TOAD_CUPS)];
+}
 #endif
 
 typedef struct {
@@ -309,7 +318,7 @@ void BoardCreate(void)
     BoardBooHouseHostSet(hostMdl);
     BoardLotteryHostSet(hostMdl);
     BoardShopHostSet(hostMdl);
-    BoardJunctionMaskSet(0xC000);
+    BoardJunctionMaskSet(0xC000 & ~CupsOffMaskGet());
     BoardJunctionMaskSet(0x3000);
 }
 
@@ -387,7 +396,7 @@ static s32 WalkEvent(void)
     playerNo = GWSystem.player_curr;
     space = BoardSpaceGet(0, GWPlayer[playerNo].space_curr);
     if (space->flag & 0x3000) {
-        if (BoardPlayerSizeGet(playerNo) == 2 || GWPlayer[playerNo].bowser_suit) {
+        if ((BoardPlayerSizeGet(playerNo) == 2 || GWPlayer[playerNo].bowser_suit) && !partyboard_mod(MOD_ANY_SIZE)) {
             return 0;
         }
         if (space->flag & 0x2000) {
@@ -419,7 +428,7 @@ static s32 WalkEvent(void)
             }
         }
     }
-    if (type != -1) {
+    if (type != -1 && !(CupsOffMaskGet() & (type == 0 ? 0x8000 : 0x4000))) {
         CupEvent(type, spaceLinkId);
         return 1;
     }

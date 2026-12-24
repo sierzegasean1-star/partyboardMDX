@@ -1,3 +1,4 @@
+#include "port/mods.h"
 #include "dolphin.h"
 #include "game/armem.h"
 #include "game/audio.h"
@@ -919,9 +920,11 @@ void ResultCoinNumGet(s16 *coinNum)
     u32 coin_battle;
     s16 unkRankF;
     s16 mgType;
+    BOOL coinGame; // the coins were collected in the minigame
     float scale[4];
     s16 rank[4];
     mgType = mgInfoTbl[GWSystem.mg_next].type;
+    coinGame = mgType == 3 || GWSystem.mg_next == 7 || GWSystem.mg_next == 0x15 || GWSystem.mg_next == 0x1D;
     switch (mgType) {
         case 4:
             unkRankF = 0;
@@ -981,7 +984,11 @@ void ResultCoinNumGet(s16 *coinNum)
 
         default:
             for (i = 0; i < 4; i++) {
-                coin = GWPlayerCoinWinGet(i) + GWPlayerCoinCollectGet(i);
+                coin = GWPlayerCoinWinGet(i);
+                if (coin == 10 && partyboard_mod(MOD_MG_COINS) && !coinGame) {
+                    coin = 20;
+                }
+                coin += GWPlayerCoinCollectGet(i);
                 coinMul = GWLuckyValueGet();
                 if (coinMul == 0) {
                     coinMul = 1;
@@ -989,7 +996,7 @@ void ResultCoinNumGet(s16 *coinNum)
                 coin *= coinMul;
                 coinNum[i] = coin;
             }
-#ifdef NON_MATCHING
+#if defined(NON_MATCHING) || defined(TARGET_PC) // left over stack data gave a player up to 999 coins
             coinNum[4] = 0;
 #endif
             break;

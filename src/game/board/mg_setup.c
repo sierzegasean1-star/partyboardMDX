@@ -1,3 +1,4 @@
+#include "port/mods.h"
 #include "types.h"
 #include "game/board/mg_setup.h"
 #include "game/audio.h"
@@ -951,6 +952,10 @@ static void UpdateLuckyValue(bitcopy* arg0, omObjData* arg1) {
             arg0->unk_02 = 1;
             arg0->unk_03 = 0;
             temp_r3 = BoardRandMod(0x64U);
+            if (partyboard_mod(MOD_LUCKY)) {
+                GWLuckyValueSet(temp_r3 < 50 ? 2 : 3);
+                return;
+            }
             if (temp_r3 < 0x55) {
 				GWLuckyValueSet(2);
                 return;

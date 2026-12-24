@@ -1,3 +1,4 @@
+#include "port/mods.h"
 #include "game/board/battle.h"
 #include "game/audio.h"
 #include "game/chrman.h"
@@ -831,6 +832,9 @@ static void SetBattleCoinValue(void) {
             var_r27 = i;
             break;
         }
+    }
+    if (partyboard_mod(MOD_BATTLE_COINS)) {
+        var_r27 = 4;
     }
     battleCoinIdx = var_r27;
 }

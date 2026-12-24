@@ -23,7 +23,7 @@ aurora::Module Log("partyboard::audio");
 std::recursive_mutex sAudioMutex;
 
 AIDCallback sDmaCallback = nullptr;
-s32 sMasterVolume = 100;
+std::atomic<s32> sMasterVolume{100};
 
 bool sDeviceOpened = false;
 bool sDeviceStarted = false;
@@ -53,8 +53,9 @@ void output_callback(s16 *output, size_t frames, u32 rate, u32 channels) {
         sDmaCallback();
     }
 
-    if (sMasterVolume < 100) {
-        const s32 gain = sMasterVolume * 32768 / 100;
+    const s32 volume = sMasterVolume.load(std::memory_order_relaxed);
+    if (volume < 100) {
+        const s32 gain = volume * 32768 / 100;
         for (size_t i = 0; i < frames * channels; ++i) {
             output[i] = static_cast<s16>((output[i] * gain) >> 15);
         }
@@ -117,8 +118,15 @@ void partyboard_audio_lock(void) { sAudioMutex.lock(); }
 
 void partyboard_audio_unlock(void) { sAudioMutex.unlock(); }
 
+// Applies the volume settings, also while the game is running.
+void partyboard_audio_volume_update(void) {
+    const auto &audio = partyboard::getSettings().audio;
+    sMasterVolume = std::clamp(audio.masterVolume.getValue(), 0, 100);
+    partyboard_msm_volume_set(std::clamp(audio.mainMusicVolume.getValue(), 0, 100), std::clamp(audio.soundEffectsVolume.getValue(), 0, 100));
+}
+
 void partyboard_audio_pre_init(void) {
-    sMasterVolume = std::clamp(partyboard::getSettings().audio.masterVolume.getValue(), 0, 100);
+    partyboard_audio_volume_update();
     sndPCSetSynchronization(partyboard_audio_lock, partyboard_audio_unlock);
 
     SND_PC_CONFIG obtained{};

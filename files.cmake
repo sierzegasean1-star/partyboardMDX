@@ -10,6 +10,7 @@ set(GAME_FILES
         src/game/board/com.c
         src/game/board/com_path.c
         src/game/board/dx.c
+        src/game/board/mods.c
         src/game/board/fortune.c
         src/game/board/item.c
         src/game/board/last5.c
@@ -98,6 +99,7 @@ set(PORT_FILES
         src/port/imgui.cpp
         src/port/io.cpp
         src/port/iso_validate.cpp
+        src/port/mods.cpp
         src/port/msm.c
         src/port/OS.c
         src/port/portmain.cpp

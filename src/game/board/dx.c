@@ -1,3 +1,4 @@
+#include "port/mods.h"
 #include "game/board/dx.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -435,6 +436,12 @@ static s32 WeightedPick(const s32 *weight)
     return DX_ITEM_MUSHROOM;
 }
 
+// "Anything" options: the same odds for every item.
+static s32 AnyItemWeightGet(s32 item, BOOL noWatch)
+{
+    return !(noWatch && item == DX_ITEM_WACKY_WATCH);
+}
+
 // Table 0 is used for the first third of the game, 1-4 (by placement) for the second and 5-8 for the last.
 static const u8 *ShopOddsGet(s32 player)
 {
@@ -455,18 +462,26 @@ void BoardDXShopItemsGet(s32 player, s32 *items)
 {
     const u8 *odds = ShopOddsGet(player);
     const u8 *fixed = GetDolTextData(DX_ADDR_SHOP_FIXED);
+    s32 reserved = partyboard_mod(MOD_SHOP_FIXED);
     s32 weight[DX_ITEM_END];
     s32 count = 0;
     s32 i;
 
     for (i = 0; i < DX_ITEM_END; i++) {
         weight[i] = odds[i];
+        if (partyboard_mod(MOD_SHOP_ITEMS)) {
+            weight[i] = AnyItemWeightGet(i, partyboard_mod(MOD_SHOP_ITEMS) == 2);
+        }
     }
     // The first two slots are fixed: one of two mushrooms, then a Skeleton Key.
-    if (fixed[0] != 0xFF && fixed[1] != 0xFF) {
-        items[count++] = fixed[BoardRandMod(2)];
+    if (fixed[0] != 0xFF && fixed[1] != 0xFF && reserved < 2) {
+        items[count] = fixed[BoardRandMod(2)];
+        if (reserved == 1 && items[count] == DX_ITEM_GOLDEN_MUSHROOM) {
+            items[count] = DX_ITEM_WARP_BLOCK;
+        }
+        count++;
     }
-    if (fixed[2] != 0xFF) {
+    if (fixed[2] != 0xFF && reserved != 3) {
         items[count++] = fixed[2];
     }
     for (i = 0; i < count; i++) {
@@ -518,8 +533,22 @@ s32 BoardDXSpaceItemPick(s32 player)
 
     for (i = 0; i < DX_ITEM_END; i++) {
         weight[i] = odds[i];
-        if (BoardDXItemRareCheck(i) && turnsLeft >= odds[DX_SPACE_RARE_TURNS]) {
+        if (BoardDXItemRareCheck(i) && turnsLeft >= odds[DX_SPACE_RARE_TURNS] && !partyboard_mod(MOD_RARE_ITEMS)) {
             weight[i] = 0;
+        }
+        switch (partyboard_mod(MOD_SPACE_ITEMS)) {
+            case 1:
+                if (i == BOARD_ITEM_ITEM_BAG) {
+                    weight[i] = 0;
+                }
+                break;
+            case 2:
+            case 3:
+                weight[i] = AnyItemWeightGet(i, partyboard_mod(MOD_SPACE_ITEMS) == 3);
+                break;
+            case 4:
+                weight[i] = i == BOARD_ITEM_MINI_MUSHROOM || i == BOARD_ITEM_MEGA_MUSHROOM;
+                break;
         }
     }
     // Item 13 is "all the items you can carry", which needs room for more than one.
@@ -537,6 +566,9 @@ s32 BoardDXSpaceMultiItemPick(void)
 
     for (i = 0; i < DX_ITEM_END; i++) {
         weight[i] = allowed[i] != 0;
+        if (partyboard_mod(MOD_BAG_ITEMS)) {
+            weight[i] = i != BOARD_ITEM_ITEM_BAG && !BoardDXItemRareCheck(i);
+        }
     }
     return WeightedPick(weight);
 }
@@ -545,6 +577,12 @@ s32 BoardDXBagItemPick(BOOL fromShop)
 {
     s32 item;
 
+    if (partyboard_mod(MOD_BAG_ITEMS)) {
+        do {
+            item = BoardRandMod(DX_ITEM_END);
+        } while (item == BOARD_ITEM_ITEM_BAG);
+        return item;
+    }
     while (1) {
         item = BoardRandMod(DX_ITEM_END);
         if (item == BOARD_ITEM_MINI_MUSHROOM || item == BOARD_ITEM_ITEM_BAG || item == DX_ITEM_WACKY_WATCH) {
@@ -592,7 +630,7 @@ s32 BoardDXSphereItemPick(void)
             case DX_ITEM_BARTER_BOX:
             case DX_ITEM_SUPER_WARP_PIPE:
             case DX_ITEM_CHANCE_CHARM:
-                if (odds[DX_SPACE_RARE_TURNS] < turnsLeft) {
+                if (odds[DX_SPACE_RARE_TURNS] < turnsLeft && !partyboard_mod(MOD_RARE_ITEMS)) {
                     continue;
                 }
         }
@@ -783,7 +821,7 @@ static BOOL ComUseCheck(s32 player, s32 item)
             return starFar;
         case BOARD_ITEM_WARP_PIPE:
         case DX_ITEM_WARP_BLOCK:
-            return coins >= 20 && starFar;
+            return coins >= BoardModsStarPriceGet() && starFar;
         case BOARD_ITEM_MINI_MEGA_HAMMER:
             return character == CHAR_WARIO || BoardComItemRuleCheck(player, item, item);
         case BOARD_ITEM_SWAP_CARD:
@@ -817,7 +855,7 @@ static BOOL ComUseCheck(s32 player, s32 item)
             if (BoardPlayerItemCount(player) == 1 && ThiefCheck(player)) {
                 return TRUE;
             }
-            return coins >= 20 ? starFar : starAffordable;
+            return coins >= BoardModsStarPriceGet() ? starFar : starAffordable;
         case DX_ITEM_BOWSER_PHONE: // with no coins to lose the CPU calls Bowser to itself
             return coins == 0 || (coins > 15 && steal);
         case DX_ITEM_MUSHROOM:
@@ -1109,11 +1147,34 @@ BOOL BoardDXComGaddlightAvoidCheck(s32 player, BOOL star)
 // ---------------------------------------------------------------- hidden blocks
 // DX hides three blocks at a time: one with coins, one with a Star and one with an item.
 
+static s32 BlockTypeGet(s32 no)
+{
+    s32 type = DX_BLOCK_COINS + no;
+
+    switch (partyboard_mod(MOD_BLOCKS)) {
+        case 1:
+            return DX_BLOCK_COINS;
+        case 2:
+            return type == DX_BLOCK_COINS ? DX_BLOCK_NONE : type;
+        case 3:
+            return type == DX_BLOCK_STAR ? DX_BLOCK_NONE : type;
+        case 4:
+            return type == DX_BLOCK_ITEM ? DX_BLOCK_NONE : type;
+        case 5:
+            return DX_BLOCK_NONE;
+    }
+    return type;
+}
+
 static void BlockPosUpdate(void)
 {
     s32 i, tries;
 
     for (i = 0; i < 3; i++) {
+        if (BlockTypeGet(i) == DX_BLOCK_NONE) {
+            blockSpace[i] = 0;
+            continue;
+        }
         if (blockSpace[i] != 0) {
             continue;
         }
@@ -1142,7 +1203,7 @@ s32 BoardDXBlockTake(s32 space)
         if (blockSpace[i] == space) {
             blockSpace[i] = 0;
             blockSpaceLast = space;
-            return DX_BLOCK_COINS + i;
+            return BlockTypeGet(i);
         }
     }
     return DX_BLOCK_NONE;
@@ -1156,6 +1217,9 @@ s32 BoardDXBlockItemPick(void)
 
     for (i = 0; i < DX_ITEM_END; i++) {
         weight[i] = odds[i];
+        if (partyboard_mod(MOD_SPACE_ITEMS) == 2 || partyboard_mod(MOD_SPACE_ITEMS) == 3) {
+            weight[i] = AnyItemWeightGet(i, partyboard_mod(MOD_SPACE_ITEMS) == 3) && i != BOARD_ITEM_ITEM_BAG;
+        }
     }
     i = WeightedPick(weight);
     return i < 0 ? DX_ITEM_SKELETON_KEY : i;
@@ -1195,7 +1259,7 @@ void BoardDXRollStart(s32 player)
         return;
     }
     BlockPosUpdate();
-    if (dxStatus[player].doubleDip > 0 || prev == BOARD_ITEM_ITEM_BAG || prev == DX_ITEM_GADDBRUSH) {
+    if (dxStatus[player].doubleDip > 0 || partyboard_mod(MOD_MULTI_ITEMS) || prev == BOARD_ITEM_ITEM_BAG || prev == DX_ITEM_GADDBRUSH) {
         BoardItemPrevSet(BOARD_ITEM_NONE);
     }
 }
@@ -1649,7 +1713,7 @@ void BoardDXTurnEndDuelExec(s32 player)
         duel.turnEnd = FALSE;
         return;
     }
-    if (!BoardDXCheck() || GWBoardGet() > BOARD_ID_MAIN6 || !BoardDXLast5Check() || ItemInList(BoardItemPrevGet(), skip)) {
+    if (!BoardDXCheck() || GWBoardGet() > BOARD_ID_MAIN6 || !(BoardDXLast5Check() || partyboard_mod(MOD_SPACE_DUELS) == 1) || partyboard_mod(MOD_SPACE_DUELS) == 2 || ItemInList(BoardItemPrevGet(), skip)) {
         return;
     }
     for (i = 0; i < 4; i++) {

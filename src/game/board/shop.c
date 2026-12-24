@@ -1,3 +1,4 @@
+#include "port/mods.h"
 #include "types.h"
 #include "game/board/shop.h"
 #include "game/audio.h"
@@ -185,7 +186,7 @@ void BoardShopKill(void)
 
 void BoardShopExec(s32 player, s32 space)
 {
-    if (BoardPlayerSizeGet(GWSystem.player_curr) == 2) {
+    if (BoardPlayerSizeGet(GWSystem.player_curr) == 2 && !partyboard_mod(MOD_ANY_SIZE)) {
         return;
     }
     shopPlayer = player;
@@ -238,7 +239,7 @@ static void ExecShop(void)
     if (BoardPlayerItemCount(shopPlayer) == 3) {
         var_r30 = MAKE_MESSID(15, 2);
     }
-    if (GWSystem.turn == GWSystem.max_turn) {
+    if (GWSystem.turn == GWSystem.max_turn && !partyboard_mod(MOD_SHOP_LAST)) {
         var_r30 = MAKE_MESSID(15, 1);
     }
     if (var_r30 != 0) {
@@ -451,7 +452,7 @@ static void PopupShop(void)
     BoardModelVisibilitySet(BoardShopHostGet(), 1);
     BoardModelMotionStart(BoardShopHostGet(), 1, 0x40000001);
     BoardModelMotionStart(shopMdlPtr[0], 0, 0);
-    BoardModelMotionSpeedSet(shopMdlPtr[0], 1.0f);
+    BoardModelMotionSpeedSet(shopMdlPtr[0], partyboard_mod(MOD_FAST_BOARD) ? 2.0f : 1.0f);
     omVibrate(shopPlayer, 0xC, 6, 6);
     HuAudFXPlay(0x32D);
     HuAudFXPlay(0x344);

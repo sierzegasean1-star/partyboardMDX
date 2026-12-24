@@ -1,3 +1,4 @@
+#include "port/mods.h"
 #include "game/board/main.h"
 #include "ext_math.h"
 #include "game/board/battle.h"
@@ -65,6 +66,7 @@ BoardCameraData boardCamera;
 static BoardCameraData cameraBackup;
 
 static OMOVL nextOvl = DLL_NONE;
+static BOOL boardReloadF = FALSE;
 
 static CameraView camViewTbl[] = {
     { 0, 0, 25 },
@@ -113,6 +115,7 @@ void BoardObjectSetup(BoardFunc create, BoardFunc destroy)
     }
 
     nextOvl = DLL_NONE;
+    boardReloadF = FALSE;
     _SetFlag(FLAG_ID_MAKE(1, 28));
     _SetFlag(FLAG_ID_MAKE(1, 14));
     _ClearFlag(FLAG_ID_MAKE(1, 16));
@@ -220,6 +223,8 @@ static void KillBoardFunc(omObjData *object)
         }
         if(nextOvl != DLL_NONE) {
             omOvlCallEx(nextOvl, 1, 0, 0);
+        } else if(boardReloadF) {
+            omOvlReturnEx(0, 1); // to this same board
         } else {
             if(_CheckFlag(FLAG_ID_MAKE(1, 11))) {
                 BoardTutorialKill();
@@ -346,6 +351,10 @@ void BoardSaveInit(s32 board)
             GWStarsSet(i, 0);
         } else {
             GWStarsSet(i, BoardPlayerHandicapGet(i));
+            if(partyboard_mod(MOD_START_ITEMS)) {
+                GWPlayer[i].items[0] = BOARD_ITEM_MINI_MUSHROOM;
+                GWPlayer[i].items[1] = BOARD_ITEM_MEGA_MUSHROOM;
+            }
         }
     }
 }
@@ -381,6 +390,9 @@ void BoardPartyConfigSet(s32 team, s32 bonus_star, s32 mg_list, s32 max_turn, s3
     GWSystem.diff_story = 0;
     GWSystem.bonus_star = bonus_star;
     GWMGListSet(mg_list);
+    if(partyboard_mod(MOD_DOUBLE_TURNS)) {
+        max_turn = max_turn * 2 > 99 ? 99 : max_turn * 2;
+    }
     GWSystem.max_turn = max_turn;
     memset(GWPlayer, 0, 4*sizeof(PlayerState));
     GWPlayer[0].handicap = p1_handicap;
@@ -557,6 +569,14 @@ static void MainFunc(void)
                     GWPlayer[i].color = 0;
                 }
                 GWSystem.player_curr = (GWSystem.player_curr+1)&3;
+            } else if(BoardModsTurnEndExec()) {
+                // Straight on to the next turn, as if a minigame just ended. Loading the board again also gives back
+                // the memory that builds up over a turn.
+                _SetFlag(FLAG_ID_MAKE(1, 2));
+                GWSystem.player_curr = 0;
+                boardReloadF = TRUE;
+                BoardKill();
+                HuPrcSleep(-1);
             } else {
                 BoardMGSetupExec();
                 HuPrcSleep(-1);
@@ -683,6 +703,7 @@ static void CreateBoard(void)
     BoardStatusCreate();
     CharModelDataClose(-1);
     BoardPlayerInit();
+    BoardModsSpacesInit();
     if(GWSystem.last5_effect == 2) {
         BoardSpaceTypeForce(2, 3);
     }
@@ -2192,16 +2213,18 @@ static void TauntUpdate(omObjData *object)
     if(WipeStatGet()) {
         return;
     }
-    if(GWSystem.player_curr == -1) {
+    if(GWSystem.player_curr == -1 || partyboard_mod(MOD_TAUNT) == 2) {
         return;
     }
     for(i=0; i<4; i++) {
-        if(i == GWSystem.player_curr || GWPlayer[i].com) {
+        if((i == GWSystem.player_curr && partyboard_mod(MOD_TAUNT) != 1) || GWPlayer[i].com) {
             continue;
         }
         port = GWPlayer[i].port & 0x3;
         character = GWPlayer[i].character & 0x7;
-        if(tauntActiveFXTbl[port] >= 0) {
+        if(partyboard_mod(MOD_TAUNT) == 1 && (HuPadBtnDown[port] & PAD_TRIGGER_L)) {
+            tauntActiveFXTbl[port] = HuAudFXPlay(tauntFXTbl[character]);
+        } else if(tauntActiveFXTbl[port] >= 0) {
             MSM_SEPARAM param;
             float vol, pan;
             vol = (64.0f*(HuPadSubStkX[port]/59.0f))+64.0f;

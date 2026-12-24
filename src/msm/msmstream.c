@@ -210,6 +210,9 @@ static void msmStreamUpdateBaseParam(MSM_STREAM_SLOT* slot) {
 void msmStreamSetMasterVolume(s32 vol) {
     s32 i;
 
+#ifdef TARGET_PC
+    vol = partyboard_msm_volume_scale(PARTYBOARD_VOLUME_STREAM, vol);
+#endif
     StreamInfo.masterVol = vol & 127;
     for (i = 0; i < StreamInfo.header.chanMax; i++) {
         if (StreamInfo.slot[i].status != 0) {

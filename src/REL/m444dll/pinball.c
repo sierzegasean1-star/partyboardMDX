@@ -1,3 +1,4 @@
+#include "port/mods.h"
 #include "game/hsfex.h"
 #include "game/hu3d.h"
 #include "game/object.h"
@@ -310,8 +311,10 @@ void fn_1_9418(s16 arg0)
                 temp_f30 = -lbl_1_bss_788[arg0];
             }
             else {
-                if (temp_f30 + lbl_1_bss_788[arg0] > 50.0f) {
-                    temp_f30 = 50.0f - lbl_1_bss_788[arg0];
+                float limit = partyboard_mod(MOD_FORTUNE_CAP) ? 80.0f : 50.0f;
+
+                if (temp_f30 + lbl_1_bss_788[arg0] > limit) {
+                    temp_f30 = limit - lbl_1_bss_788[arg0];
                 }
             }
             temp_f29 += temp_f30;

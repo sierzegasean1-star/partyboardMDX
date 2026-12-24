@@ -1,3 +1,4 @@
+#include "port/mods.h"
 #include <stdlib.h>
 #include "types.h"
 #include "game/board/dx.h"
@@ -166,9 +167,16 @@ s16 BoardLotteryHostGet(void)
     return hostMdl;
 }
 
+static s32 LotteryPriceGet(void)
+{
+    static const s8 price[] = { 5, 0, 10 };
+
+    return price[partyboard_mod(MOD_LOTTERY_PRICE)];
+}
+
 void BoardLotteryExec(void)
 {
-    if (BoardPlayerSizeGet(GWSystem.player_curr) == 2) {
+    if (BoardPlayerSizeGet(GWSystem.player_curr) == 2 && !partyboard_mod(MOD_ANY_SIZE)) {
         return;
     }
     BoardRollDispSet(0);
@@ -391,7 +399,7 @@ static void ExecLottery(void)
     BoardPlayerIdleSet(temp_r31);
     BoardWinCreateChoice(0, MAKE_MESSID(6, 0), -1, 0);
     if (GWPlayer[temp_r31].com) {
-        if (BoardPlayerCoinsGet(temp_r31) >= 5) {
+        if (BoardPlayerCoinsGet(temp_r31) >= LotteryPriceGet()) {
             BoardComKeySetLeft();
         }
         else {
@@ -405,7 +413,7 @@ static void ExecLottery(void)
         }
         HuPrcEnd();
     }
-    if (BoardPlayerCoinsGet(temp_r31) < 5) {
+    if (BoardPlayerCoinsGet(temp_r31) < LotteryPriceGet()) {
         BoardWinCreate(0, MAKE_MESSID(6, 1), -1);
         BoardWinWait();
         BoardWinKill();
@@ -493,6 +501,9 @@ static void ExecLottery(void)
     }
     PayEnterFee(var_r27);
     var_r25 = BoardRandMod(100) & 0xFF;
+    if (partyboard_mod(MOD_LOTTERY_GAME)) {
+        var_r25 = partyboard_mod(MOD_LOTTERY_GAME) == 1 ? 0 : 99;
+    }
     if (var_r25 < 50) {
         ExecBallGame();
     }
@@ -631,7 +642,7 @@ static void PayEnterFee(s32 arg0)
     while (!BoardStatusStopCheck(temp_r31)) {
         HuPrcVSleep();
     }
-    for (i = 0; i < 5; i++) {
+    for (i = 0; i < LotteryPriceGet(); i++) {
         BoardPlayerCoinsAdd(temp_r31, -1);
         HuAudFXPlay(0xE);
         HuPrcSleep(6);
@@ -1143,6 +1154,9 @@ static void ExecScratch(void)
         HuPrcVSleep();
     }
     temp_r31 = currPrize;
+    if (GWPlayer[temp_curr].com && partyboard_mod(MOD_LOTTERY_COM)) {
+        ticketPrize[temp_r31] = 3;
+    }
     currPrize = ticketPrize[temp_r31];
     ExecTicketFocus(temp_r31);
     KillLotteryWin();
@@ -1683,7 +1697,13 @@ static void ExecItemPrize(void)
     var_r28 = (BoardRandFloat() < 0.5f) ? 1 : 0;
     memset(coinMdl, 0, sizeof(coinMdl));
     var_r31 = &coinMdl[0];
-    if (BoardDXCheck()) { // always an Item Bag
+    if (partyboard_mod(MOD_LOTTERY_PRIZE)) {
+        static const s8 prize[2][2] = { { BOARD_ITEM_GADDLIGHT, BOARD_ITEM_WARP_PIPE }, { BOARD_ITEM_BOOS_CRYSTAL_BALL, BOARD_ITEM_MAGIC_LAMP } };
+
+        sp8[var_r28] = prize[partyboard_mod(MOD_LOTTERY_PRIZE) - 1][var_r28];
+        spC[var_r28] = BoardItemModelGet(sp8[var_r28]);
+    }
+    else if (BoardDXCheck()) { // always an Item Bag
         spC[var_r28] = BoardItemModelGet(BOARD_ITEM_ITEM_BAG);
         sp8[var_r28] = BOARD_ITEM_ITEM_BAG;
     }

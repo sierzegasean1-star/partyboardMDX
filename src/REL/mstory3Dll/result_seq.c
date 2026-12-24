@@ -1,3 +1,4 @@
+#include "port/mods.h"
 #include "REL/mstory3Dll.h"
 #include "game/chrman.h"
 #include "game/data.h"
@@ -2169,8 +2170,18 @@ void fn_1_11834(omObjData* arg0) {
     }
     Hu3DModelAttrSet(arg0->model[5], HU3D_ATTR_DISPOFF);
     HuAudFXPlay(8);
-    lbl_1_bss_1580.unkC4[temp_r31->unk08].unk00.unk20++;
-    GWPlayer[lbl_1_bss_1580.unkC4[temp_r31->unk08].unk00.unk00].stars++;
+    if (partyboard_mod(MOD_BONUS_ZTARS)) {
+        s32 player = lbl_1_bss_1580.unkC4[temp_r31->unk08].unk00.unk00;
+
+        if (GWPlayer[player].stars > 0) {
+            lbl_1_bss_1580.unkC4[temp_r31->unk08].unk00.unk20--;
+            GWPlayer[player].stars--;
+        }
+    }
+    else {
+        lbl_1_bss_1580.unkC4[temp_r31->unk08].unk00.unk20++;
+        GWPlayer[lbl_1_bss_1580.unkC4[temp_r31->unk08].unk00.unk00].stars++;
+    }
     if (GWPlayer[lbl_1_bss_1580.unkC4[temp_r31->unk08].unk00.unk00].stars >= 999) {
         GWPlayer[lbl_1_bss_1580.unkC4[temp_r31->unk08].unk00.unk00].stars = 999;
     }

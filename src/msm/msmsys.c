@@ -1025,6 +1025,7 @@ s32 msmSysInit(MSM_INIT *init, MSM_ARAM *aram)
     msmSysSetOutputMode(OSGetSoundMode() == 0 ? SND_OUTPUTMODE_MONO : SND_OUTPUTMODE_STEREO);
     sndVolume(0x7F, 0, 0xFF);
 #ifdef TARGET_PC
+    partyboard_msm_volume_ready();
     partyboard_audio_start();
 #endif
     return 0;

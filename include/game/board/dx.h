@@ -127,6 +127,11 @@ void BoardDXDuelConfigRestore(void);
 void BoardDXTurnEndDuelExec(s32 player);
 BOOL BoardDXDuelReturnExec(void);
 
+// Options from the Mods tab, in mods.c
+s32 BoardModsStarPriceGet(void);
+void BoardModsSpacesInit(void);
+BOOL BoardModsTurnEndExec(void);
+
 void BoardDXTestTurnStart(s32 player);
 
 #endif

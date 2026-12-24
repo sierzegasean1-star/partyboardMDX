@@ -1,3 +1,4 @@
+#include "port/mods.h"
 #include "game/board/star.h"
 #include "game/audio.h"
 #include "game/data.h"
@@ -141,7 +142,7 @@ void BoardStarExec(s32 arg0, s32 arg1)
     if (GWBoardGet() == BOARD_ID_EXTRA1 || GWBoardGet() == BOARD_ID_EXTRA2) {
         return;
     }
-    if (BoardPlayerSizeGet(arg0) != 2) {
+    if (BoardPlayerSizeGet(arg0) != 2 || partyboard_mod(MOD_ANY_SIZE)) {
         BoardRollDispSet(0);
         starProc = HuPrcChildCreate(ExecStar, 0x2003, 0x3800, 0, boardMainProc);
         HuPrcDestructorSet2(starProc, DestroyStar);
@@ -237,7 +238,7 @@ static void ExecStar(void)
         BoardWinWait();
         BoardWinKill();
     }
-    else if (BoardPlayerCoinsGet(temp_r31) < 20 && GWSystem.last5_effect != 4) {
+    else if (BoardPlayerCoinsGet(temp_r31) < BoardModsStarPriceGet() && GWSystem.last5_effect != 4) {
         temp_r29 = starMesTbl1[temp_r27] + 2;
         BoardWinCreate(2, temp_r29, BoardWinPortraitGetStar());
         BoardWinWait();
@@ -269,7 +270,7 @@ static void ExecStar(void)
             BoardWinCreateChoice(1, temp_r29, BoardWinPortraitGetStar(), 0);
             BoardWinAttrSet(0x10);
             if (GWPlayer[temp_r31].com) {
-                if (BoardPlayerCoinsGet(temp_r31) >= 20) {
+                if (BoardPlayerCoinsGet(temp_r31) >= BoardModsStarPriceGet()) {
                     BoardComKeySetUp();
                 }
                 else {
@@ -279,7 +280,7 @@ static void ExecStar(void)
             BoardWinWait();
             switch (BoardWinChoiceGet()) {
                 case 0:
-                    if (BoardPlayerCoinsGet(temp_r31) < 20) {
+                    if (BoardPlayerCoinsGet(temp_r31) < BoardModsStarPriceGet()) {
                         temp_r29 = starMesTbl1[temp_r27] + 2;
                         BoardWinCreate(2, temp_r29, BoardWinPortraitGetStar());
                         BoardWinWait();
@@ -323,7 +324,7 @@ static void ExecStar(void)
         BoardWinWait();
         BoardWinKill();
         if (GWSystem.last5_effect != 4) {
-            for (i = 0; i < 20; i++) {
+            for (i = 0; i < BoardModsStarPriceGet(); i++) {
                 BoardPlayerCoinsAdd(temp_r31, -1);
                 HuAudFXPlay(0xE);
                 HuPrcSleep(3);

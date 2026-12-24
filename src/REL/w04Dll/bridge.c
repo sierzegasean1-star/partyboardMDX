@@ -1,3 +1,4 @@
+#include "port/mods.h"
 #include "REL/w04Dll.h"
 #include "game/audio.h"
 #include "game/data.h"
@@ -109,6 +110,9 @@ void fn_1_1618(void) {
     }
     BoardCameraMotionWait();
     lbl_1_bss_0->unk00 ^= 1;
+    if (partyboard_mod(MOD_BOO_RED)) {
+        lbl_1_bss_0->unk00 = 0;
+    }
     fn_1_191C();
     fn_1_1C2C();
     PlayerFXPlay(temp_r31, 0x128);

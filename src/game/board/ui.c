@@ -1,3 +1,4 @@
+#include "port/mods.h"
 #include "types.h"
 #include "game/board/ui.h"
 #include "game/audio.h"
@@ -1634,6 +1635,25 @@ void BoardItemStatusKill(s32 arg0)
     }
 }
 
+// Mods option: X throws away the item under the cursor and closes the menu, so another can be used.
+static void CheckItemDelete(UnkUiWork01 *work)
+{
+    s32 owner = work->unk00_bit5;
+    s32 slot = work->unk02;
+
+    if (!partyboard_mod(MOD_ITEM_DELETE) || GWPlayer[owner].com || work->unk00_bit6 || pickerChoice != -1
+        || !(HuPadBtnDown[GWPlayer[owner].port] & PAD_BUTTON_X)) {
+        return;
+    }
+    if (GWTeamGet() && slot >= BoardPlayerItemCount(owner)) {
+        slot -= BoardPlayerItemCount(owner);
+        owner = teamItemPlayer;
+    }
+    BoardPlayerItemRemove(owner, slot);
+    work->unk00_bit0 = 1; // the same as backing out
+    work->unk00_bit7 = 1;
+}
+
 static void UpdateItemPickGfx(omObjData *arg0)
 {
     UnkUiWork01 *temp_r30 = OM_GET_WORK_PTR(arg0, UnkUiWork01);
@@ -1653,6 +1673,7 @@ static void UpdateItemPickGfx(omObjData *arg0)
                 temp_r30->unk00_bit6 = 1;
             }
             UpdatePickerInput(temp_r30, arg0);
+            CheckItemDelete(temp_r30);
         }
         MovePicker(temp_r30, arg0);
         SetItemWindowCurr(temp_r30->unk02);

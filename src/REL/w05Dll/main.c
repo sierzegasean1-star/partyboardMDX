@@ -1,3 +1,4 @@
+#include "port/mods.h"
 #include "game/board/dx.h"
 #include "game/board/ui.h"
 #include "REL/w05Dll.h"
@@ -185,18 +186,18 @@ s32 fn_1_82C(void)
 
     temp_r30 = GWSystem.player_curr;
     temp_r3 = BoardSpaceGet(0, GWPlayer[temp_r30].space_curr);
-    if ((temp_r3->flag & 1) != 0) {
+    if ((temp_r3->flag & 1) != 0 && !partyboard_mod(MOD_KOOPA_PEEL)) {
         fn_1_2C7C(0);
         return 1;
     }
-    if ((temp_r3->flag & 0x800) != 0) {
+    if ((temp_r3->flag & 0x800) != 0 && !partyboard_mod(MOD_KOOPA_PEEL)) {
         fn_1_2C7C(1);
         return 1;
     }
-    if (BoardPlayerSizeGet(temp_r30) == 2) {
+    if (BoardPlayerSizeGet(temp_r30) == 2 && !partyboard_mod(MOD_ANY_SIZE)) {
         return 0;
     }
-    if (GWPlayer[temp_r30].bowser_suit != 0) {
+    if (GWPlayer[temp_r30].bowser_suit != 0 && !partyboard_mod(MOD_ANY_SIZE)) {
         return 0;
     }
     if ((temp_r3->flag & 4) != 0) {

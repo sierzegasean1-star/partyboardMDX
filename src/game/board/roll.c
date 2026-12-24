@@ -1,3 +1,4 @@
+#include "port/mods.h"
 #include "game/board/roll.h"
 #include "game/audio.h"
 #include "game/board/audio.h"
@@ -126,7 +127,7 @@ s32 BoardRollExec(s32 playerNo)
     }
     if (BoardPlayerSizeGet(playerNo) == 1) {
         diceSize = 1;
-        maxRoll = 5;
+        maxRoll = BoardDXCheck() && !partyboard_mod(MOD_MINI_DICE) ? 10 : 5;
     }
     else if (BoardPlayerSizeGet(playerNo) == 2) {
         diceSize = 2;
@@ -138,6 +139,9 @@ s32 BoardRollExec(s32 playerNo)
     }
     if (dxStatus[playerNo].poison && !dxStatus[playerNo].speed && !dxStatus[playerNo].slow) {
         maxRoll = 3;
+    }
+    if (GWPlayer[playerNo].bowser_suit && partyboard_mod(MOD_SUIT_DICE) && numDice < 2) {
+        numDice = 2;
     }
     if (numDice > 3) { // only three dice fit on screen, the rest are added to the total
         dxExtraDice = numDice - 3;

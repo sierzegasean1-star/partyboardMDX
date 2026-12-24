@@ -1,3 +1,4 @@
+#include "port/mods.h"
 #include "REL/w02Dll.h"
 #include "game/audio.h"
 #ifndef __MWERKS__
@@ -133,6 +134,9 @@ void GambleExec(void)
 		}
 	}
 
+	if(partyboard_mod(MOD_GOOMBA_START)) {
+		goombaDie.unk1C[0] = 10; // the player does not even get to roll
+	}
 	// Start dice roll
 	fn_1_1254(&goombaDie);
 	while(!fn_1_17F4(&goombaDie)) {

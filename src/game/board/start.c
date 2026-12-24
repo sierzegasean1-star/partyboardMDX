@@ -6,6 +6,7 @@
  * including the creation of the player start objects, the execution of the
  * start roll, and the initialization of the camera and host. 
  */
+#include "port/mods.h"
 #include "game/board/start.h"
 #include "game/audio.h"
 #include "game/gamework_data.h"
@@ -731,7 +732,7 @@ static void ExecStartRoll(void) {
             coinCount = 100;
             time = 1;
         } else {
-            coinCount = 10;
+            coinCount = partyboard_mod(MOD_START_COINS) ? 20 : 10;
             time = 6;
         }
         for (i = 0; i < coinCount; i++) {

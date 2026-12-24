@@ -1,3 +1,4 @@
+#include "port/mods.h"
 #include "game/audio.h"
 #include "game/board/dx.h"
 #include "game/board/boo_house.h"
@@ -168,10 +169,13 @@ void BoardBooHouseKill(void)
     }
 }
 
+#define COIN_PRICE (partyboard_mod(MOD_BOO_COINS) ? 0 : 5)
+#define STAR_PRICE (partyboard_mod(MOD_BOO_STAR) ? 40 : 50)
+
 void BoardBooHouseExec(s32 arg0)
 {
     currPlayer = arg0;
-    if (BoardPlayerSizeGet(currPlayer) != 2) {
+    if (BoardPlayerSizeGet(currPlayer) != 2 || partyboard_mod(MOD_ANY_SIZE)) {
         BoardRollDispSet(0);
         houseProc = HuPrcChildCreate(&ExecBooHouse, 0x2003, 0x3800, 0, boardMainProc);
         HuPrcDestructorSet2(houseProc, &DestroyBooHouse);
@@ -201,7 +205,7 @@ static void ExecBooHouse(void)
     var_r28 = BoardDataDirReadAsync(DATADIR_BYOKODORI);
     var_r30 = GWPlayer[currPlayer].space_curr;
     BoardPlayerIdleSet(currPlayer);
-    if (BoardPlayerCoinsGet(currPlayer) < 5) {
+    if (BoardPlayerCoinsGet(currPlayer) < COIN_PRICE) {
         BoardWinCreate(0, MAKE_MESSID(7, 1), -1);
         BoardWinWait();
         BoardWinKill();
@@ -267,7 +271,7 @@ repeatWindowView:
     if (var_r27 == 0) {
         BoardWinChoiceDisable(0);
     }
-    if ((BoardPlayerCoinsGet(currPlayer) < 0x32) || (var_r26 == 0)) {
+    if ((BoardPlayerCoinsGet(currPlayer) < STAR_PRICE) || (var_r26 == 0)) {
         BoardWinChoiceDisable(1);
     }
     BoardWinAttrSet(0x10);
@@ -351,7 +355,7 @@ static void PickComStealType(s32 arg0)
             var_r28 += GWStarsGet(var_r31);
         }
     }
-    if (BoardPlayerCoinsGet(arg0) >= 0x32 && (!BoardDXCheck() || var_r30 == 0 || BoardDXComStarStealCheck(arg0))) {
+    if (BoardPlayerCoinsGet(arg0) >= STAR_PRICE && (!BoardDXCheck() || var_r30 == 0 || BoardDXComStarStealCheck(arg0))) {
         for (var_r31 = 0; var_r31 < 4; var_r31++) {
             if ((var_r31 != arg0) && (GWStarsGet(var_r31) != 0) && (((s32)GWSystem.team == 0) || (var_r31 != BoardPlayerSameTeamFind(arg0)))) {
                 if (var_r30 != 0) {
@@ -496,7 +500,7 @@ static void ExecStarSteal(void)
     s32 var_r30;
     s32 var_r31;
 
-    for (var_r30 = 0; var_r30 < 0x32; var_r30++) {
+    for (var_r30 = 0; var_r30 < STAR_PRICE; var_r30++) {
         BoardPlayerCoinsAdd(currPlayer, -1);
         HuAudFXPlay(0xE);
         HuPrcSleep(1);
@@ -570,7 +574,7 @@ static void ExecCoinSteal(void)
     s32 var_r30;
     s32 var_r31;
 
-    for (var_r30 = 0; var_r30 < 5; var_r30++) {
+    for (var_r30 = 0; var_r30 < COIN_PRICE; var_r30++) {
         BoardPlayerCoinsAdd(currPlayer, -1);
         HuAudFXPlay(0xE);
         HuPrcSleep(6);
@@ -794,7 +798,7 @@ s32 BoardBooComUseCheck(s32 arg0)
 
     if (BoardDXCheck()) {
         // With enough coins for a Star Gaddlights are respected, otherwise it is worth making someone burn theirs.
-        var_r30 = var_r24 >= 50 ? 0 : 100;
+        var_r30 = var_r24 >= STAR_PRICE ? 0 : 100;
     }
     for (var_r31 = 0; var_r31 < 4; var_r31++) {
         if (var_r31 != arg0) {

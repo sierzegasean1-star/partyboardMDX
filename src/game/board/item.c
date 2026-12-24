@@ -1,3 +1,4 @@
+#include "port/mods.h"
 #include "types.h"
 #include "game/board/item.h"
 #include "game/audio.h"
@@ -574,6 +575,9 @@ static void ItemSizeSet(s32 arg0)
         for (j = 0; j < 10; j++) {
             BoardPlayerScaleSet(currItemRestore, var_f31, var_f31, var_f31);
             var_f31 += temp_f30;
+            if (partyboard_mod(MOD_FAST_BOARD) && (j & 1)) {
+                continue;
+            }
             HuPrcVSleep();
         }
     }
@@ -592,7 +596,7 @@ static void ExecItemMini(void)
     omVibrate(currItemRestore, 90, 6, 6);
     HuAudFXPlay(0x313);
     ItemSizeSet(1);
-    HuPrcSleep(60);
+    HuPrcSleep(partyboard_mod(MOD_FAST_BOARD) ? 30 : 60);
     HuPrcKill(NULL);
     while (1) {
         HuPrcVSleep();
@@ -610,7 +614,7 @@ static void ExecItemMega(void)
     omVibrate(currItemRestore, 90, 4, 2);
     HuAudFXPlay(0x311);
     ItemSizeSet(2);
-    HuPrcSleep(60);
+    HuPrcSleep(partyboard_mod(MOD_FAST_BOARD) ? 30 : 60);
     HuPrcKill(NULL);
     while (1) {
         HuPrcVSleep();
@@ -628,7 +632,7 @@ static void ExecItemMiniSuper(void)
     omVibrate(currItemRestore, 90, 4, 2);
     HuAudFXPlay(0x313);
     ItemSizeSet(1);
-    HuPrcSleep(60);
+    HuPrcSleep(partyboard_mod(MOD_FAST_BOARD) ? 30 : 60);
     HuPrcKill(NULL);
     while (1) {
         HuPrcVSleep();
@@ -646,7 +650,7 @@ static void ExecItemMegaSuper(void)
     omVibrate(currItemRestore, 90, 0xC, 0);
     HuAudFXPlay(0x311);
     ItemSizeSet(2);
-    HuPrcSleep(60);
+    HuPrcSleep(partyboard_mod(MOD_FAST_BOARD) ? 30 : 60);
     HuPrcKill(NULL);
     while (1) {
         HuPrcVSleep();
@@ -2486,7 +2490,9 @@ static void ExecItemGenie(void)
     BoardModelKill(suitMdl);
     HuPrcKill(temp_r27);
     BoardPlayerIdleSet(currItemRestore);
-    GenieSceneExec();
+    if (!partyboard_mod(MOD_SKIP_GENIE)) {
+        GenieSceneExec();
+    }
     BoardCameraMoveSet(0);
     BoardCameraViewSet(2);
     temp_r28 = BoardSpaceStarGetCurr();
@@ -3146,7 +3152,8 @@ static void ExecItemDX(void)
             break;
         case DX_ITEM_SKELETON_KEY:
             dxPortrait = DX_PORTRAIT_KEY;
-            BoardWinCreateChoice(1, MAKE_MESSID(0x37, 0x80), 1, 1);
+            // "No" is preselected for people. CPU players only get here to throw the key away, so theirs is "Yes".
+            BoardWinCreateChoice(1, MAKE_MESSID(0x37, 0x80), 1, GWPlayer[player].com ? 0 : 1);
             if (GWPlayer[player].com) {
                 BoardComKeySetLeft();
             }

@@ -1,3 +1,4 @@
+#include "port/mods.h"
 #include "REL/mstory3Dll.h"
 #include "game/audio.h"
 #include "game/chrman.h"
@@ -333,7 +334,9 @@ s32 fn_1_16924(void) {
     while (TRUE) {
         fn_1_938();
         if (lbl_1_bss_1A0C.unk14 != -1) {
-            if (HuPadBtnDown[lbl_1_bss_1A0C.unk38[lbl_1_bss_1A0C.unk04].unk14] & PAD_BUTTON_A) {
+            s32 pad = lbl_1_bss_1A0C.unk38[lbl_1_bss_1A0C.unk04].unk14;
+
+            if ((HuPadBtnDown[pad] & PAD_BUTTON_A) && (!partyboard_mod(MOD_RESULT_LOCK) || (HuPadBtn[pad] & (PAD_TRIGGER_L | PAD_TRIGGER_R)))) {
                 HuAudFXPlay(0x1C);
                 break;
             } else if (HuPadBtnDown[lbl_1_bss_1A0C.unk38[lbl_1_bss_1A0C.unk04].unk14] & PAD_BUTTON_MENU) {

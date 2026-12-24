@@ -1,3 +1,4 @@
+#include "port/mods.h"
 #include "game/board/pause.h"
 #include "game/audio.h"
 #include "game/board/main.h"
@@ -1385,7 +1386,7 @@ static s32 WaitPauseInput(void)
             HuAudFXPlay(0x1C);
             break;
         }
-        else if (var_r28 == 0) {
+        else if (var_r28 == 0 && !(partyboard_mod(MOD_PAUSE_END) && temp_r30 == 0x10)) {
             if (temp_r30 == 0x100) {
                 var_r31 = 1;
                 HuAudFXPlay(1);

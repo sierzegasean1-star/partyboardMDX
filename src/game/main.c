@@ -120,6 +120,9 @@ void main(void)
         VIWaitForRetrace();
     }
 #ifdef TARGET_PC
+    if (getenv("PARTYBOARD_DX_TEST_TURBO")) {
+        disableFrameLimiter = TRUE;
+    }
     while (PartyBoard_IsRunning) {
 #else
     while (1) {

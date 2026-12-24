@@ -1,3 +1,4 @@
+#include "port/mods.h"
 #include "game/board/com.h"
 #include "game/gamework.h"
 #include "game/gamework_data.h"
@@ -688,7 +689,7 @@ static BOOL CheckSwapUse(s32 player, s32 item) {
 }
 
 static BOOL CheckBooUse(s32 player, s32 item) {
-    if (BoardPlayerCoinsGet(player) < 5) {
+    if (BoardPlayerCoinsGet(player) < (partyboard_mod(MOD_BOO_COINS) ? 0 : 5)) {
         return FALSE;
     }
     if (BoardBooComUseCheck(player) == 0) {
@@ -701,7 +702,7 @@ static BOOL CheckBooUse(s32 player, s32 item) {
 }
 
 static BOOL CheckLampUse(s32 player, s32 item) {
-    if ((BoardPlayerCoinsGet(player) >= 0x14 || GWSystem.last5_effect == 4) && BoardPlayerItemFind(player, item) != -1) {
+    if ((BoardPlayerCoinsGet(player) >= BoardModsStarPriceGet() || GWSystem.last5_effect == 4) && BoardPlayerItemFind(player, item) != -1) {
         return TRUE;
     }
     return FALSE;

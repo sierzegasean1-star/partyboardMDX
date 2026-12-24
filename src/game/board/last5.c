@@ -1,3 +1,4 @@
+#include "port/mods.h"
 #include <stdlib.h>
 #include "game/board/dx.h"
 #include "game/board/main.h"
@@ -703,6 +704,9 @@ static void Last5Main(void)
 	HuWinDispOff(stopWin);
 	SetLotteryDrawState(3);
 	temp_r20 = GetLast5RouletteResult();
+	if(partyboard_mod(MOD_LAST5)) {
+		temp_r20 = partyboard_mod(MOD_LAST5);
+	}
 	if(getenv("PARTYBOARD_DX_TEST_LAST5")) {
 		temp_r20 = atoi(getenv("PARTYBOARD_DX_TEST_LAST5"));
 	}

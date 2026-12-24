@@ -1,3 +1,7 @@
+#include "port/mods.h"
+
+#define WALK_TIME (partyboard_mod(MOD_FAST_BOARD) ? 15 : 0x19) // frames from one space to the next
+
 #include "types.h"
 #include "game/board/player.h"
 #include "game/board/dx.h"
@@ -1091,7 +1095,7 @@ static inline u32 BoardJunctionMaskGet(void)
 
 static inline BOOL GatePassCheck(s32 player)
 {
-    return BoardPlayerSizeGet(player) == 1 || dxStatus[player].skeleton;
+    return BoardPlayerSizeGet(player) == 1 || dxStatus[player].skeleton || partyboard_mod(MOD_MINI_GATES);
 }
 
 static inline s32 GetLinkCount(s32 playerIdx, s32 boardIdx)
@@ -1370,7 +1374,7 @@ static s32 DoDebugMove(s32 arg0, s16 *arg1)
 
         for (var_r22 = 0, var_r29 = var_r22; var_r29 < var_r23->link_cnt; var_r29++) {
             if ((BoardSpaceFlagGet(0, var_r23->link[var_r29]) & 0x06000000) == 0) {
-                if ((BoardSpaceFlagGet(0, var_r23->link[var_r29]) & 0x20000000) == 0 || (BoardPlayerSizeGet(arg0) == 1)) {
+                if ((BoardSpaceFlagGet(0, var_r23->link[var_r29]) & 0x20000000) == 0 || GatePassCheck(arg0)) {
                     spAC[var_r22++] = var_r23->link[var_r29];
                 }
             }
@@ -1693,7 +1697,7 @@ void BoardPlayerMoveTo(s32 arg0, s32 arg1)
 
     BoardModelPosGet(BoardPlayerModelGet(arg0), &sp18);
     BoardSpacePosGet(0, arg1, &spC);
-    BoardPlayerPosLerpStart(arg0, &sp18, &spC, 0x19);
+    BoardPlayerPosLerpStart(arg0, &sp18, &spC, WALK_TIME);
     while (GWPlayer[arg0].moving != 0) {
         HuPrcVSleep();
     }
@@ -1706,7 +1710,7 @@ void BoardPlayerMoveBetween(s32 arg0, s32 arg1, s32 arg2)
 
     BoardSpacePosGet(0, arg1, &sp1C);
     BoardSpacePosGet(0, arg2, &sp10);
-    BoardPlayerPosLerpStart(arg0, &sp1C, &sp10, 0x19);
+    BoardPlayerPosLerpStart(arg0, &sp1C, &sp10, WALK_TIME);
     while (GWPlayer[arg0].moving != 0) {
         HuPrcVSleep();
     }
@@ -1719,7 +1723,7 @@ void BoardPlayerMoveToAsync(s32 arg0, s32 arg1)
 
     BoardModelPosGet(BoardPlayerModelGet(arg0), &sp18);
     BoardSpacePosGet(0, arg1, &spC);
-    BoardPlayerPosLerpStart(arg0, &sp18, &spC, 0x19);
+    BoardPlayerPosLerpStart(arg0, &sp18, &spC, WALK_TIME);
 }
 
 void BoardPlayerPosLerpStart(s32 arg0, Vec *arg1, Vec *arg2, s16 arg3)
@@ -2874,7 +2878,7 @@ static s32 MegaPlayerPassFunc(s32 player, s32 space)
     if (GWPlayer[player].bowser_suit) {
         return MegaExecJump(player, space);
     }
-    if (BoardPlayerSizeGet(player) != 2) {
+    if (BoardPlayerSizeGet(player) != 2 || partyboard_mod(MOD_MEGA_PEACE)) {
         return 0;
     }
     spD0[0] = spD0[1] = spD0[2] = -1;
@@ -2970,6 +2974,7 @@ static s32 MegaPlayerPassFunc(s32 player, s32 space)
 
 static s32 MegaExecJump(s32 player, s32 space)
 {
+    s32 suitLoss = partyboard_mod(MOD_SUIT_COINS) ? 20 : 30;
     float temp_f30;
     float temp_f29;
     MegaSquishWork *temp_r31;
@@ -3008,8 +3013,8 @@ static s32 MegaExecJump(s32 player, s32 space)
             else {
                 temp_r31->no_coinchg = 0;
             }
-            if (BoardPlayerCoinsGet(temp_r31->player) >= 30) {
-                temp_r31->loss = 30;
+            if (BoardPlayerCoinsGet(temp_r31->player) >= suitLoss) {
+                temp_r31->loss = suitLoss;
             }
             else {
                 temp_r31->loss = BoardPlayerCoinsGet(temp_r31->player);

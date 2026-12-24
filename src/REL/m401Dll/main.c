@@ -1,3 +1,4 @@
+#include "port/mods.h"
 #include "game/chrman.h"
 #include "game/disp.h"
 #include "game/esprite.h"
@@ -1553,6 +1554,9 @@ void fn_2_5CC0(omObjData *object)
             sp9 = HuPadStkX[temp_r31->unk8];
             sp8 = HuPadStkY[temp_r31->unk8];
             spA = HuPadBtnDown[temp_r31->unk8];
+        }
+        if (partyboard_mod(MOD_MANTA)) {
+            spA |= PAD_BUTTON_A;
         }
         if (sp9 != 0 || sp8 != 0) {
             temp_r31->unk58.z = sqrtf((sp9 * sp9) + (sp8 * sp8)) / 9.0f;

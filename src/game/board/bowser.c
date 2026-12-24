@@ -1,3 +1,4 @@
+#include "port/mods.h"
 #include "game/board/main.h"
 #include "game/board/model.h"
 #include "game/board/player.h"
@@ -173,7 +174,8 @@ static void ExecBowser(void)
         }
         BoardAudSeqPause(0, 1, 1000);
         //20% of bowser, 80% chance of koopa kid
-        if(BoardRandMod(100) < 20) {
+        static const u8 chance[] = { 20, 50, 100, 0 };
+        if(BoardRandMod(100) < chance[partyboard_mod(MOD_BOWSER_SPACE)]) {
             eventType = BOWSER_EVENT;
         } else {
             eventType = MINI_BOWSER_EVENT;
@@ -1560,7 +1562,10 @@ static void MiniBowserTake(void)
         coin_inc = -1;
     } else {
         mess = MAKE_MESSID(3, 3);
-        steal = 10;
+        static const u8 gift[] = { 20, 10, 50 }; // DX gives 20, the original game 10
+
+        steal = BoardDXCheck() ? gift[partyboard_mod(MOD_KOOPA_KID)] : 10;
+        sprintf(coinStealStrAll, "%d", steal);
         coin_inc = 1;
     }
     HuAudFXPlay(62);

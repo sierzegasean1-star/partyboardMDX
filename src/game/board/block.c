@@ -1,3 +1,4 @@
+#include "port/mods.h"
 #include "game/board/ui.h"
 #include "ext_math.h"
 #include "game/audio.h"
@@ -183,7 +184,12 @@ static void BlockProc(void)
         if (_CheckFlag(FLAG_ID_MAKE(1, 11)) == 0) {
             BoardAudSeqPause(0, 1, 1000);
         }
+        i = GWStarsGet(player);
         BoardStarGive(player, &sp8);
+        if (partyboard_mod(MOD_BLOCK_ZTAR)) { // it was a Ztar
+            BoardPlayerStarsAdd(player, i > 0 ? -2 : -1);
+            HuAudFXPlay(15);
+        }
         if (_CheckFlag(FLAG_ID_MAKE(1, 11)) == 0) {
             BoardAudSeqPause(0, 0, 1000);
         }

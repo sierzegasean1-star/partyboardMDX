@@ -1,3 +1,4 @@
+#include "port/mods.h"
 #include "game/board/view.h"
 #include "game/audio.h"
 #include "game/disp.h"
@@ -526,7 +527,7 @@ static void UpdateOverheadView(omObjData *arg0)
         return;
     }
     var_r26 = HuPadBtnDown[GWPlayer[viewPlayer].port];
-    if (var_r26 == 0x20) {
+    if (var_r26 == 0x20 || (partyboard_mod(MOD_MAP_TRIGGER) && (var_r26 & 0x20))) {
         temp_r31->unk01 ^= 1;
         HuAudFXPlay(0x1C);
     }

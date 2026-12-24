@@ -1,5 +1,8 @@
 #include "msm/msmpc.h"
 #include "msm/msmse.h"
+#ifdef TARGET_PC
+#include "port/audio.h"
+#endif
 #include "msm/msmfio.h"
 #include "msm/msmmem.h"
 
@@ -321,6 +324,9 @@ s32 msmSeGetStatus(int seNo) {
 }
 
 void msmSeSetMasterVolume(s32 vol) {
+#ifdef TARGET_PC
+    vol = partyboard_msm_volume_scale(PARTYBOARD_VOLUME_SE, vol);
+#endif
     sndMasterVolume(vol & 127, 0, 0, 1);
 }
 

@@ -1,3 +1,4 @@
+#include "port/mods.h"
 #include "REL/w06Dll.h"
 #include "REL/board_executor.h"
 #include "game/audio.h"
@@ -244,7 +245,7 @@ static s32 fn_1_900(void) {
 }
 
 static s32 fn_1_984(void) {
-    if (BoardPlayerSizeGet(GWSystem.player_curr) != 2) {
+    if (BoardPlayerSizeGet(GWSystem.player_curr) != 2 || partyboard_mod(MOD_ANY_SIZE)) {
         fn_1_6EF0();
     }
 }

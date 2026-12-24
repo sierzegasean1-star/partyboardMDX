@@ -1,3 +1,4 @@
+#include "port/mods.h"
 #include "dolphin.h"
 #include "REL/executor.h"
 #include "game/audio.h"
@@ -285,7 +286,7 @@ s32 fn_1_910(void) {
     temp_r3 = BoardSpaceFlagGet(0, space);
 
     if (temp_r3 & 0xC000) {
-        if ((BoardPlayerSizeGet(cur_player_index) == 2) || ((u8) (( GWPlayer[cur_player_index].bowser_suit)))) {
+        if (!partyboard_mod(MOD_ANY_SIZE) && ((BoardPlayerSizeGet(cur_player_index) == 2) || ((u8) (( GWPlayer[cur_player_index].bowser_suit))))) {
             return 0;
         }
         if (temp_r3 & 0x4000) {
@@ -301,7 +302,7 @@ s32 fn_1_910(void) {
     }
 
     if (temp_r3 & 0x200) {
-        if ((BoardPlayerSizeGet(cur_player_index) == 2) || ((u8) ((GWPlayer[cur_player_index].bowser_suit)) != 0)) {
+        if (!partyboard_mod(MOD_ANY_SIZE) && ((BoardPlayerSizeGet(cur_player_index) == 2) || ((u8) ((GWPlayer[cur_player_index].bowser_suit)) != 0))) {
             return 0;
         }
         return fn_1_675C();

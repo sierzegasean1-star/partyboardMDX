@@ -1,3 +1,4 @@
+#include "port/mods.h"
 #include "game/board/dx.h"
 #include "game/board/ui.h"
 #include "REL/w04Dll.h"
@@ -87,6 +88,9 @@ void BoardCreate(void) {
     omDBGMenuButton = 1;
     sp8 = GWBoardGet();
     lbl_1_bss_0 = (UnkW04BoardData*) GWSystem.board_data;
+    if (partyboard_mod(MOD_BOO_RED)) {
+        lbl_1_bss_0->unk00 = 0;
+    }
     BoardSpaceInit(DATA_MAKE_NUM(DATADIR_W04, 0));
     lbl_1_data_280 = BoardModelCreate(DATA_MAKE_NUM(DATADIR_W04, 1), NULL, 0);
     fn_8006DDE8(lbl_1_data_280, -1.0f);
@@ -199,10 +203,10 @@ static s32 fn_1_7FC(void) {
     BoardSpace *temp_r3;
 
     temp_r31 = GWSystem.player_curr;
-    if (BoardPlayerSizeGet(temp_r31) == 2) {
+    if (BoardPlayerSizeGet(temp_r31) == 2 && !partyboard_mod(MOD_ANY_SIZE)) {
         return 0;
     }
-    if (GWPlayer[temp_r31].bowser_suit) {
+    if (GWPlayer[temp_r31].bowser_suit && !partyboard_mod(MOD_ANY_SIZE)) {
         return 0;
     }
     temp_r3 = BoardSpaceGet(0, GWPlayer[temp_r31].space_curr);

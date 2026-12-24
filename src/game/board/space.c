@@ -1,3 +1,4 @@
+#include "port/mods.h"
 #include "game/board/space.h"
 #include "game/board/battle.h"
 #include "game/board/lottery.h"
@@ -645,7 +646,7 @@ s32 BoardSpaceWalkExec(s32 player, s32 space)
             BoardTutorialHookExec(25, 0);
         }
     }
-    if (BoardPlayerSizeGet(player) == 2 || GWPlayer[player].bowser_suit) {
+    if ((BoardPlayerSizeGet(player) == 2 || GWPlayer[player].bowser_suit) && !partyboard_mod(MOD_ANY_SIZE)) {
         return 0;
     }
     space_ptr = BoardSpaceGet(0, space);
@@ -667,7 +668,7 @@ s32 BoardSpaceWalkExec(s32 player, s32 space)
     }
     if (space_ptr->flag & 0x600000) {
         s32 mg_param = GWSystem.unk_38;
-        if (BoardPlayerSizeGet(player) == 1 || BoardDXMinigameKeyExec(player, space)) {
+        if (BoardPlayerSizeGet(player) == 1 || partyboard_mod(MOD_MINI_GATES) || BoardDXMinigameKeyExec(player, space)) {
             BoardPlayerIdleSet(player);
             BoardMGCreate(mg_param);
         }
@@ -697,7 +698,7 @@ s32 BoardSpaceBlockExec(s32 player, s32 space)
     s32 event_exec;
     BoardSpace *space_ptr;
     event_exec = 0;
-    if (BoardPlayerSizeGet(player) == 2 || GWPlayer[player].bowser_suit) {
+    if ((BoardPlayerSizeGet(player) == 2 || GWPlayer[player].bowser_suit) && !partyboard_mod(MOD_ANY_SIZE)) {
         return 0;
     }
     space_ptr = BoardSpaceGet(0, space);
@@ -736,7 +737,7 @@ static s32 ExecPipeSpace(s32 player, s32 space)
     s32 mot_disable;
     BoardSpace *space_ptr;
     mot_disable = 0;
-    if (BoardPlayerSizeGet(player) != 1 && !dxStatus[player].skeleton) {
+    if (BoardPlayerSizeGet(player) != 1 && !dxStatus[player].skeleton && !partyboard_mod(MOD_MINI_GATES)) {
         return 0;
     }
     BoardPlayerPosGet(player, &pos);

@@ -1,3 +1,4 @@
+#include "port/mods.h"
 #include "REL/w06Dll.h"
 #include "game/audio.h"
 #include "game/data.h"
@@ -196,6 +197,9 @@ static void fn_1_8320(void) {
     var_r29 = BoardSpaceGet(0, lbl_1_bss_E4);
     lbl_1_bss_E2 = var_r29->link[0];
     GWPlayer[temp_r30].space_curr = lbl_1_bss_E2;
+    if (partyboard_mod(MOD_BOWSER_BRIDGE)) { // as if two players had crossed already
+        *var_r31 = 2;
+    }
     fn_1_8490(temp_r30, *var_r31);
     (*var_r31)++;
     if (*var_r31 >= 3) {

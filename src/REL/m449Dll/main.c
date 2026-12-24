@@ -1,3 +1,4 @@
+#include "port/mods.h"
 #include "dolphin/gx/GXEnum.h"
 #include "dolphin/gx/GXVert.h"
 #include "dolphin/pad.h"
@@ -977,9 +978,9 @@ void fn_1_758(omObjData *var_r29)
         }
         sp1D4 = var_r31->unk_58;
         sp1D0 = var_r31->unk_5C;
-        var_r31->unk_58 = var_r31->unk_58 + (var_f29 / 3.0f);
+        var_r31->unk_58 = var_r31->unk_58 + (var_f29 / (partyboard_mod(MOD_KAREENING) ? 12.0f : 3.0f));
         var_r31->unk_58 = var_r31->unk_58 < -1.0f ? -1.0f : (var_r31->unk_58 > 1.0f ? 1.0f : var_r31->unk_58);
-        var_r31->unk_5C = var_r31->unk_5C + (-var_f28 / 3.0f);
+        var_r31->unk_5C = var_r31->unk_5C + (-var_f28 / (partyboard_mod(MOD_KAREENING) ? 12.0f : 3.0f));
         var_r31->unk_5C = var_r31->unk_5C < -1.0f ? -1.0f : (var_r31->unk_5C > 1.0f ? 1.0f : var_r31->unk_5C);
         var_r31->unk_208 = ((var_r31->unk_58 == 0.0f) && (var_r31->unk_5C == 0.0f)) ? 0 : var_r31->unk_208;
         if ((lbl_1_bss_48 == 0x3EC) && ((sp1D4 != var_r31->unk_58) || (sp1D0 != var_r31->unk_5C))) {
