@@ -309,9 +309,8 @@ void BoardSaveInit(s32 board)
     GWSystem.unk_38 = 0;
     GWSystem.block_pos = 0;
     memset(GWSystem.board_data, 0, sizeof(GWSystem.board_data));
+    BoardDXGameInit();
     for(i=0; i<4; i++) {
-        BoardDXStatusClear(i);
-        BoardDXResumeClear();
         BoardPlayerAutoSizeSet(i, 0);
         GWPlayer[i].draw_ticket = 0;
         GWPlayer[i].color = 0;
@@ -505,6 +504,7 @@ static void MainFunc(void)
                     BoardPlayerTurnExec(i);
                 }
             }
+            BoardDXTurnEndDuelExec(i);
             turn_cont = 0;
             if(_CheckFlag(FLAG_ID_MAKE(1, 11))) {
                 BoardTutorialHookExec(9, 0);

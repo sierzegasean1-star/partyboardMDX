@@ -1,3 +1,4 @@
+#include "game/board/dx.h"
 #include "game/board/main.h"
 #include "game/board/model.h"
 #include "game/board/player.h"
@@ -707,6 +708,11 @@ static void Last5Main(void)
 	}
 	if(GWSystem.last5_effect == 3) {
 	    BoardSpaceTypeForce(2, 7);
+	}
+	if(BoardDXCheck() && temp_r20 == 1) {
+		// Spaces are worth triple anyway in DX, so this result pays out instead.
+		BoardPlayerCoinsAdd(temp_r30, 50);
+		HuAudFXPlay(7);
 	}
 	temp_r24 = 18+messBase+temp_r20;
 	BoardWinCreate(2, temp_r24, BoardWinPortraitGetStar());

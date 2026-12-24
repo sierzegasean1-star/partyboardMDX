@@ -89,10 +89,22 @@ s32 BoardDXSphereItemPick(void);
 
 // CPU players
 s32 BoardDXComItemWeightGet(s32 player, s32 item);
+s32 BoardDXComPreferRankGet(s32 player, s32 item);
+s32 BoardDXComSlowPick(s32 player);
+BOOL BoardDXComStarStealCheck(s32 player);
+BOOL BoardDXComGaddlightAvoidCheck(s32 player, BOOL star);
 s32 BoardDXComUseItemGet(s32 player);
 s32 BoardDXComTargetGet(s32 player, s32 item);
 
+// Hidden blocks
+enum { DX_BLOCK_NONE, DX_BLOCK_COINS, DX_BLOCK_STAR, DX_BLOCK_ITEM };
+s32 BoardDXBlockTake(s32 space);
+s32 BoardDXBlockItemPick(void);
+void BoardDXBlockTypeSet(s32 type); // contents of the next block to appear, in block.c
+
 // Turn flow
+BOOL BoardDXLast5Check(void);
+void BoardDXGameInit(void);
 void BoardDXItemUseStart(s32 player, s32 item); // effects shared by every item, called before the item runs
 void BoardDXRollStart(s32 player); // re-enables the item button after Double Dip and friends
 s32 BoardDXRollValueGet(s32 player, s32 value);
@@ -104,8 +116,9 @@ void BoardDXResumeSet(s32 player);
 BOOL BoardDXResumeCheck(void);
 void BoardDXResumeClear(void);
 
-// Dueling Swords
+// Duels
 void BoardDXDuelExec(s32 player);
+void BoardDXTurnEndDuelExec(s32 player);
 BOOL BoardDXDuelReturnExec(void);
 
 void BoardDXTestTurnStart(s32 player);

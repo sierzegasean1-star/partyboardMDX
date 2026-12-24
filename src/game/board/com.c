@@ -1,4 +1,3 @@
-#include <stdlib.h>
 #include "game/board/com.h"
 #include "game/gamework.h"
 #include "game/gamework_data.h"
@@ -240,6 +239,15 @@ s8 BoardComPreferItemGet(s32 player, s8 *items, s8 num_items) {
     weight = 100;
     for (i = 0; i < num_items; i++) {
         item = items[i];
+        if (BoardDXCheck()) {
+            j = BoardDXComPreferRankGet(player, item);
+            if (j != -1 && j < weight
+                && (BoardPlayerItemFind(player, item) == -1 || item == BOARD_ITEM_MAGIC_LAMP || item == BOARD_ITEM_BOOS_CRYSTAL_BALL)) {
+                weight = j;
+                prefer = i;
+            }
+            continue;
+        }
         for (j = 0; j < SHOP_ITEMS_END; j++) {
             if (item == comItemPreferTbl[character][j]) {
                 if (j < weight && (BoardPlayerItemFind(player, item) == -1 || item == BOARD_ITEM_MAGIC_LAMP || item == BOARD_ITEM_BOOS_CRYSTAL_BALL)) {
@@ -271,7 +279,7 @@ s32 BoardComItemWeightGet(s32 player, s32 item) {
     s32 weight;
     s32 i;
 
-    if (BoardDXItemCheck(item)) {
+    if (BoardDXCheck()) {
         return BoardDXComItemWeightGet(player, item);
     }
     for (i = 0; i < SHOP_ITEMS_END; i++) {
@@ -340,12 +348,16 @@ static s32 ChooseUseItem(s32 player) {
     UseCheckFunc func;
     s8 result;
 
+    if (BoardDXCheck()) {
+        itemUse = BoardDXComUseItemGet(player);
+        return itemUse;
+    }
     useItem = -1;
     character = GWPlayer[player].character;
     weight = 100;
     for (i = 0; i < 3; i++) {
         item = GWPlayer[player].items[i];
-        if (item == -1 || BoardDXItemCheck(item)) {
+        if (item == -1) {
             continue;
         }
         func = comItemUseCheckFuncTbl[item];
@@ -364,12 +376,8 @@ static s32 ChooseUseItem(s32 player) {
             }
         }
     }
-    if (weight == 100 || (BoardDXCheck() && BoardDXComUseItemGet(player) != -1 && (getenv("PARTYBOARD_DX_TEST") || BoardRandMod(2)))) {
-        useItem = BoardDXComUseItemGet(player);
-        if (useItem != -1) {
-            itemUse = useItem;
-        }
-        return useItem;
+    if (weight == 100) {
+        return -1;
     }
     useItem = comItemPreferTbl[character][weight];
     if (useItem == -1) {
@@ -378,6 +386,14 @@ static s32 ChooseUseItem(s32 player) {
         itemUse = useItem;
     }
     return useItem;
+}
+
+// DX decides about its items with the rules of the original ones: rule is the item whose check is used.
+BOOL BoardComItemRuleCheck(s32 player, s32 item, s32 rule) {
+    if (rule < 0 || rule >= ARRAY_COUNT(comItemUseCheckFuncTbl) || !comItemUseCheckFuncTbl[rule]) {
+        return FALSE;
+    }
+    return comItemUseCheckFuncTbl[rule](player, item);
 }
 
 static BOOL CheckMiniUse(s32 player, s32 item) {
@@ -470,6 +486,11 @@ static BOOL CheckMegaUse(s32 player, s32 item) {
     }
     if (((diff == 0 || diff == 1) && character == 0) || ((diff == 0 || diff == 1) && character == 5)) {
         max_len = 8;
+    }
+    if (BoardDXCheck()) {
+        // Keep clear of the teammate, more so with anything that moves players around.
+        max_len = (item == BOARD_ITEM_MINI_MEGA_HAMMER || item == BOARD_ITEM_WARP_PIPE || item == BOARD_ITEM_CHOMP_CALL || item == DX_ITEM_SUPER_WARP_PIPE
+                      || item == DX_ITEM_WARP_BLOCK || item == DX_ITEM_FLY_GUY) ? 20 : 10;
     }
     if (GWBoardGet() != BOARD_ID_EXTRA1 || BoardRandMod(100) >= 60) {
         space = GWPlayer[player].space_curr;

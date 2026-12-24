@@ -13,6 +13,7 @@ s32 BoardComItemWeightGet(s32 arg0, s32 arg1);
 s32 BoardComUseItemSlotGet(s32 arg0);
 s32 BoardComUseItemSet(s32 arg0, s32 arg1);
 BOOL BoardComUseItemCheck(s32 arg0);
+BOOL BoardComItemRuleCheck(s32 player, s32 item, s32 rule);
 s32 BoardComJunctionInputGet(s32 arg0, Vec *arg1, s32 arg2, float *arg3);
 s32 BoardComFarPlayerFind(void);
 

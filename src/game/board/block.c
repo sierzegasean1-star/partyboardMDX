@@ -1,5 +1,7 @@
+#include "game/board/ui.h"
 #include "ext_math.h"
 #include "game/audio.h"
+#include "game/board/dx.h"
 #include "game/board/main.h"
 #include "game/board/model.h"
 #include "game/board/player.h"
@@ -72,6 +74,49 @@ static Process *blockProc;
 static s16 coinMdl[10] = { -1, -1, -1, -1 };
 static s32 coinF[10];
 
+static s8 blockTypeNext = DX_BLOCK_NONE;
+static s8 blockType;
+static s8 blockItem = BOARD_ITEM_NONE;
+
+void BoardDXBlockTypeSet(s32 type)
+{
+    blockTypeNext = type;
+}
+
+// A single hit gives the item, if there is room for it.
+static void ItemBlockExec(s32 player)
+{
+    static const s8 rare[] = { DX_ITEM_HIDDEN_BLOCK_CARD, DX_ITEM_BARTER_BOX, DX_ITEM_SUPER_WARP_PIPE, DX_ITEM_CHANCE_CHARM, DX_ITEM_WACKY_WATCH };
+    BOOL full = BoardPlayerItemCount(player) >= 3;
+    s32 i;
+
+    WaitBlockHit();
+    BoardPlayerMotionStart(player, (s32)jumpMot, 0);
+    BoardPlayerMotionSpeedSet(player, 2);
+    while (BoardPlayerMotionTimeGet(player) < 4) {
+        HuPrcVSleep();
+    }
+    SetBlockOpen();
+    PopupCoin();
+    while (BoardPlayerMotionEndCheck(player) == 0) {
+        HuPrcVSleep();
+    }
+    BoardPlayerMotionStart(player, 1, 0);
+    OSReport("DX block: item %d, player %d\n", blockItem, player);
+    if (!full) {
+        BoardPlayerItemAdd(player, blockItem);
+        for (i = 0; i < ARRAY_COUNT(rare); i++) {
+            if (blockItem == rare[i]) {
+                HuAudSStreamPlay(10);
+            }
+        }
+    }
+    SetBlockStop();
+    BoardWinCreate(0, full ? MAKE_MESSID(5, 0) : MAKE_MESSID(5, 1), -1);
+    BoardWinWait();
+    BoardWinKill();
+}
+
 s32 BoardBlockExec(s32 arg0)
 {
     if (BoardPlayerSizeGet(arg0) == 2) {
@@ -143,6 +188,9 @@ static void BlockProc(void)
             BoardAudSeqPause(0, 0, 1000);
         }
     }
+    else if (blockType == DX_BLOCK_ITEM) {
+        ItemBlockExec(player);
+    }
     else {
         for (i = 0; i < 0x14; i++) {
             WaitBlockHit();
@@ -165,9 +213,11 @@ static void BlockProc(void)
         SetBlockStop();
     }
 
-    BoardWinCreate(0, work->contains_star != 0 ? MAKE_MESSID(1, 1) : MAKE_MESSID(1, 2), -1);
-    BoardWinWait();
-    BoardWinKill();
+    if (blockType != DX_BLOCK_ITEM) {
+        BoardWinCreate(0, work->contains_star != 0 ? MAKE_MESSID(1, 1) : MAKE_MESSID(1, 2), -1);
+        BoardWinWait();
+        BoardWinKill();
+    }
     KillCoinMdl();
     work->kill = 1;
 
@@ -235,6 +285,12 @@ static void CreateBlockObj(s32 arg0)
     }
 
     work->contains_star = contains_star;
+
+    blockType = blockTypeNext;
+    blockTypeNext = DX_BLOCK_NONE;
+    if (blockType != DX_BLOCK_NONE) {
+        work->contains_star = blockType == DX_BLOCK_STAR;
+    }
 
     if (boardTutorialBlockF != 0) {
         work->contains_star = boardTutorialBlockItem;
@@ -390,6 +446,13 @@ static void CreateCoinMdl(void)
 {
     s32 i;
 
+    if (blockType == DX_BLOCK_ITEM) {
+        blockItem = BoardDXBlockItemPick();
+        coinMdl[0] = BoardModelCreate(BoardItemModelGet(blockItem), NULL, 1);
+        BoardModelVisibilitySet(coinMdl[0], 0);
+        coinF[0] = 0;
+        return;
+    }
     for (i = 0; i < 10; i += 1) {
         coinMdl[i] = BoardModelCreate(DATA_MAKE_NUM(DATADIR_BOARD, 10), NULL, 1);
         BoardModelVisibilitySet(coinMdl[i], 0);

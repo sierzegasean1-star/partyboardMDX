@@ -8,6 +8,7 @@
 #include "game/board/ui.h"
 #include "game/board/view.h"
 #include "game/board/com.h"
+#include "game/board/com_path.h"
 #include "game/board/item.h"
 #include "game/board/main.h"
 #include "game/board/player.h"
@@ -30,20 +31,38 @@
 // Data tables inside DX's main.dol. Reading them from the disc keeps us in step with the user's DX version.
 #define DX_ADDR_SPACE_ODDS 0x80071C42
 #define DX_ADDR_SPACE_MULTI 0x80071C74
+#define DX_ADDR_COM_PREFER 0x80071AA0
+#define DX_ADDR_BLOCK_ODDS 0x80072104
 #define DX_ADDR_PRICE 0x80071F08
 #define DX_ADDR_SHOP_ODDS 0x80071F30
 #define DX_ADDR_SHOP_FIXED (DX_ADDR_SHOP_ODDS + 0x1C2)
 
 #define DX_SHOP_ODDS_STRIDE 50
+#define DX_COM_PREFER_STRIDE 50
 #define DX_SPACE_RARE_TURNS 0x2C // offset in the space odds table: rare items appear once fewer turns than this are left
 
 #define DX_MESS(no) MAKE_MESSID(0x37, no)
+
+// Character numbers
+enum { CHAR_LUIGI = 1, CHAR_WARIO = 4, CHAR_DK = 5, CHAR_WALUIGI = 7 };
 
 DXStatus dxStatus[4];
 s32 dxPortrait;
 s8 dxRemoteEvent;
 
 static s8 resumePlayer = -1;
+static s16 blockSpace[3]; // coins, Star, item
+static s16 blockSpaceLast;
+
+static struct {
+    s8 active;
+    s8 turnEnd; // started by sharing a space, the turn is over afterwards
+    s8 player;
+    s8 rival;
+    s16 coins[2];
+    s8 stars[2];
+    PlayerConfig config[4];
+} duel;
 
 // ---------------------------------------------------------------- test aids
 
@@ -53,6 +72,15 @@ void BoardDXTestTurnStart(s32 player)
     const char *env = getenv("PARTYBOARD_DX_TEST");
     s32 board, item;
 
+    if (getenv("PARTYBOARD_DX_TEST_TURN") && player == 0 && GWSystem.turn == 1) {
+        GWSystem.turn = atoi(getenv("PARTYBOARD_DX_TEST_TURN"));
+    }
+    if (getenv("PARTYBOARD_DX_TEST_COM") && BoardPlayerItemCount(player) < 3) {
+        BoardPlayerItemAdd(player, BoardRandMod(DX_ITEM_END)); // a random item every turn, for long CPU games
+        OSReport("DX com: turn %d player %d char %d space %d coins %d stars %d items %d %d %d\n", GWSystem.turn, player, GWPlayer[player].character,
+            GWPlayer[player].space_curr, BoardPlayerCoinsGet(player), GWStarsGet(player), GWPlayer[player].items[0], GWPlayer[player].items[1],
+            GWPlayer[player].items[2]);
+    }
     if (env && sscanf(env, "%d,%d", &board, &item) == 2 && item >= 0) {
         GWPlayer[player].items[0] = item;
         if (player == 0 && GWSystem.turn == 1) {
@@ -79,8 +107,10 @@ void BoardDXTestTurnStart(s32 player)
         }
         OSReport("DX test: turn %d player %d space %d coins %d\n", GWSystem.turn, player, GWPlayer[player].space_curr, BoardPlayerCoinsGet(player));
     }
-    // PARTYBOARD_DX_TEST_SPACE=type|star|gate|door moves the first player to just before such a space on turn one,
+    // PARTYBOARD_DX_TEST_SPACE=type|star|gate|door|lottery moves the first player to just before such a space on turn one,
     // PARTYBOARD_DX_TEST_ROLL=n fixes every die, PARTYBOARD_DX_TEST_PICK=n fixes what an Item Space gives,
+    // PARTYBOARD_DX_TEST_BLOCK=1..3 puts a hidden block on every space, PARTYBOARD_DX_TEST_TURN=n starts at turn n,
+    // PARTYBOARD_DX_TEST_COM=1 hands out random items and leaves their use to the CPU rules,
     // PARTYBOARD_DX_TEST_SHOP=1 opens the shop there straight away.
     if (getenv("PARTYBOARD_DX_TEST_SHOP") && player == 0 && GWSystem.turn == 1) {
         s32 space = BoardSpaceFlagSearch(0, 0x80000);
@@ -106,6 +136,9 @@ void BoardDXTestTurnStart(s32 player)
             }
             else if (strcmp(env, "door") == 0) {
                 match = (BoardSpaceFlagGet(0, goal) & 0x600000) != 0;
+            }
+            else if (strcmp(env, "lottery") == 0) {
+                match = (BoardSpaceFlagGet(0, goal) & 0x10000000) != 0;
             }
             else if (strcmp(env, "gate") == 0) {
                 match = FALSE;
@@ -175,6 +208,25 @@ void BoardDXStatusClear(s32 player)
 }
 
 // Dice-boosting items shake off whatever opponents did to the player, but not effects the player chose.
+BOOL BoardDXLast5Check(void)
+{
+    return BoardDXCheck() && GWSystem.max_turn - GWSystem.turn < 5;
+}
+
+// Called for a new game only.
+void BoardDXGameInit(void)
+{
+    s32 i;
+
+    for (i = 0; i < 4; i++) {
+        BoardDXStatusClear(i);
+    }
+    BoardDXResumeClear();
+    memset(blockSpace, 0, sizeof(blockSpace));
+    blockSpaceLast = 0;
+    memset(&duel, 0, sizeof(duel));
+}
+
 void BoardDXStatusCancelBad(s32 player)
 {
     DXStatus *status = &dxStatus[player];
@@ -485,12 +537,9 @@ s32 BoardDXSphereItemPick(void)
 }
 
 // ---------------------------------------------------------------- CPU players
-// A simplified stand-in for DX's per-character tables and target scoring.
+// The rules follow DX 2.0.3's CPU patches. Where DX compares space numbers to guess a distance, this walks the board instead.
 
-static s32 PlayerScore(s32 player)
-{
-    return GWStarsGet(player) * 1000 + BoardPlayerCoinsGet(player);
-}
+#define COM_NEAR 10 // spaces that count as close
 
 static BOOL IsOpponent(s32 player, s32 other)
 {
@@ -500,17 +549,318 @@ static BOOL IsOpponent(s32 player, s32 other)
     return !(GWTeamGet() && BoardPlayerSameTeamFind(player) == other);
 }
 
-static s32 BestOpponentGet(s32 player, BOOL needItems)
+static BOOL ItemInList(s32 item, const s8 *list)
 {
-    s32 best = -1;
+    while (*list != BOARD_ITEM_NONE) {
+        if (item == *list++) {
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
+static s32 ItemListCount(s32 player, const s8 *list)
+{
+    s32 count = 0;
+    s32 i;
+
+    for (i = 0; i < 3; i++) {
+        if (GWPlayer[player].items[i] != BOARD_ITEM_NONE && ItemInList(GWPlayer[player].items[i], list)) {
+            count++;
+        }
+    }
+    return count;
+}
+
+static s32 ItemCount(s32 player, s32 item)
+{
+    s8 list[2] = { item, BOARD_ITEM_NONE };
+
+    return ItemListCount(player, list);
+}
+
+static BOOL OpponentHasAny(s32 player, const s8 *list)
+{
     s32 i;
 
     for (i = 0; i < 4; i++) {
-        if (!IsOpponent(player, i) || (needItems && BoardPlayerItemCount(i) == 0)) {
+        if (IsOpponent(player, i) && ItemListCount(i, list)) {
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
+// Someone could take the player's items.
+static BOOL ThiefCheck(s32 player)
+{
+    static const s8 thief[] = { DX_ITEM_BARTER_BOX, DX_ITEM_PLUNDER_CHEST, BOARD_ITEM_NONE };
+
+    return OpponentHasAny(player, thief);
+}
+
+static BOOL LastTurnCheck(void)
+{
+    return GWSystem.turn >= GWSystem.max_turn;
+}
+
+static s32 RandomOpponentGet(s32 player)
+{
+    s32 target;
+
+    do {
+        target = BoardRandMod(4);
+    } while (!IsOpponent(player, target));
+    return target;
+}
+
+// Position in the character's own item ranking from the disc, 0 is the favorite. -1 if the character has no opinion.
+s32 BoardDXComPreferRankGet(s32 player, s32 item)
+{
+    const s8 *prefer = (const s8 *)GetDolTextData(DX_ADDR_COM_PREFER) + GWPlayer[player].character * DX_COM_PREFER_STRIDE;
+    s32 i;
+
+    for (i = 0; i < DX_COM_PREFER_STRIDE; i++) {
+        if (prefer[i] == item) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static s32 ReverseLinksGet(s32 space, s16 *links);
+
+// Looks for the Star (or Boo) within reach walking backwards.
+static BOOL ReverseReachCheck(s32 player, BOOL boo)
+{
+    s16 frontier[2][32];
+    u8 seen[256];
+    s32 num = 1;
+    s32 step, i, j;
+    s32 star = BoardSpaceStarGetCurr();
+
+    memset(seen, 0, sizeof(seen));
+    frontier[0][0] = GWPlayer[player].space_curr;
+    seen[GWPlayer[player].space_curr & 0xFF] = TRUE;
+    for (step = 0; step < COM_NEAR && num > 0; step++) {
+        s16 *from = frontier[step & 1];
+        s16 *to = frontier[(step + 1) & 1];
+        s32 next = 0;
+
+        for (i = 0; i < num; i++) {
+            s16 links[3];
+            s32 count = ReverseLinksGet(from[i], links);
+
+            for (j = 0; j < count; j++) {
+                if (seen[links[j] & 0xFF] || next >= 32) {
+                    continue;
+                }
+                seen[links[j] & 0xFF] = TRUE;
+                if (boo ? (BoardSpaceFlagGet(0, links[j]) & 0x08000000) != 0 : links[j] == star) {
+                    return TRUE;
+                }
+                to[next++] = links[j];
+            }
+        }
+        num = next;
+    }
+    return FALSE;
+}
+
+static s32 StarDistGet(s32 player)
+{
+    return BoardComPathShortcutLenGet(GWPlayer[player].space_curr, 8, 0);
+}
+
+// An opponent close to the Star, worth trading places with. -1 if there is none.
+static s32 StarNeighborGet(s32 player)
+{
+    s32 i;
+
+    for (i = 0; i < 4; i++) {
+        s32 dist = StarDistGet(i);
+
+        if (IsOpponent(player, i) && GWPlayer[i].space_curr != GWPlayer[player].space_curr && dist > 0 && dist <= COM_NEAR) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static BOOL StealWorthCheck(s32 player)
+{
+    static const s8 valuable[] = { BOARD_ITEM_SUPER_MEGA_MUSHROOM, BOARD_ITEM_SWAP_CARD, BOARD_ITEM_GADDLIGHT, BOARD_ITEM_BOOS_CRYSTAL_BALL,
+        BOARD_ITEM_MAGIC_LAMP, BOARD_ITEM_ITEM_BAG, DX_ITEM_GOLDEN_MUSHROOM, DX_ITEM_HIDDEN_BLOCK_CARD, DX_ITEM_BARTER_BOX,
+        DX_ITEM_SUPER_WARP_PIPE, DX_ITEM_CHANCE_CHARM, DX_ITEM_WACKY_WATCH, DX_ITEM_PLUNDER_CHEST, DX_ITEM_REVERSE_MUSHROOM, BOARD_ITEM_NONE };
+
+    return OpponentHasAny(player, valuable);
+}
+
+// Whether a CPU player wants to use an item right now.
+static BOOL ComUseCheck(s32 player, s32 item)
+{
+    static const s8 keep[] = { BOARD_ITEM_ITEM_BAG, DX_ITEM_DOUBLE_STAR_CARD, BOARD_ITEM_MAGIC_LAMP, BOARD_ITEM_BOOS_CRYSTAL_BALL,
+        DX_ITEM_GOLDEN_MUSHROOM, DX_ITEM_HIDDEN_BLOCK_CARD, DX_ITEM_SUPER_WARP_PIPE, BOARD_ITEM_NONE };
+    static const s8 aboveGaddlight[] = { DX_ITEM_SKELETON_KEY, DX_ITEM_REVERSE_MUSHROOM, DX_ITEM_BARTER_BOX, BOARD_ITEM_SWAP_CARD, DX_ITEM_DOUBLE_DIP,
+        DX_ITEM_WACKY_WATCH, DX_ITEM_CHANCE_CHARM, BOARD_ITEM_NONE };
+    static const s8 defensive[] = { BOARD_ITEM_BOWSER_SUIT, BOARD_ITEM_GADDLIGHT, BOARD_ITEM_NONE };
+    s32 coins = BoardPlayerCoinsGet(player);
+    s32 character = GWPlayer[player].character;
+    BOOL starFar = BoardComItemRuleCheck(player, item, BOARD_ITEM_MEGA_MUSHROOM);
+    BOOL starAffordable = BoardComItemRuleCheck(player, item, BOARD_ITEM_MAGIC_LAMP);
+    BOOL steal = BoardComItemRuleCheck(player, item, BOARD_ITEM_BOOS_CRYSTAL_BALL);
+    s32 i;
+
+    switch (item) {
+        case BOARD_ITEM_MEGA_MUSHROOM:
+        case BOARD_ITEM_SUPER_MEGA_MUSHROOM:
+        case DX_ITEM_FLY_GUY:
+        case DX_ITEM_SLOW_BLOCK:
+            return starFar;
+        case BOARD_ITEM_WARP_PIPE:
+        case DX_ITEM_WARP_BLOCK:
+            return coins >= 20 && starFar;
+        case BOARD_ITEM_MINI_MEGA_HAMMER:
+            return character == CHAR_WARIO || BoardComItemRuleCheck(player, item, item);
+        case BOARD_ITEM_SWAP_CARD:
+        case DX_ITEM_BARTER_BOX:
+        case DX_ITEM_GADDBRUSH:
+            return ItemListCount(player, keep) == 0 && StealWorthCheck(player);
+        case DX_ITEM_PLUNDER_CHEST:
+            return StealWorthCheck(player);
+        case BOARD_ITEM_GADDLIGHT: // only ever thrown away to make room, Luigi keeps all of his
+            i = ItemCount(player, item);
+            return character != CHAR_LUIGI && (i == 3 || (i == 2 && ItemListCount(player, aboveGaddlight)));
+        case BOARD_ITEM_BOWSER_SUIT:
+            if (character != CHAR_WARIO && ItemListCount(player, defensive) == 3) {
+                return starFar;
+            }
+            for (i = 0; i < 4; i++) {
+                s32 dist = BoardComPathLenGet(GWPlayer[player].space_curr, GWPlayer[i].space_curr);
+
+                if (IsOpponent(player, i) && dist > 0 && dist <= COM_NEAR) {
+                    return starFar;
+                }
+            }
+            return FALSE;
+        case BOARD_ITEM_BOOS_CRYSTAL_BALL:
+            if (BoardPlayerItemCount(player) == 1 && ThiefCheck(player)) {
+                return TRUE; // better used than stolen
+            }
+            return (coins >= 50 || LastTurnCheck()) && steal;
+        case BOARD_ITEM_MAGIC_LAMP:
+        case DX_ITEM_MYSTERY_SPHERE:
+            if (BoardPlayerItemCount(player) == 1 && ThiefCheck(player)) {
+                return TRUE;
+            }
+            return coins >= 20 ? starFar : starAffordable;
+        case DX_ITEM_BOWSER_PHONE: // with no coins to lose the CPU calls Bowser to itself
+            return coins == 0 || (coins > 15 && steal);
+        case DX_ITEM_MUSHROOM:
+        case DX_ITEM_GOLDEN_MUSHROOM:
+        case DX_ITEM_SPEED_BLOCK:
+            return starAffordable;
+        case DX_ITEM_CELLULAR_SHOPPER:
+            return coins >= 30 && !LastTurnCheck() && starFar;
+        case DX_ITEM_SUPER_WARP_PIPE:
+            i = StarDistGet(player);
+            return !(i > 0 && i <= COM_NEAR) && StarNeighborGet(player) != -1;
+        case DX_ITEM_CHANCE_CHARM:
+            return GWPlayer[player].rank != 0;
+        case DX_ITEM_WACKY_WATCH: // the leader ends the game early, the others drag it out
+            return GWPlayer[player].rank == 0 ? GWSystem.max_turn - GWSystem.turn >= 6 : LastTurnCheck();
+        case DX_ITEM_SKELETON_KEY: // throws a spare away
+            return ItemCount(player, item) >= 2;
+        case DX_ITEM_DOUBLE_DIP:
+            return BoardPlayerItemCount(player) == 3 && coins >= 30 && !LastTurnCheck() && starFar;
+        case DX_ITEM_REVERSE_MUSHROOM:
+            return (ReverseReachCheck(player, TRUE) && starFar) || (ReverseReachCheck(player, FALSE) && starAffordable);
+        case DX_ITEM_DUELING_SWORDS:
+            return (coins >= 50 || LastTurnCheck()) && steal;
+        case DX_ITEM_DOUBLE_STAR_CARD:
+            return FALSE;
+        default:
+            // Item Bag, Hidden Block Card, Plus and Minus Blocks, Poison Mushrooms
+            return BoardDXItemCheck(item) || item == BOARD_ITEM_ITEM_BAG || BoardComItemRuleCheck(player, item, item);
+    }
+}
+
+s32 BoardDXComUseItemGet(s32 player)
+{
+    static const s8 thiefOrder[] = { DX_ITEM_PLUNDER_CHEST, DX_ITEM_BARTER_BOX, DX_ITEM_GADDBRUSH, BOARD_ITEM_SWAP_CARD };
+    s32 testBoard, testItem;
+    const char *env = getenv("PARTYBOARD_DX_TEST");
+    s32 best = BOARD_ITEM_NONE;
+    s32 bestRank = 1000;
+    BOOL steal = FALSE;
+    s32 i;
+
+    if (env && !getenv("PARTYBOARD_DX_TEST_COM") && sscanf(env, "%d,%d", &testBoard, &testItem) == 2 && BoardDXItemCheck(testItem)
+        && testItem != DX_ITEM_DOUBLE_STAR_CARD && BoardPlayerItemFind(player, testItem) != -1) {
+        return testItem; // test mode always tries the item out
+    }
+    for (i = 0; i < 3; i++) {
+        s32 item = GWPlayer[player].items[i];
+        s32 rank;
+
+        if (item == BOARD_ITEM_NONE || !ComUseCheck(player, item)) {
             continue;
         }
-        if (best == -1 || PlayerScore(i) > PlayerScore(best)) {
-            best = i;
+        if (item == DX_ITEM_PLUNDER_CHEST || item == DX_ITEM_BARTER_BOX || item == DX_ITEM_GADDBRUSH || item == BOARD_ITEM_SWAP_CARD) {
+            steal = TRUE;
+        }
+        rank = BoardDXComPreferRankGet(player, item);
+        if (rank == -1) {
+            rank = DX_COM_PREFER_STRIDE;
+        }
+        if (rank < bestRank) {
+            best = item;
+            bestRank = rank;
+        }
+    }
+    if (best == BOARD_ITEM_NONE) {
+        return best;
+    }
+    // Double Dip goes first when the bag is full, then anything that can take a valuable item.
+    if (BoardPlayerItemCount(player) == 3 && BoardPlayerItemFind(player, DX_ITEM_DOUBLE_DIP) != -1) {
+        return DX_ITEM_DOUBLE_DIP;
+    }
+    if (steal && BoardPlayerItemFind(player, BOARD_ITEM_MAGIC_LAMP) == -1) {
+        for (i = 0; i < ARRAY_COUNT(thiefOrder); i++) {
+            if (BoardPlayerItemFind(player, thiefOrder[i]) != -1) {
+                return thiefOrder[i];
+            }
+        }
+    }
+    return best;
+}
+
+// Who to rob: the owner of the best thing around.
+static s32 StealTargetGet(s32 player)
+{
+    static const s8 tier[][5] = {
+        { BOARD_ITEM_MAGIC_LAMP, BOARD_ITEM_NONE },
+        { BOARD_ITEM_GADDLIGHT, BOARD_ITEM_NONE }, // only from the leader
+        { DX_ITEM_HIDDEN_BLOCK_CARD, DX_ITEM_BARTER_BOX, DX_ITEM_SUPER_WARP_PIPE, DX_ITEM_CHANCE_CHARM, BOARD_ITEM_NONE },
+        { BOARD_ITEM_ITEM_BAG, BOARD_ITEM_NONE },
+        { BOARD_ITEM_BOOS_CRYSTAL_BALL, BOARD_ITEM_NONE },
+        { DX_ITEM_GOLDEN_MUSHROOM, BOARD_ITEM_GADDLIGHT, BOARD_ITEM_NONE },
+        { BOARD_ITEM_SWAP_CARD, DX_ITEM_PLUNDER_CHEST, DX_ITEM_REVERSE_MUSHROOM, BOARD_ITEM_NONE },
+        { DX_ITEM_WACKY_WATCH, BOARD_ITEM_SUPER_MEGA_MUSHROOM, BOARD_ITEM_NONE },
+    };
+    s32 best = -1;
+    s32 i, j;
+
+    for (i = 0; i < ARRAY_COUNT(tier); i++) {
+        for (j = 0; j < 4; j++) {
+            if (IsOpponent(player, j) && ItemListCount(j, tier[i]) && (i != 1 || GWPlayer[j].rank == 0)) {
+                return j;
+            }
+        }
+    }
+    for (j = 0; j < 4; j++) {
+        if (IsOpponent(player, j) && (best == -1 || BoardPlayerItemCount(j) > BoardPlayerItemCount(best))) {
+            best = j;
         }
     }
     return best;
@@ -522,91 +872,202 @@ s32 BoardDXComTargetGet(s32 player, s32 item)
 
     switch (item) {
         case DX_ITEM_SPEED_BLOCK:
+        case DX_ITEM_REVERSE_MUSHROOM:
             return player;
+        case DX_ITEM_BOWSER_PHONE:
+            return BoardPlayerCoinsGet(player) == 0 ? player : RandomOpponentGet(player);
         case DX_ITEM_BARTER_BOX:
         case DX_ITEM_PLUNDER_CHEST:
-            target = BestOpponentGet(player, TRUE);
-            break;
+            return StealTargetGet(player);
+        case DX_ITEM_SUPER_WARP_PIPE:
+            target = StarNeighborGet(player);
+            return target != -1 ? target : RandomOpponentGet(player);
         default:
-            target = BestOpponentGet(player, FALSE);
-            break;
+            return RandomOpponentGet(player);
     }
-    if (target == -1) {
-        target = (player + 1) % 4;
-    }
-    return target;
 }
 
+// Slow Block: the first worthwhile space ahead decides the roll.
+s32 BoardDXComSlowPick(s32 player)
+{
+    s32 space = GWPlayer[player].space_curr;
+    s32 roll = 1;
+    s32 i;
+
+    for (i = 0; i < 20 && roll < 5; i++) {
+        BoardSpace *ptr = BoardSpaceGet(0, space);
+        s32 type;
+
+        if (ptr->link_cnt == 0) {
+            break;
+        }
+        space = ptr->link[0];
+        type = BoardSpaceTypeGet(0, space);
+        if (type == 0) {
+            continue; // not a space players can stop on
+        }
+        if ((type >= 4 && type <= 8) || space == BoardSpaceStarGetCurr()) {
+            break;
+        }
+        roll++;
+    }
+    return roll;
+}
+
+// How much a CPU player wants an item in the shop. 0 or less means no.
 s32 BoardDXComItemWeightGet(s32 player, s32 item)
 {
-    static const s8 weight[DX_ITEM_END - DX_ITEM_FIRST] = {
-        6, 5, 7, 9, 0, 8, 8, 6, 2, 7, 6, 0, 4, 5, 7, 5, 6, 3, 5, 7, 5, 4, 6, 6, 9,
-    };
-    return weight[item - DX_ITEM_FIRST];
-}
-
-static s32 ComUseWeightGet(s32 player, s32 item)
-{
-    s32 turnsLeft = GWSystem.max_turn - GWSystem.turn;
-    s32 own = BoardPlayerItemCount(player);
+    // Stars that are quickest to reach through a locked pipe.
+    static const u8 gateStar[6][2] = { { 0x70 }, { 0 }, { 0x76, 0x46 }, { 0x13 }, { 0 }, { 0x60, 0x2F } };
+    static const s8 swapKeep[] = { BOARD_ITEM_SWAP_CARD, BOARD_ITEM_GADDLIGHT, BOARD_ITEM_MAGIC_LAMP, BOARD_ITEM_NONE };
+    static const s8 prey[] = { BOARD_ITEM_MAGIC_LAMP, BOARD_ITEM_BOOS_CRYSTAL_BALL, BOARD_ITEM_NONE };
+    s32 coins = BoardPlayerCoinsGet(player);
+    s32 character = GWPlayer[player].character;
+    s32 board = GWBoardGet();
+    s32 rank = BoardDXComPreferRankGet(player, item);
+    s32 weight = rank == -1 ? 0 : DX_COM_PREFER_STRIDE - rank;
+    s32 star;
     s32 i;
 
     switch (item) {
-        case DX_ITEM_SKELETON_KEY:
-        case DX_ITEM_DOUBLE_STAR_CARD:
-            return 0;
-        case DX_ITEM_CELLULAR_SHOPPER:
-            return BoardPlayerCoinsGet(player) >= 15 && turnsLeft > 0 ? 4 : 0;
         case DX_ITEM_BARTER_BOX:
-        case DX_ITEM_GADDBRUSH:
+        case DX_ITEM_SUPER_WARP_PIPE:
+        case DX_ITEM_CHANCE_CHARM:
+        case DX_ITEM_DOUBLE_STAR_CARD:
+            return coins < 50 ? 0 : weight;
+        case DX_ITEM_WACKY_WATCH:
+            return coins < 140 ? 0 : weight;
+        case DX_ITEM_PLUNDER_CHEST:
+            if (OpponentHasAny(player, prey)) {
+                return 59;
+            }
             for (i = 0; i < 4; i++) {
-                if (IsOpponent(player, i) && BoardPlayerItemCount(i) >= own) {
-                    return 8;
+                if (IsOpponent(player, i) && GWPlayer[i].rank == 0 && ItemCount(i, BOARD_ITEM_GADDLIGHT)) {
+                    return 59;
                 }
             }
-            return 0;
-        case DX_ITEM_PLUNDER_CHEST:
-            return BestOpponentGet(player, TRUE) != -1 ? 7 : 0;
-        case DX_ITEM_WACKY_WATCH:
-            return turnsLeft > 5 && GWPlayer[player].rank == 0 ? 5 : 0;
-        case DX_ITEM_DOUBLE_DIP:
-            return own >= 2 ? 10 : 0;
-        case DX_ITEM_CHANCE_CHARM:
-            return GWPlayer[player].rank != 0 ? 6 : 0;
-        case DX_ITEM_DUELING_SWORDS:
-            return BoardPlayerCoinsGet(player) >= 10 ? 5 : 0;
-        case DX_ITEM_REVERSE_MUSHROOM:
-        case DX_ITEM_SLOW_BLOCK:
-            return 2;
+            return weight;
+        case BOARD_ITEM_MAGIC_LAMP:
+            return BoardPlayerItemCount(player) == 0 && ThiefCheck(player) ? 0 : 60;
+        case BOARD_ITEM_GADDLIGHT:
+            return character != CHAR_LUIGI && ItemCount(player, item) ? 0 : weight;
+        case DX_ITEM_SKELETON_KEY:
+            if (ItemCount(player, item)) {
+                return 0;
+            }
+            star = BoardSpaceStarGetCurr();
+            if (board >= 0 && board < 6 && star != 0 && (gateStar[board][0] == star || gateStar[board][1] == star)) {
+                return 53;
+            }
+            return weight;
+        case BOARD_ITEM_SWAP_CARD:
+            return ItemListCount(player, swapKeep) ? 0 : weight;
+        case BOARD_ITEM_ITEM_BAG:
+            if (character == CHAR_WARIO) {
+                return 0;
+            }
+            if (BoardPlayerItemCount(player) == 0 || (character == CHAR_DK && coins > 77 && BoardPlayerItemCount(player) == 1)) {
+                return 48;
+            }
+            return weight;
+        case DX_ITEM_CELLULAR_SHOPPER:
+            return dxRemoteEvent ? 0 : weight; // already on the phone with one
+        case BOARD_ITEM_BOOS_CRYSTAL_BALL:
+            if (coins < 65) {
+                return weight;
+            }
+            if (ThiefCheck(player)) {
+                return 0;
+            }
+            return character == CHAR_WALUIGI ? 70 : 54;
+        default:
+            return weight;
     }
-    return BoardDXComItemWeightGet(player, item);
 }
 
-s32 BoardDXComUseItemGet(s32 player)
+// Boo: whether a Star can be taken, or every owner is protected by a Gaddlight.
+BOOL BoardDXComStarStealCheck(s32 player)
 {
-    s32 testBoard, testItem;
-    const char *env = getenv("PARTYBOARD_DX_TEST");
-    s32 best = BOARD_ITEM_NONE;
-    s32 bestWeight = 0;
     s32 i;
 
-    if (env && sscanf(env, "%d,%d", &testBoard, &testItem) == 2 && BoardDXItemCheck(testItem) && testItem != DX_ITEM_DOUBLE_STAR_CARD && BoardPlayerItemFind(player, testItem) != -1) {
-        return testItem; // test mode always tries the item out
+    for (i = 0; i < 4; i++) {
+        if (IsOpponent(player, i) && GWStarsGet(i) > 0 && !ItemCount(i, BOARD_ITEM_GADDLIGHT)) {
+            return TRUE;
+        }
     }
-    for (i = 0; i < 3; i++) {
-        s32 item = GWPlayer[player].items[i];
-        s32 weight;
+    return FALSE;
+}
 
-        if (!BoardDXItemCheck(item)) {
+// Boo: when only after coins, CPU players go for the richest player even through a Gaddlight if that player leads.
+BOOL BoardDXComGaddlightAvoidCheck(s32 player, BOOL star)
+{
+    s32 rich = -1;
+    s32 i;
+
+    if (star) {
+        return TRUE;
+    }
+    for (i = 0; i < 4; i++) {
+        if (IsOpponent(player, i) && (rich == -1 || BoardPlayerCoinsGet(i) > BoardPlayerCoinsGet(rich))) {
+            rich = i;
+        }
+    }
+    return GWPlayer[rich].rank != 0;
+}
+
+// ---------------------------------------------------------------- hidden blocks
+// DX hides three blocks at a time: one with coins, one with a Star and one with an item.
+
+static void BlockPosUpdate(void)
+{
+    s32 i, tries;
+
+    for (i = 0; i < 3; i++) {
+        if (blockSpace[i] != 0) {
             continue;
         }
-        weight = ComUseWeightGet(player, item);
-        if (weight > bestWeight) {
-            best = item;
-            bestWeight = weight;
+        for (tries = 0; tries < 1000; tries++) {
+            s32 space = BoardRandMod(BoardSpaceCountGet(0)) + 1;
+
+            if (BoardSpaceTypeGet(0, space) == 1 && space != blockSpace[0] && space != blockSpace[1] && space != blockSpace[2]
+                && space != blockSpaceLast) {
+                blockSpace[i] = space;
+                break;
+            }
         }
     }
-    return best;
+}
+
+// What the hidden block on a space holds. The block is used up by this.
+s32 BoardDXBlockTake(s32 space)
+{
+    const char *env = getenv("PARTYBOARD_DX_TEST_BLOCK");
+    s32 i;
+
+    if (env) {
+        return atoi(env);
+    }
+    for (i = 0; i < 3; i++) {
+        if (blockSpace[i] == space) {
+            blockSpace[i] = 0;
+            blockSpaceLast = space;
+            return DX_BLOCK_COINS + i;
+        }
+    }
+    return DX_BLOCK_NONE;
+}
+
+s32 BoardDXBlockItemPick(void)
+{
+    const u8 *odds = GetDolTextData(DX_ADDR_BLOCK_ODDS);
+    s32 weight[DX_ITEM_END];
+    s32 i;
+
+    for (i = 0; i < DX_ITEM_END; i++) {
+        weight[i] = odds[i];
+    }
+    i = WeightedPick(weight);
+    return i < 0 ? DX_ITEM_SKELETON_KEY : i;
 }
 
 // ---------------------------------------------------------------- turn flow
@@ -642,6 +1103,7 @@ void BoardDXRollStart(s32 player)
     if (!BoardDXCheck()) {
         return;
     }
+    BlockPosUpdate();
     if (dxStatus[player].doubleDip > 0 || prev == BOARD_ITEM_ITEM_BAG || prev == DX_ITEM_GADDBRUSH) {
         BoardItemPrevSet(BOARD_ITEM_NONE);
     }
@@ -710,7 +1172,12 @@ static BOOL KeyPromptExec(s32 player, s32 messAsk, s32 messYes, s32 messNo)
     BoardPlayerIdleSet(player);
     while (1) {
         BoardWinCreateChoice(1, DX_MESS(messAsk), 1, 0);
-        BoardWinPlayerSet(player);
+        if (GWPlayer[player].com) {
+            BoardComKeySetLeft();
+        }
+        else {
+            BoardWinPlayerSet(player);
+        }
         BoardWinWait();
         choice = BoardWinChoiceGet();
         BoardWinKill();
@@ -734,8 +1201,10 @@ static BOOL KeyPromptExec(s32 player, s32 messAsk, s32 messYes, s32 messNo)
 
 static BOOL KeyUsableCheck(s32 player)
 {
-    // CPU players never open gates yet.
-    return BoardDXCheck() && !GWPlayer[player].com && !dxStatus[player].skeleton && !dxStatus[player].reverse && BoardPlayerSizeGet(player) == 0
+    if (GWPlayer[player].com && GWBoardGet() == BOARD_ID_MAIN6 && GWPlayer[player].space_curr == 0x66 && BoardSpaceStarGetCurr() == 0x60) {
+        return FALSE; // this pipe leads away from the Star
+    }
+    return BoardDXCheck() && !dxStatus[player].skeleton && !dxStatus[player].reverse && BoardPlayerSizeGet(player) == 0
         && !GWPlayer[player].bowser_suit && BoardPlayerItemFind(player, DX_ITEM_SKELETON_KEY) != -1;
 }
 
@@ -801,42 +1270,54 @@ static const ReverseFix reverseFixTbl[] = {
     { 5, 0x64, 0, 0, { 0x0B } }, { 5, 0x7A, 0x01, 0, { 0 } }, { 5, 0x7A, 0, 0, { 0x29 } },
 };
 
+// Fills links with the spaces that lead to a space and returns their number.
+static s32 ReverseLinksGet(s32 space, s16 *links)
+{
+    s32 count = 0;
+    s32 i;
+
+    for (i = 0; i < ARRAY_COUNT(reverseFixTbl); i++) {
+        const ReverseFix *fix = &reverseFixTbl[i];
+
+        if (fix->board != GWBoardGet() || fix->space != space || (GWSystem.board_data[0] & fix->mask) != fix->value) {
+            continue;
+        }
+        while (count < 2 && fix->link[count] != 0) {
+            links[count] = fix->link[count];
+            count++;
+        }
+        return count;
+    }
+    for (i = 1; i <= BoardSpaceCountGet(0) && count < 3; i++) {
+        BoardSpace *other = BoardSpaceGet(0, i);
+
+        if (other->link_cnt > 0 && other->link[0] == space) {
+            links[count++] = i;
+        }
+    }
+    return count;
+}
+
 // While reversed, a player walks along a copy of the space whose links point back to where players come from.
 BoardSpace *BoardDXJunctionSpaceGet(s32 player, BoardSpace *space)
 {
     static BoardSpace reversed;
     s32 curr = GWPlayer[player].space_curr;
-    s32 count = 0;
+    s16 links[3];
+    s32 count;
     s32 i;
 
     if (!dxStatus[player].reverse || space != BoardSpaceGet(0, curr)) {
         return space;
     }
-    reversed = *space;
-    for (i = 0; i < ARRAY_COUNT(reverseFixTbl); i++) {
-        const ReverseFix *fix = &reverseFixTbl[i];
-
-        if (fix->board != GWBoardGet() || fix->space != curr || (GWSystem.board_data[0] & fix->mask) != fix->value) {
-            continue;
-        }
-        while (count < 2 && fix->link[count] != 0) {
-            reversed.link[count] = fix->link[count];
-            count++;
-        }
-        break;
-    }
-    if (i == ARRAY_COUNT(reverseFixTbl)) {
-        for (i = 1; i <= BoardSpaceCountGet(0) && count < 3; i++) {
-            BoardSpace *other = BoardSpaceGet(0, i);
-
-            if (other->link_cnt > 0 && other->link[0] == curr) {
-                reversed.link[count++] = i;
-            }
-        }
-    }
+    count = ReverseLinksGet(curr, links);
     if (count == 0) {
         dxStatus[player].reverse = DX_EFFECT_OFF;
         return space;
+    }
+    reversed = *space;
+    for (i = 0; i < count; i++) {
+        reversed.link[i] = links[i];
     }
     reversed.link_cnt = count;
     return &reversed;
@@ -844,14 +1325,6 @@ BoardSpace *BoardDXJunctionSpaceGet(s32 player, BoardSpace *space)
 
 // ---------------------------------------------------------------- Dueling Swords
 
-static struct {
-    s8 active;
-    s8 player;
-    s8 rival;
-    s16 coins[2];
-    s8 stars[2];
-    PlayerConfig config[4];
-} duel;
 
 static BOOL DuelStarCheck(s32 player, s32 rival)
 {
@@ -915,12 +1388,14 @@ static void DuelPay(s32 player, s32 coins, s32 stars, s32 dir)
     }
 }
 
-// Lets the player set up the duel. Returns FALSE if nobody can be challenged.
-static BOOL DuelSetup(s32 player)
+// Lets the player set up the duel, against anyone or only those on the same space. Returns FALSE if nobody can be challenged.
+static BOOL DuelSetup(s32 player, BOOL sameSpace)
 {
     static char betStr[2][4];
     BOOL enabled[4];
     BOOL any = FALSE;
+    BOOL single;
+    s32 count = 0;
     s32 step = 0;
     s32 rival = -1;
     s32 choice;
@@ -930,7 +1405,14 @@ static BOOL DuelSetup(s32 player)
     memset(&duel, 0, sizeof(duel));
     for (i = 0; i < 4; i++) {
         enabled[i] = IsOpponent(player, i) && (DuelStarCheck(player, i) || DuelCoinCheck(player, i));
+        if (sameSpace && GWPlayer[i].space_curr != GWPlayer[player].space_curr) {
+            enabled[i] = FALSE;
+        }
         any |= enabled[i];
+        count += enabled[i];
+        if (enabled[i]) {
+            rival = i;
+        }
     }
     dxPortrait = DX_PORTRAIT_DUEL;
     if (!any) {
@@ -942,11 +1424,20 @@ static BOOL DuelSetup(s32 player)
     BoardMusStart(0, 4, 127, 0);
     HuAudFXPlay(54);
     BoardDXWinExec(DX_MESS(0x84), player);
+    single = sameSpace && count == 1; // no need to ask who
     while (step < 3) {
         BOOL option[4];
 
-        if (step == 0) {
-            rival = DuelChoiceExec(player, 0x9A, enabled, 4, BoardDXComTargetGet(player, DX_ITEM_DUELING_SWORDS), NULL);
+        if (step == 0 && single) {
+            step = 1;
+        }
+        else if (step == 0) {
+            s32 pick;
+
+            do {
+                pick = BoardRandMod(4);
+            } while (!enabled[pick]);
+            rival = DuelChoiceExec(player, 0x9A, enabled, 4, pick, NULL);
             if (rival < 0) {
                 continue;
             }
@@ -957,6 +1448,9 @@ static BOOL DuelSetup(s32 player)
             option[1] = DuelStarCheck(player, rival);
             choice = DuelChoiceExec(player, 0x86, option, 2, option[1] ? 1 : 0, NULL);
             step = choice < 0 ? 0 : choice == 0 ? 2 : 4;
+            if (step == 4 && !option[1]) {
+                step = 1;
+            }
         }
         else if (step == 2) { // coins against coins
             max = BoardPlayerCoinsGet(player);
@@ -1003,13 +1497,13 @@ static BOOL DuelSetup(s32 player)
     return TRUE;
 }
 
-void BoardDXDuelExec(s32 player)
+static void DuelStart(s32 player, BOOL sameSpace)
 {
     static s8 played[5]; // each duel minigame comes up once before any repeats
     s32 game;
     s32 i;
 
-    if (!DuelSetup(player)) {
+    if (!DuelSetup(player, sameSpace)) {
         return;
     }
     memcpy(duel.config, GWPlayerCfg, sizeof(duel.config));
@@ -1028,7 +1522,10 @@ void BoardDXDuelExec(s32 player)
     played[game] = 1;
 
     duel.active = 1;
-    BoardDXResumeSet(player);
+    duel.turnEnd = sameSpace;
+    if (!sameSpace) {
+        BoardDXResumeSet(player);
+    }
     BoardAudSeqFadeOut(0, 1000);
     _SetFlag(FLAG_ID_MAKE(1, 14));
     WipeColorSet(255, 255, 255);
@@ -1044,6 +1541,37 @@ void BoardDXDuelExec(s32 player)
     OSReport("DX duel: %d vs %d, minigame %d\n", duel.player, duel.rival, 445 + game);
     BoardNextOvlSet(DLL_instdll);
     HuPrcSleep(-1);
+}
+
+void BoardDXDuelExec(s32 player)
+{
+    DuelStart(player, FALSE);
+}
+
+// In the last five turns, ending a turn on somebody else's space starts a duel.
+void BoardDXTurnEndDuelExec(s32 player)
+{
+    static const s8 skip[] = { DX_ITEM_CHANCE_CHARM, DX_ITEM_DUELING_SWORDS, BOARD_ITEM_NONE };
+    s32 i;
+
+    if (duel.turnEnd) { // just back from one
+        duel.turnEnd = FALSE;
+        return;
+    }
+    if (!BoardDXCheck() || GWBoardGet() > BOARD_ID_MAIN6 || !BoardDXLast5Check() || ItemInList(BoardItemPrevGet(), skip)) {
+        return;
+    }
+    for (i = 0; i < 4; i++) {
+        if (IsOpponent(player, i) && GWPlayer[i].space_curr == GWPlayer[player].space_curr) {
+            break;
+        }
+    }
+    if (i == 4) {
+        return;
+    }
+    OSReport("DX duel: player %d shares space %d\n", player, GWPlayer[player].space_curr);
+    DuelStart(player, TRUE);
+    BoardMusStartBoard(); // only gets here if the duel was not possible
 }
 
 // Runs when the board reloads after the duel minigame. Returns FALSE if no duel was on.

@@ -1,4 +1,5 @@
 #include "types.h"
+#include "game/board/dx.h"
 #include "game/board/lottery.h"
 #include "game/audio.h"
 #include "game/board/audio.h"
@@ -1127,6 +1128,10 @@ static void ExecScratch(void)
     if (GWPlayer[temp_curr].com) {
         comLotteryType = BoardRandMod(4);
         comLotteryWinType = BoardRandMod(3);
+        if (BoardDXCheck()) { // CPU players only look at the better half of the tickets
+            comLotteryWinType = BoardRandMod(2);
+            comLotteryType = BoardRandMod(3);
+        }
     }
     BoardWinCreate(2, lotteryMessBase + 9, BoardWinPortraitGet());
     BoardWinWait();
@@ -1677,6 +1682,10 @@ static void ExecItemPrize(void)
     var_r28 = (BoardRandFloat() < 0.5f) ? 1 : 0;
     memset(coinMdl, 0, sizeof(coinMdl));
     var_r31 = &coinMdl[0];
+    if (BoardDXCheck()) { // always an Item Bag
+        spC[var_r28] = BoardItemModelGet(BOARD_ITEM_ITEM_BAG);
+        sp8[var_r28] = BOARD_ITEM_ITEM_BAG;
+    }
     *var_r31 = BoardModelCreate(spC[var_r28], NULL, 0);
     var_f30 = BoardPlayerRotYGet(temp_r29);
     BoardModelRotYSet(*var_r31, var_f30);

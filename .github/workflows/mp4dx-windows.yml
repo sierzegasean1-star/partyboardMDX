@@ -10,6 +10,11 @@ on:
 permissions:
   contents: read
 
+# Only the newest push gets published.
+concurrency:
+  group: mp4dx-windows
+  cancel-in-progress: true
+
 env:
   RUSTC_WRAPPER: "sccache"
 
@@ -46,12 +51,60 @@ jobs:
       - name: Build
         run: cmake --build --preset x-windows-ci-msvc -- -k 0
 
+      - name: Collect files
+        run: |
+          New-Item -ItemType Directory dist, release | Out-Null
+          Copy-Item build/install/*.exe, build/install/*.dll dist
+          Copy-Item build/install/res dist/res -Recurse
+          Copy-Item "platforms/windows/Play MP4DX.bat" dist
+          Set-Content dist/build.txt $env:GITHUB_SHA
+          Compress-Archive dist/* release/MP4DX-Windows.zip
+          $sum = (Get-FileHash release/MP4DX-Windows.zip -Algorithm SHA256).Hash
+          Set-Content release/latest.txt "$env:GITHUB_SHA $sum"
+
+      - name: Test the updater
+        run: ./platforms/windows/test-updater.ps1 "$pwd\dist" "$pwd\release"
+
       - name: Upload game
         uses: actions/upload-artifact@v7
         with:
           name: MP4DX-Windows
           if-no-files-found: error
-          path: |
-            build/install/*.exe
-            build/install/*.dll
-            build/install/res/
+          path: dist/
+
+      - name: Upload release files
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-files
+          if-no-files-found: error
+          retention-days: 3
+          path: release/
+
+  # "Play MP4DX.bat" gets its updates from this release.
+  publish:
+    name: Publish
+    needs: windows
+    if: github.ref == 'refs/heads/mp4dx'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: release-files
+          path: release
+
+      - name: Update the release
+        run: |
+          printf 'The newest Windows build of the MP4DX native port (%s).\n\nUnzip it and start the game with **Play MP4DX.bat**, which keeps itself up to date. You need your own Mario Party 4 DX (2.0.3) disc image, no game files are included.\n' "${GITHUB_SHA::8}" > notes.md
+          if gh release view mp4dx-latest >/dev/null 2>&1; then
+            gh release edit mp4dx-latest --target "$GITHUB_SHA" --notes-file notes.md
+          else
+            gh release create mp4dx-latest --prerelease --target "$GITHUB_SHA" --title "MP4DX latest build" --notes-file notes.md
+          fi
+          # latest.txt goes last: it is what tells players a new build is there
+          gh release upload mp4dx-latest release/MP4DX-Windows.zip --clobber
+          gh release upload mp4dx-latest release/latest.txt --clobber

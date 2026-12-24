@@ -1813,7 +1813,7 @@ static void ExecItemBooBall(void)
                 BoardWinChoiceDisable(0);
             }
             if (GWPlayer[currItemRestore].com) {
-                if (var_r28 != 0 && BoardPlayerCoinsGet(currItemRestore) >= 50) {
+                if (var_r28 != 0 && BoardPlayerCoinsGet(currItemRestore) >= 50 && (!BoardDXCheck() || var_r26 == 0 || BoardDXComStarStealCheck(currItemRestore))) {
                     BoardComKeySetDown();
                 }
                 else {
@@ -3045,7 +3045,7 @@ static void ExecItemDX(void)
             DXEffectSound(target);
             break;
         case DX_ITEM_SLOW_BLOCK:
-            i = DXChoiceExec(MAKE_MESSID(0x37, 0x7B), FALSE, BoardRandMod(5)) + 1;
+            i = DXChoiceExec(MAKE_MESSID(0x37, 0x7B), FALSE, BoardDXComSlowPick(player) - 1) + 1;
             BoardDXStatusCancelBad(player);
             status->speed = DX_EFFECT_OFF;
             status->slow = i;
@@ -3148,7 +3148,7 @@ static void ExecItemDX(void)
             dxPortrait = DX_PORTRAIT_KEY;
             BoardWinCreateChoice(1, MAKE_MESSID(0x37, 0x80), 1, 1);
             if (GWPlayer[player].com) {
-                BoardComKeySetDown();
+                BoardComKeySetLeft();
             }
             else {
                 BoardWinPlayerSet(player);

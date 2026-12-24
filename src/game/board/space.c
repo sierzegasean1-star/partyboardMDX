@@ -705,6 +705,12 @@ s32 BoardSpaceBlockExec(s32 player, s32 space)
     if (space == GWSystem.block_pos) {
         event_exec = 1;
     }
+    if (BoardDXCheck()) {
+        s32 type = BoardDXBlockTake(space);
+
+        event_exec = type != DX_BLOCK_NONE;
+        BoardDXBlockTypeSet(type);
+    }
     if (!GWBonusStarGet() && GWPartyGet() == 1 && !_CheckFlag(FLAG_ID_MAKE(1, 11))) {
         event_exec = 0;
     }

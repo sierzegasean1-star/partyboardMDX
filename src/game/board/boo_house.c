@@ -1,4 +1,5 @@
 #include "game/audio.h"
+#include "game/board/dx.h"
 #include "game/board/boo_house.h"
 #include "game/board/audio.h"
 #include "game/board/boo.h"
@@ -350,7 +351,7 @@ static void PickComStealType(s32 arg0)
             var_r28 += GWStarsGet(var_r31);
         }
     }
-    if (BoardPlayerCoinsGet(arg0) >= 0x32) {
+    if (BoardPlayerCoinsGet(arg0) >= 0x32 && (!BoardDXCheck() || var_r30 == 0 || BoardDXComStarStealCheck(arg0))) {
         for (var_r31 = 0; var_r31 < 4; var_r31++) {
             if ((var_r31 != arg0) && (GWStarsGet(var_r31) != 0) && (((s32)GWSystem.team == 0) || (var_r31 != BoardPlayerSameTeamFind(arg0)))) {
                 if (var_r30 != 0) {
@@ -791,6 +792,10 @@ s32 BoardBooComUseCheck(s32 arg0)
             break;
     }
 
+    if (BoardDXCheck()) {
+        // With enough coins for a Star Gaddlights are respected, otherwise it is worth making someone burn theirs.
+        var_r30 = var_r24 >= 50 ? 0 : 100;
+    }
     for (var_r31 = 0; var_r31 < 4; var_r31++) {
         if (var_r31 != arg0) {
             if ((s32)GWSystem.team == 0 || var_r31 != BoardPlayerSameTeamFind(arg0)) {

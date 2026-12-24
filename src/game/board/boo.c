@@ -1,3 +1,4 @@
+#include "game/board/dx.h"
 #include "game/board/boo.h"
 #include "game/audio.h"
 #include "game/chrman.h"
@@ -340,6 +341,9 @@ static void ComSetupStealPlayer(s32 arg0) {
         var_r24 = 1;
     } else {
         var_r24 = 0;
+    }
+    if (BoardDXCheck()) {
+        var_r24 = BoardDXComGaddlightAvoidCheck(arg0, stealType == 1);
     }
     for (i = 0; i < 3; i++) {
         temp_r28 = stealAvail[i];
