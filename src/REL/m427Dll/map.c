@@ -1977,10 +1977,10 @@ void fn_1_9B88(HU3DMODEL *model, Mtx matrix)
         GXClearVtxDesc();
         GXSetVtxDesc(GX_VA_POS, GX_INDEX16);
         GXSetVtxAttrFmt(GX_VTXFMT0, GX_VA_POS, GX_TEX_ST, GX_RGBA6, 0);
-        GXSETARRAY(GX_VA_POS, &var_r31->unkC, sizeof(var_r31->unkC), sizeof(Vec), TRUE);
+        GXSETARRAY(GX_VA_POS, &var_r31->unkC, 4 * sizeof(Vec), sizeof(Vec), TRUE); // four corners, unkC to unk30
         GXSetVtxDesc(GX_VA_TEX0, GX_INDEX16);
         GXSetVtxAttrFmt(GX_VTXFMT0, GX_VA_TEX0, GX_TEX_ST, GX_RGBA6, 0);
-        GXSETARRAY(GX_VA_TEX0, &var_r31->unk3C, sizeof(var_r31->unk3C), sizeof(Vec2f), TRUE);
+        GXSETARRAY(GX_VA_TEX0, &var_r31->unk3C, 4 * sizeof(Vec2f), sizeof(Vec2f), TRUE); // unk3C to unk54
         GXSetVtxDesc(GX_VA_TEX1, GX_INDEX16);
         GXSetVtxAttrFmt(GX_VTXFMT0, GX_VA_TEX1, GX_TEX_ST, GX_RGBA6, 0);
         GXSETARRAY(GX_VA_TEX1, var_r31->unk5C, sizeof(var_r31->unk5C), sizeof(Vec2f), TRUE);
@@ -2026,6 +2026,49 @@ void fn_1_9B88(HU3DMODEL *model, Mtx matrix)
     }
 }
 
+#ifdef TARGET_PC
+// The copy below clears the half of the screen it took, so that only its refracted image shows through the water.
+// Aurora clears the whole screen, other half included, so blank the current view with a quad at the far plane instead.
+static void ViewClear(void)
+{
+    GXColor black = { 0, 0, 0, 0xFF };
+    float projOld[GX_PROJECTION_SZ];
+    Mtx44 proj;
+    Mtx identity;
+
+    GXGetProjectionv(projOld);
+    C_MTXOrtho(proj, 0.0f, 1.0f, 0.0f, 1.0f, 0.0f, 1.0f);
+    GXSetProjection(proj, GX_ORTHOGRAPHIC);
+    MTXIdentity(identity);
+    GXLoadPosMtxImm(identity, GX_PNMTX0);
+    GXSetCurrentMtx(GX_PNMTX0);
+    GXSetNumTexGens(0);
+    GXSetNumIndStages(0);
+    GXSetTevDirect(GX_TEVSTAGE0);
+    GXSetNumTevStages(1);
+    GXSetNumChans(1);
+    GXSetChanCtrl(GX_COLOR0A0, GX_FALSE, GX_SRC_REG, GX_SRC_REG, GX_LIGHT_NULL, GX_DF_NONE, GX_AF_NONE);
+    GXSetChanMatColor(GX_COLOR0A0, black);
+    GXSetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD_NULL, GX_TEXMAP_NULL, GX_COLOR0A0);
+    GXSetTevOp(GX_TEVSTAGE0, GX_PASSCLR);
+    GXSetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
+    GXSetBlendMode(GX_BM_NONE, GX_BL_ONE, GX_BL_ZERO, GX_LO_NOOP);
+    GXSetZMode(GX_TRUE, GX_ALWAYS, GX_TRUE);
+    GXSetCullMode(GX_CULL_NONE);
+    GXClearVtxDesc();
+    GXSetVtxDesc(GX_VA_POS, GX_DIRECT);
+    GXSetVtxAttrFmt(GX_VTXFMT0, GX_VA_POS, GX_POS_XYZ, GX_F32, 0);
+    GXBegin(GX_QUADS, GX_VTXFMT0, 4);
+    GXPosition3f32(0.0f, 0.0f, -1.0f);
+    GXPosition3f32(1.0f, 0.0f, -1.0f);
+    GXPosition3f32(1.0f, 1.0f, -1.0f);
+    GXPosition3f32(0.0f, 1.0f, -1.0f);
+    GXEnd();
+    GXSetCullMode(GX_CULL_BACK);
+    GXSetProjectionv(projOld);
+}
+#endif
+
 void fn_1_A148(HU3DMODEL *model, Mtx matrix)
 {
     M427DllMapSubstruct3Sub *var_r31;
@@ -2040,7 +2083,8 @@ void fn_1_A148(HU3DMODEL *model, Mtx matrix)
         GXSetTexCopyDst(320, 480, GX_TF_RGB5A3, 0);
     }
 #ifdef TARGET_PC
-    GXCopyTex(var_r31->bmpData, 0); // TODO PC why do we need to skip the clear?
+    GXCopyTex(var_r31->bmpData, 0);
+    ViewClear();
 #else
     GXCopyTex(var_r31->bmpData, 1);
 #endif

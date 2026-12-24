@@ -1,3 +1,5 @@
+#include "game/board/dx.h"
+#include "game/board/ui.h"
 #include "REL/w02Dll.h"
 #include "game/audio.h"
 #include "game/chrman.h"
@@ -428,7 +430,7 @@ void fn_1_6EA8(void)
 
     temp_r31 = lbl_1_bss_108->work[0];
     BoardWinCreate(2, MAKE_MESSID(19, 24), 4);
-    BoardWinInsertMesSet(MAKE_MESSID(8, lbl_1_bss_190[temp_r31]), 1);
+    BoardWinInsertMesSet(BoardDXItemAnyNameMesGet(lbl_1_bss_190[temp_r31]), 1);
     BoardWinWait();
     BoardWinKill();
     BoardPlayerPosGet(lbl_1_bss_196, &sp20);
@@ -648,7 +650,7 @@ void fn_1_79BC(s16 *arg0)
     s32 temp_r29;
     for (temp_r31 = 0; temp_r31 < 3; temp_r31++) {
         lbl_1_bss_190[temp_r31] = arg0[temp_r31];
-        lbl_1_bss_184[temp_r31] = BoardModelCreate(lbl_1_data_428[lbl_1_bss_190[temp_r31]], NULL, 0);
+        lbl_1_bss_184[temp_r31] = BoardModelCreate(BoardItemModelGet(lbl_1_bss_190[temp_r31]), NULL, 0);
         if (lbl_1_bss_190[temp_r31] == 5) {
             WriteTrans(temp_r31, -50.0f);
         }

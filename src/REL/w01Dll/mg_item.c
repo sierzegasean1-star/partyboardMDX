@@ -1,3 +1,5 @@
+#include "game/board/dx.h"
+#include "game/board/ui.h"
 #include "REL/w01Dll.h"
 #include "game/audio.h"
 #include "game/data.h"
@@ -117,6 +119,7 @@ void RoundItemInit(s16 *itemTbl)
 {
     s16 itemOrderTbl[14];
     s16 itemMdlId[4];
+    s16 itemCard[4];
     float borderTime;
     float borderMaxTime;
     float itemAngle;
@@ -153,11 +156,30 @@ void RoundItemInit(s16 *itemTbl)
         }
         itemObj[itemNum++]->work[1] = itemOrderTbl[rand8() % itemOrderNum];
     }
+    for (i = 0; i < 4; i++) {
+        itemCard[i] = itemObj[i]->work[1];
+    }
+    for (i = 0; i < 4; i++) {
+        if (BoardDXItemCheck(itemObj[i]->work[1])) {
+            // borrow the card of an item that is not up for grabs
+            for (itemCard[i] = 0; itemCard[i] < 14; itemCard[i]++) {
+                for (j = 0; j < 4; j++) {
+                    if (j != i && itemCard[j] == itemCard[i]) {
+                        break;
+                    }
+                }
+                if (j == 4) {
+                    break;
+                }
+            }
+            BoardDXMGItemCardSet(itemAnim, itemCard[i], itemObj[i]->work[1]);
+        }
+    }
     borderTime = BoardModelMotionTimeGet(mapObjMdlId[MAPOBJ_ROUNDITEM_BORDER]);
     borderMaxTime = BoardModelMotionMaxTimeGet(mapObjMdlId[MAPOBJ_ROUNDITEM_BORDER]);
     for (i = 0; i < 4; i++) {
         itemObj[i]->model[0] = itemMdlId[i];
-        itemObj[i]->model[1] = Hu3DModelCreateFile(itemMdlTbl[itemObj[i]->work[1]]);
+        itemObj[i]->model[1] = Hu3DModelCreateFile(BoardItemModelGet(itemObj[i]->work[1]));
         if (itemObj[i]->work[1] == 5) {
             Hu3DData[itemObj[i]->model[1]].mtx[1][3] = -50.0f;
         }
@@ -184,7 +206,7 @@ void RoundItemInit(s16 *itemTbl)
         itemObj[i]->work[2] = i;
     }
     for (i = 0; i < 4; i++) {
-        Hu3DAnmNoSet(itemObj[i]->work[0], itemObj[i]->work[1]);
+        Hu3DAnmNoSet(itemObj[i]->work[0], itemCard[i]);
     }
 }
 
@@ -559,7 +581,7 @@ static void ItemGetWinExec(void)
     omObjData *obj;
 
     BoardWinCreate(2, MAKE_MESSID(10, 6), 0);
-    BoardWinInsertMesSet(MAKE_MESSID(8, itemGetObj->work[1]), 0);
+    BoardWinInsertMesSet(BoardDXItemAnyNameMesGet(itemGetObj->work[1]), 0);
     BoardWinWait();
     BoardWinKill();
     obj = HuPrcCurrentGet()->user_data;

@@ -67,19 +67,73 @@ static struct {
 // ---------------------------------------------------------------- test aids
 
 static void TestComTable(void);
+static void TestJunctionRules(void);
 void BoardLast5Exec(void);
 
 // PARTYBOARD_DX_TEST="board,item,com" gives every player the item at the start of each turn.
 void BoardDXTestTurnStart(s32 player)
 {
+    if (getenv("PARTYBOARD_DX_TEST")) {
+        OSReport("DX mem: turn %d player %d data %dK in %d blocks, system %dK, dvd %dK\n", GWSystem.turn, player,
+            (int)(HuMemUsedMallocSizeGet(HEAP_DATA) / 1024), (int)HuMemUsedMallocBlockGet(HEAP_DATA), (int)(HuMemUsedMallocSizeGet(HEAP_SYSTEM) / 1024),
+            (int)(HuMemUsedMallocSizeGet(HEAP_DVD) / 1024));
+    }
     const char *env = getenv("PARTYBOARD_DX_TEST");
     s32 board, item;
 
+    if (getenv("PARTYBOARD_DX_TEST_STICKER") && player == 0 && GWSystem.turn == 1) {
+        GWPlayer[1].spark = 1;
+        GWPlayer[1].space_shock = BoardSpaceGet(0, BoardSpaceGet(0, GWPlayer[0].space_curr)->link[0])->link[0];
+    }
+    if (getenv("PARTYBOARD_DX_TEST_FROM") && player == 0 && GWSystem.turn == 1) { // start at this space, or list the junction rules with 0
+        s32 space = atoi(getenv("PARTYBOARD_DX_TEST_FROM"));
+        Vec pos;
+
+        if (space == 0) {
+            s32 i;
+
+            TestJunctionRules();
+            for (i = 1; i <= BoardSpaceCountGet(0); i++) {
+                BoardSpace *spaceP = BoardSpaceGet(0, i);
+                s32 j;
+
+                for (j = 0; j < spaceP->link_cnt; j++) {
+                    if (BoardSpaceFlagGet(0, spaceP->link[j]) & 0x20000000) {
+                        OSReport("DX gate: from %d to %d flags %08x\n", i, spaceP->link[j], BoardSpaceFlagGet(0, spaceP->link[j]));
+                    }
+                }
+            }
+        }
+        else {
+            GWPlayer[0].space_curr = space;
+            BoardSpacePosGet(0, space, &pos);
+            BoardPlayerPosSetV(0, &pos);
+        }
+    }
     if (getenv("PARTYBOARD_DX_TEST_TURN") && player == 0 && GWSystem.turn == 1) {
         GWSystem.turn = atoi(getenv("PARTYBOARD_DX_TEST_TURN"));
     }
     if (getenv("PARTYBOARD_DX_TEST_LAST5") && player == 0) {
         BoardLast5Exec();
+    }
+    if (getenv("PARTYBOARD_DX_TEST_MG") && player == 0 && GWSystem.turn <= 2) {
+        s32 game = atoi(getenv("PARTYBOARD_DX_TEST_MG")) - 401;
+        s32 type = mgInfoTbl[game].type;
+        s32 i;
+
+        for (i = 0; i < 4; i++) {
+            GWPlayerCfg[i].group = type == 0 ? i : type == 1 ? i != 0 : i / 2;
+            if (getenv("PARTYBOARD_DX_TEST_IDLE")) {
+                GWPlayerCfg[i].iscom = FALSE; // nobody touches a pad
+            }
+        }
+        OSReport("DX test: minigame %d type %d\n", game + 401, type);
+        GWMGAvailSet(game + 401);
+        GWSystem.mg_next = game;
+        _SetFlag(FLAG_ID_MAKE(1, 2));
+        _ClearFlag(FLAG_ID_MAKE(0, 11)); // no instructions
+        BoardNextOvlSet(DLL_instdll);
+        HuPrcSleep(-1);
     }
     if (getenv("PARTYBOARD_DX_TEST_COM") && BoardPlayerItemCount(player) < 3 && atoi(getenv("PARTYBOARD_DX_TEST_COM")) != 3) {
         BoardPlayerItemAdd(player, BoardRandMod(DX_ITEM_END)); // a random item every turn, for long CPU games
@@ -119,7 +173,7 @@ void BoardDXTestTurnStart(s32 player)
     // PARTYBOARD_DX_TEST_SPACE=type|star|gate|door|lottery moves the first player to just before such a space on turn one,
     // PARTYBOARD_DX_TEST_ROLL=n fixes every die, PARTYBOARD_DX_TEST_PICK=n fixes what an Item Space gives,
     // PARTYBOARD_DX_TEST_BLOCK=1..3 puts a hidden block on every space, PARTYBOARD_DX_TEST_TURN=n starts at turn n,
-    // PARTYBOARD_DX_TEST_DUEL=0..4 picks the duel minigame,
+    // PARTYBOARD_DX_TEST_DUEL=0..4 picks the duel minigame, PARTYBOARD_DX_TEST_MG=401.. goes straight to that minigame,
     // PARTYBOARD_DX_TEST_COM=1 hands out random items and leaves their use to the CPU rules, 2 also lists every decision,
     // PARTYBOARD_DX_TEST_SHOP=1 opens the shop there straight away.
     if (getenv("PARTYBOARD_DX_TEST_SHOP") && player == 0 && GWSystem.turn == 1) {
@@ -1674,4 +1728,237 @@ BOOL BoardDXDuelReturnExec(void)
     }
     dxPortrait = DX_PORTRAIT_NONE;
     return TRUE;
+}
+
+// ---------------------------------------------------------------- board item minigames
+
+s32 BoardDXItemAnyNameMesGet(s32 item)
+{
+    return BoardDXItemCheck(item) ? BoardDXItemNameMesGet(item) : MAKE_MESSID(8, item);
+}
+
+// DX itself leaves the item minigames with the original items ("might be fixed on an update"), so this goes a step further:
+// every prize but the first has an even chance to be a DX item. Rare ones stay out, like the Item Bag always did.
+void BoardDXMGItemMix(s16 *items, s32 num)
+{
+    s32 i, j;
+
+    if (!BoardDXCheck()) {
+        return;
+    }
+    for (i = 1; i < num; i++) {
+        s32 item;
+
+        if (BoardRandMod(2) == 0 && !getenv("PARTYBOARD_DX_TEST_PRIZES")) {
+            continue;
+        }
+        do {
+            item = DX_ITEM_FIRST + BoardRandMod(DX_ITEM_END - DX_ITEM_FIRST);
+            for (j = 0; j < num && items[j] != item; j++) { }
+        } while (j < num || BoardDXItemRareCheck(item));
+        items[i] = item;
+    }
+    if (getenv("PARTYBOARD_DX_TEST")) {
+        OSReport("DX item minigame: %d %d %d %d\n", items[0], items[1], items[2], num > 3 ? items[3] : -1);
+    }
+}
+
+s32 BoardDXMGItemWorthGet(s32 item)
+{
+    static const s8 worth[BOARD_ITEM_ITEM_BAG + 1] = { 1, 1, 3, 3, 2, 2, 2, 1, 2, 3, 0, 4, 5, 0 };
+
+    if (!BoardDXItemCheck(item)) {
+        return worth[item];
+    }
+    switch (item) {
+        case DX_ITEM_GOLDEN_MUSHROOM:
+        case DX_ITEM_PLUNDER_CHEST:
+        case DX_ITEM_DUELING_SWORDS:
+            return 4;
+        case DX_ITEM_REVERSE_MUSHROOM:
+        case DX_ITEM_SKELETON_KEY:
+            return 2;
+    }
+    return 3;
+}
+
+static u32 Rgb5a3Get(const u8 *p)
+{
+    s32 v = (p[0] << 8) | p[1];
+
+    if (v & 0x8000) {
+        return ((v >> 10 & 31) * 255 / 31) << 24 | ((v >> 5 & 31) * 255 / 31) << 16 | ((v & 31) * 255 / 31) << 8 | 255;
+    }
+    return (u32)((v >> 8 & 15) * 17) << 24 | ((v >> 4 & 15) * 17) << 16 | ((v & 15) * 17) << 8 | ((v >> 12 & 7) * 255 / 7);
+}
+
+static u32 Be32(const u8 *p)
+{
+    return (u32)p[0] << 24 | p[1] << 16 | p[2] << 8 | p[3];
+}
+
+// Offset of a pixel in a texture made of 4x4 blocks of two bytes each.
+static s32 TexelOfs(s32 x, s32 y, s32 width)
+{
+    return ((y / 4 * (width / 4) + x / 4) * 16 + (y & 3) * 4 + (x & 3)) * 2;
+}
+
+#define CARD_SIZE 64
+#define CARD_NUM 14
+#define CARD_ART 32
+
+// Toad's carousel shows its prizes on 14 cards in one sheet (64x64 each, straight from the disc). An unused card gets the item's
+// picture from the item menu on the orange that all cards have in common.
+void BoardDXMGItemCardSet(void *sheet, s32 slot, s32 item)
+{
+    const s32 drawSize = 44;
+    u8 *file = sheet;
+    u8 *bmp = file + Be32(file + 16);
+    u8 *tex = file + Be32(bmp + 16);
+    u8 *card = tex + slot * CARD_SIZE * CARD_SIZE * 2;
+    static u8 back[CARD_SIZE * CARD_SIZE * 2];
+    static BOOL backDone;
+    u8 *model = HuDataSelHeapReadNum(BoardDXItemPickModelGet(item), MEMORY_DEFAULT_NUM, HEAP_DATA);
+    u8 *art = model + Be32(model + 80) + 32 * Be32(model + 84) + Be32(model + Be32(model + 80) + 28);
+    s32 x, y, i;
+
+    if (!backDone) {
+        for (y = 0; y < CARD_SIZE; y++) {
+            for (x = 0; x < CARD_SIZE; x++) {
+                s32 ofs = TexelOfs(x, y, CARD_SIZE);
+                s32 best = -10000;
+
+                for (i = 0; i < CARD_NUM; i++) {
+                    const u8 *p = tex + i * CARD_SIZE * CARD_SIZE * 2 + ofs;
+                    u32 c = Rgb5a3Get(p);
+                    s32 r = c >> 24, g = c >> 16 & 255, b = c >> 8 & 255;
+                    s32 score = r - b - abs(g * 2 - r);
+
+                    if (score > best) {
+                        best = score;
+                        back[ofs] = p[0];
+                        back[ofs + 1] = p[1];
+                    }
+                }
+            }
+        }
+        backDone = TRUE;
+    }
+    memcpy(card, back, sizeof(back));
+    for (y = 0; y < drawSize; y++) {
+        for (x = 0; x < drawSize; x++) {
+            u8 *p = card + TexelOfs(x + 10, y + 11, CARD_SIZE);
+            u32 dst = Rgb5a3Get(p);
+            s32 fx = x * (CARD_ART - 1) * 16 / (drawSize - 1), fy = y * (CARD_ART - 1) * 16 / (drawSize - 1);
+            s32 x0 = fx / 16, y0 = fy / 16;
+            s32 sum[4] = { 0, 0, 0, 0 }; // colors weighted by alpha
+            s32 out, k;
+
+            for (i = 0; i < 4; i++) {
+                s32 sx = x0 + (i & 1), sy = y0 + (i >> 1);
+                s32 w = ((i & 1) ? fx % 16 : 16 - fx % 16) * ((i >> 1) ? fy % 16 : 16 - fy % 16);
+                u32 c;
+
+                if (w == 0) {
+                    continue;
+                }
+                c = Rgb5a3Get(art + TexelOfs(sx, sy, CARD_ART));
+                w *= c & 255;
+                sum[3] += w;
+                for (k = 0; k < 3; k++) {
+                    sum[k] += w * (c >> (24 - 8 * k) & 255) / 256;
+                }
+            }
+            sum[3] /= 256; // 0 to 255
+            if (sum[3] == 0) {
+                continue;
+            }
+            for (k = 0; k < 3; k++) {
+                sum[k] = (sum[k] + (dst >> (24 - 8 * k) & 255) * (255 - sum[3])) / 255;
+                if (sum[k] > 255) {
+                    sum[k] = 255;
+                }
+            }
+            out = 0x8000 | (sum[0] >> 3) << 10 | (sum[1] >> 3) << 5 | sum[2] >> 3;
+            p[0] = out >> 8;
+            p[1] = out;
+        }
+    }
+    HuMemDirectFree(model);
+}
+
+// ---------------------------------------------------------------- CPU players at junctions
+
+typedef struct {
+    s8 board;
+    u8 space; // the junction
+    u8 usual; // where to go by default
+    u8 star[2], toStar; // where to go instead while the star is on one of these spaces
+} JunctionRule;
+
+// DX's opinion on the junctions that the path finder gets wrong: straight to the star, else to the nearest thing worth having.
+// About half of them are only forks for players who walk backwards. The result is a heading, not always the very next space.
+static const JunctionRule junctionRules[] = {
+    { 0, 10, 76, { 91 }, 121 }, { 0, 14, 119, { 81 }, 82 }, { 0, 16, 15, { 81 }, 105 }, { 0, 19, 52, { 62, 70 }, 56 },
+    { 0, 39, 40, { 44 }, 43 }, { 0, 66, 122, { 62 }, 65 }, { 0, 79, 78, { 81 }, 80 }, { 0, 83, 79 }, { 0, 95, 94 },
+    { 1, 14, 11, { 85 }, 13 }, { 1, 39, 61 }, { 1, 54, 53 }, { 1, 90, 91 }, { 1, 127, 79, { 91 }, 93 },
+    { 2, 18, 17, { 95 }, 107 }, { 2, 43, 44, { 87 }, 85 }, { 2, 75, 9, { 70 }, 74 }, { 2, 78, 77, { 81 }, 79 },
+    { 2, 122, 121, { 128 }, 127 },
+    { 3, 12, 11 }, { 3, 21, 60, { 19 }, 20 }, { 3, 30, 72, { 32 }, 31 }, { 3, 64, 65 }, { 3, 85, 40, { 49 }, 51 }, { 3, 94, 95 },
+    { 4, 9, 8, { 11 }, 10 }, { 4, 39, 38 }, { 4, 52, 80 }, { 4, 91, 0, { 41 }, 93 }, { 4, 100, 99, { 72 }, 85 },
+    { 4, 103, 102, { 31 }, 101 }, { 4, 107, 77 },
+    { 5, 8, 7 }, { 5, 30, 31 }, { 5, 58, 63 }, { 5, 73, 74, { 72 }, 77 }, { 5, 107, 106, { 39, 42 }, 37 },
+};
+
+s32 BoardDXComJunctionGet(s32 player, s32 next)
+{
+    s32 space = GWPlayer[player].space_curr;
+    s32 star = BoardSpaceStarGetCurr();
+    s32 board = GWBoardGet();
+    s32 i;
+
+    for (i = 0; i < ARRAY_COUNT(junctionRules); i++) {
+        const JunctionRule *rule = &junctionRules[i];
+        s32 way = rule->usual;
+
+        if (rule->board != board || rule->space != space) {
+            continue;
+        }
+        if (star == rule->star[0] || (rule->star[1] && star == rule->star[1])) {
+            way = rule->toStar;
+            if (board == 0 && space == 66 && GWPlayer[player].roll < 4) {
+                way = rule->usual; // the star is out of reach this turn, Boo is not
+            }
+        }
+        if (way == 0) {
+            break;
+        }
+        if (getenv("PARTYBOARD_DX_TEST")) {
+            OSReport("DX junction: player %d space %d, star %d, path finder %d, going %d\n", player, space, star, next, way);
+        }
+        return way;
+    }
+    return next;
+}
+
+// Every space with a rule has to be a fork in one direction or the other.
+static void TestJunctionRules(void)
+{
+    s32 i, j, k;
+
+    for (i = 0; i < ARRAY_COUNT(junctionRules); i++) {
+        const JunctionRule *rule = &junctionRules[i];
+        s32 back = 0;
+
+        if (rule->board != GWBoardGet()) {
+            continue;
+        }
+        for (j = 1; j <= BoardSpaceCountGet(0); j++) {
+            for (k = 0; k < BoardSpaceGet(0, j)->link_cnt; k++) {
+                back += BoardSpaceGet(0, j)->link[k] == rule->space;
+            }
+        }
+        OSReport("DX junction: board %d space %d, %d ways on, %d ways back%s\n", rule->board, rule->space, BoardSpaceGet(0, rule->space)->link_cnt, back,
+            BoardSpaceGet(0, rule->space)->link_cnt < 2 && back < 2 ? ", NOT A FORK" : "");
+    }
 }

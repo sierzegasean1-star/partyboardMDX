@@ -17,7 +17,7 @@
 #define AS_S16(field) (*((s16 *)&(field)))
 #define AS_U16(field) (*((u16 *)&(field)))
 
-GXColor rgba[100];
+GXColor rgba[1024]; // 100 on the GameCube, but Bowser's Bigger Blast has 206 materials and three other minigames go over too
 HSFHEADER head;
 HSFDATA Model;
 

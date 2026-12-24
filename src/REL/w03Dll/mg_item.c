@@ -1,3 +1,5 @@
+#include "game/board/dx.h"
+#include "game/board/ui.h"
 #include "REL/executor.h"
 #include "REL/w03Dll.h"
 #include "dolphin.h"
@@ -373,7 +375,7 @@ void fn_1_A44C(s32 arg0)
         HuPrcVSleep();
     }
 
-    temp_r29 = fn_1_BBC4() + 0x80000;
+    temp_r29 = BoardDXItemAnyNameMesGet(fn_1_BBC4());
     BoardWinCreate(2, MAKE_MESSID(22, 28), 2);
     BoardWinInsertMesSet(temp_r29, 0);
     BoardWinWait();
@@ -616,9 +618,9 @@ s32 fn_1_AE4C(s32 arg0, s8 *arg1)
     s32 temp_r28;
     s32 var_r31;
 
-    temp_r29 = lbl_1_data_4E6[arg1[0]];
-    temp_r28 = lbl_1_data_4E6[arg1[1]];
-    temp_r30 = lbl_1_data_4E6[arg1[2]];
+    temp_r29 = BoardDXMGItemWorthGet(arg1[0]);
+    temp_r28 = BoardDXMGItemWorthGet(arg1[1]);
+    temp_r30 = BoardDXMGItemWorthGet(arg1[2]);
 
     if (temp_r29 > temp_r28) {
         if (temp_r29 > temp_r30) {
@@ -697,7 +699,7 @@ u32 fn_1_AF24(s32 arg0)
 void fn_1_B0A4(s32 arg0)
 {
     Mtx sp18;
-    s32 spC[3];
+    s16 spC[3];
     s32 j;
     s32 i;
     s32 var_r31_2;
@@ -730,13 +732,14 @@ void fn_1_B0A4(s32 arg0)
         }
         i++;
     }
+    BoardDXMGItemMix(spC, ARRAY_COUNT(spC));
 
     fn_1_BBF8();
 
     for (i = 0; i < ARRAY_COUNT(spC); i++) {
         temp_r29 = spC[i];
         temp_r30->unk3[i] = temp_r29;
-        temp_r30->unk_06[i] = BoardModelCreate(lbl_1_data_514[temp_r29], NULL, 0);
+        temp_r30->unk_06[i] = BoardModelCreate(BoardItemModelGet(temp_r29), NULL, 0);
         BoardModelHookSet(lbl_1_bss_C[9], lbl_1_data_508[i], temp_r30->unk_06[i]);
         BoardModelMotionSpeedSet(temp_r30->unk_06[i], 0.0f);
 

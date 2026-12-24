@@ -696,7 +696,7 @@ void ApplyCoinSteal(s16 arg0, s16 arg1)
     sprintf(stealAmountStr, "%d", arg0);
     HuAudFXPlay(0x4B);
     BoardWinCreate(2, var_r31, 3);
-    BoardWinInsertMesSet(MAKE_MESSID_PTR(stealAmountStr), 0);
+    BoardWinInsertMesSetPtr(MAKE_MESSID_PTR(stealAmountStr), 0);
     BoardWinWait();
     BoardWinKill();
     BoardStatusShowSetForce(currPlayer);

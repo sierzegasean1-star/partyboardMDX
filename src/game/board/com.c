@@ -745,6 +745,9 @@ s32 BoardComJunctionInputGet(s32 item, Vec *input, s32 num_dirs, float *dirs) {
             chance_random = 0x1E;
             break;
     }
+    if (BoardDXCheck()) {
+        chance_random = 0; // no more wandering off, whatever the difficulty
+    }
     if (BoardRandMod(0x64) >= chance_random) {
         choose_path = 1;
     } else {
@@ -753,6 +756,9 @@ s32 BoardComJunctionInputGet(s32 item, Vec *input, s32 num_dirs, float *dirs) {
     if (choose_path != 0) {
         if (board >= 0 && board <= 5) {
             space_next = BoardComPathBestGet(space);
+            if (BoardDXCheck()) {
+                space_next = BoardDXComJunctionGet(item, space_next);
+            }
         } else if (board == 7) {
             space_next = BoardComPathBestGetFlag(space, 0x10000000, 10);
         }

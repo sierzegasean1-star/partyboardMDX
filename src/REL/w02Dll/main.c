@@ -1,3 +1,5 @@
+#include "game/board/dx.h"
+#include "game/board/ui.h"
 #include "REL/w02Dll.h"
 #ifndef __MWERKS__
 #include "game/audio.h"
@@ -365,6 +367,7 @@ void fn_1_C50(void)
             }
         }
     }
+    BoardDXMGItemMix(lbl_1_bss_8, 3);
     fn_1_79BC(lbl_1_bss_8);
 
     HuAudFXPlay(0x43);

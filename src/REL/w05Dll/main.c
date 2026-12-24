@@ -1,3 +1,5 @@
+#include "game/board/dx.h"
+#include "game/board/ui.h"
 #include "REL/w05Dll.h"
 
 #include "game/chrman.h"
@@ -247,6 +249,7 @@ void fn_1_954(void)
         }
         var_r31++;
     }
+    BoardDXMGItemMix(lbl_1_bss_8, 3);
     fn_1_74D0(lbl_1_bss_8);
     BoardWinCreateChoice(2, MAKE_MESSID(39, 10), 7, 0);
     if (GWPlayer[temp_r30].com != 0) {

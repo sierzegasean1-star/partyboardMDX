@@ -84,6 +84,11 @@ s32 BoardDXShopPriceMinGet(void);
 s32 BoardDXSpaceItemPick(s32 player);
 s32 BoardDXSpaceMultiItemPick(void);
 BOOL BoardDXItemRareCheck(s32 item);
+s32 BoardDXItemAnyNameMesGet(s32 item); // plain name of any item, old or new
+void BoardDXMGItemMix(s16 *items, s32 num); // swaps some of a board item minigame's prizes for DX items
+s32 BoardDXMGItemWorthGet(s32 item); // how much CPU players want a prize, 0 to 5
+void BoardDXMGItemCardSet(void *sheet, s32 slot, s32 item); // draws a DX item on one of the carousel's cards
+s32 BoardDXComJunctionGet(s32 player, s32 next); // the way a CPU player goes at a junction
 s32 BoardDXBagItemPick(BOOL fromShop);
 s32 BoardDXSphereItemPick(void);
 

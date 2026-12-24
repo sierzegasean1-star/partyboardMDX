@@ -1593,8 +1593,8 @@ static s32 ExecJunction(s32 arg0, s16 *arg1)
         }
         else if (GWPlayer[arg0].com != 0) {
             if (sp8 == 0) {
-                if (dxStatus[arg0].reverse) {
-                    // The CPU path finder only knows forward paths.
+                if (dxStatus[arg0].reverse && BoardDXComJunctionGet(arg0, -1) == -1) {
+                    // The CPU path finder only knows forward paths, but DX has an opinion on some of the others.
                     var_f29 = spE4[BoardRandMod(var_r21)] - 90.0f;
                     spC4.x = 50.0 * cosd(var_f29);
                     spC4.z = 50.0 * sind(var_f29);
@@ -2597,6 +2597,13 @@ static s32 DoSparkSpace(s32 player, s32 pause_cam)
     }
     if (sp128 != -1) {
         HuAudFXPlay(boardSparkSfxTbl[GWPlayer[sp128].character]);
+    }
+    if (BoardDXCheck()) {
+        // The victims keep their coins, but whoever walked into it goes no further.
+        if (GWPlayer[player].roll > 1) {
+            GWPlayer[player].roll = 1;
+        }
+        sp130 = 0;
     }
     for (i = 0; i < sp130; i++) {
         coin = BoardPlayerCoinsGet(sp124[i]);

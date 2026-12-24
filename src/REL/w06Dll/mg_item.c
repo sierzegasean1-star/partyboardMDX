@@ -1,3 +1,5 @@
+#include "game/board/dx.h"
+#include "game/board/ui.h"
 #include "REL/w06Dll.h"
 #include "game/audio.h"
 #include "game/board/audio.h"
@@ -375,7 +377,7 @@ static void fn_1_15CC(s32 arg0)
     fn_1_20CC(lbl_1_bss_33);
     fn_1_2048(lbl_1_bss_33, 2);
     BoardWinCreate(2, MAKE_MESSID(48, 23), 6);
-    BoardWinInsertMesSet(MAKE_MESSID(8, lbl_1_data_1AA[lbl_1_bss_33]), 0);
+    BoardWinInsertMesSet(BoardDXItemAnyNameMesGet(lbl_1_data_1AA[lbl_1_bss_33]), 0);
     BoardWinWait();
     BoardWinKill();
     fn_1_3560(1);
@@ -469,6 +471,7 @@ static void fn_1_1E30(s32 arg0)
 
 static void fn_1_1F08(s32 arg0)
 {
+    s16 items[3];
     s32 i;
     s32 j;
 
@@ -487,6 +490,11 @@ static void fn_1_1F08(s32 arg0)
         }
     }
     for (i = 0; i < 3; i++) {
+        items[i] = lbl_1_data_1AA[i];
+    }
+    BoardDXMGItemMix(items, 3);
+    for (i = 0; i < 3; i++) {
+        lbl_1_data_1AA[i] = items[i];
         fn_1_2220(arg0, i, lbl_1_data_1AA[i]);
     }
 }
@@ -693,8 +701,6 @@ static void fn_1_243C(omObjData *arg0)
     }
 }
 
-static s8 lbl_1_data_1C5[14] = { 1, 1, 3, 3, 2, 2, 2, 1, 2, 3, 0, 4, 5, 0 };
-
 static s32 fn_1_2A1C(s32 arg0)
 {
     s32 var_r29;
@@ -702,9 +708,9 @@ static s32 fn_1_2A1C(s32 arg0)
     s32 var_r30;
     s32 var_r31;
 
-    var_r29 = lbl_1_data_1C5[lbl_1_data_1AA[0]];
-    var_r28 = lbl_1_data_1C5[lbl_1_data_1AA[1]];
-    var_r30 = lbl_1_data_1C5[lbl_1_data_1AA[2]];
+    var_r29 = BoardDXMGItemWorthGet(lbl_1_data_1AA[0]);
+    var_r28 = BoardDXMGItemWorthGet(lbl_1_data_1AA[1]);
+    var_r30 = BoardDXMGItemWorthGet(lbl_1_data_1AA[2]);
     if (lbl_1_bss_30[0] != 0) {
         var_r29 = 0;
     }

@@ -86,7 +86,7 @@ static void DXItemMessExec(void) {
     BoardWinCreate(0, MAKE_MESSID(5, 2), -1);
     BoardWinMessSetPtr(MAKE_MESSID_PTR(all ? messAll : mess));
     if (!all) {
-        BoardWinInsertMesSet(BoardDXItemCheck(itemResult) ? BoardDXItemNameMesGet(itemResult) : MAKE_MESSID(8, itemResult + 0x0E), 0);
+        BoardWinInsertMesSet(BoardDXItemCheck(itemResult) ? BoardDXItemNameMesGet(itemResult) : MAKE_MESSID(8, itemResult), 0);
     }
     BoardWinWait();
     BoardWinKill();

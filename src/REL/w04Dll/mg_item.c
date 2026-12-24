@@ -1,3 +1,5 @@
+#include "game/board/dx.h"
+#include "game/board/ui.h"
 #include "REL/w04Dll.h"
 #include "game/audio.h"
 #include "game/data.h"
@@ -435,7 +437,7 @@ static void fn_1_A7E8(void) {
         HuPrcVSleep();
     }
     BoardWinCreate(2, MAKE_MESSID(32, 15), 3);
-    BoardWinInsertMesSet(MAKE_MESSID(8, lbl_1_bss_2A6[temp_r29]), 0);
+    BoardWinInsertMesSet(BoardDXItemAnyNameMesGet(lbl_1_bss_2A6[temp_r29]), 0);
     BoardWinWait();
     BoardWinKill();
     HuAudFXPlay(0x30D);
@@ -515,7 +517,7 @@ void fn_1_BB00(s16 *arg0) {
 
     for (i = 0; i < 3; i++) {
         lbl_1_bss_2A6[i] = arg0[i];
-        lbl_1_bss_298[i] = BoardModelCreate(lbl_1_data_540[lbl_1_bss_2A6[i]], NULL, 0);
+        lbl_1_bss_298[i] = BoardModelCreate(BoardItemModelGet(lbl_1_bss_2A6[i]), NULL, 0);
         BoardModelVisibilitySet(lbl_1_bss_298[i], 0);
         if (lbl_1_bss_2A6[i] == 11) {
             BoardModelAttrSet(lbl_1_bss_298[i], 0x40000001);

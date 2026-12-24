@@ -8,9 +8,10 @@ Work in progress: Mario Party 4 DX features rebuilt on top of [Party Board](http
   the game with `Play MP4DX.bat`, which installs newer builds on its own. `partyboard.exe` starts the game without checking.
 
 Done: all 25 DX items, the 7-item shop, real Item Spaces, Skeleton Key gates and minigame doors, sound, DX's CPU item and
-shop rules, hidden blocks, the lottery, and duels, triple coins and the 50 coin prize in the last five turns.
+shop rules, DX's CPU junction choices, hidden blocks, the lottery, Sparky Stickers that stop players, and duels, triple coins
+and the 50 coin prize in the last five turns.
 
-Not done yet: DX items in the board item minigames, DX's CPU junction choices, Sparky Stickers stopping players.
+Beyond DX: the item minigames on the boards can also give out DX items (DX itself keeps them to the original ones).
 
 Mario Party 4 DX is by WolfGC64 and contributors
 ([source](https://github.com/MarioPartyModding/MarioParty4-DX), [PolyForm Shield 1.0.0](https://polyformproject.org/licenses/shield/1.0.0)).

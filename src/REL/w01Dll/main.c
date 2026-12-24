@@ -1,3 +1,5 @@
+#include "game/board/dx.h"
+#include "game/board/ui.h"
 #include "game/board/main.h"
 #include "REL/board_executor.h"
 #include "REL/w01Dll.h"
@@ -497,6 +499,7 @@ static void RoundItemMain(void)
             }
         }
     }
+    BoardDXMGItemMix(roundItemTbl, 4);
     RoundItemInit(roundItemTbl);
     for (i = 0; i < 4; i++) {
         comItem[i] = roundItemTbl[i];

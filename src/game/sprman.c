@@ -255,6 +255,19 @@ static void AnimCacheAdd(void *data, ANIMDATA *anim)
     memcpy(entry->header, data, sizeof(entry->header));
 }
 
+// Called for every block that is freed, one at a time or by the thousand when an overlay closes.
+void HuSprAnimCacheFree(void *ptr, size_t size)
+{
+    s32 i;
+
+    for(i=0; i<ANIM_CACHE_MAX; i++) {
+        if(((u8 *)animCache[i].data >= (u8 *)ptr && (u8 *)animCache[i].data < (u8 *)ptr + size) || animCache[i].anim == ptr) {
+            animCache[i].data = NULL; // or the same file loaded to the same place later on would get a dead sprite
+            animCache[i].anim = NULL;
+        }
+    }
+}
+
 void HuSprAnimCacheRemove(ANIMDATA *anim)
 {
     s32 i;
@@ -523,7 +536,7 @@ void HuSprAnimKill(ANIMDATA *anim)
 #ifdef OPTIMIZED_TEXTURE_LOADING
         int i;
         int j;
-        for(i=0; i<anim->bmpNum; i++) {
+        for(i=0; i<(anim->bmpNum & ANIM_BMP_NUM_MASK); i++) {
             for (j = 0; j < sizeof(anim->bmp[0].texData) / sizeof(anim->bmp[0].texData[0]); j++) {
                 AnimTexData *tex = &anim->bmp[i].texData[j];
                 if (tex->tex_initialized) {
@@ -537,6 +550,10 @@ void HuSprAnimKill(ANIMDATA *anim)
 #endif
 #ifdef BYTESWAPPING
         HuSprAnimCacheRemove(anim);
+        if(anim->bmpNum & ANIM_BMP_ALLOC) { // HuSprAnimMake allocates these one by one
+            HuMemDirectFree(anim->bank->frame);
+            HuMemDirectFree(anim->pat->layer);
+        }
         HuMemDirectFree(anim->bank);
         HuMemDirectFree(anim->pat);
         HuMemDirectFree(anim->bmp);

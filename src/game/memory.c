@@ -27,6 +27,10 @@ struct  memory_block {
     uintptr_t retaddr;
 };
 
+#ifdef BYTESWAPPING
+void HuSprAnimCacheFree(void *ptr, size_t size); // sprman.c
+#endif
+
 static void *HuMemMemoryAlloc2(void *heap_ptr, size_t size, uintptr_t num, uintptr_t retaddr);
 
 void *HuMemHeapInit(void *ptr, size_t size)
@@ -122,6 +126,9 @@ void HuMemMemoryFree(void *ptr, uintptr_t retaddr)
         OSReport("HuMem>memory free error. %08x( call %08x)\n", ptr, retaddr);
         return;
     }
+#ifdef BYTESWAPPING
+    HuSprAnimCacheFree(ptr, block->size);
+#endif
     if (block->prev < block && !block->prev->flag) {
         block->flag = 0;
         block->magic = 205;
