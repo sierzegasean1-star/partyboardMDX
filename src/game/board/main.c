@@ -176,6 +176,7 @@ void BoardObjectSetup(BoardFunc create, BoardFunc destroy)
 
 static void InitBoardFunc(omObjData *object)
 {
+    BoardDXDuelConfigRestore();
     boardMainProc = HuPrcChildCreate(MainFunc, 8194, 0x6000, 0, boardObjMan);
     HuPrcDestructorSet2(boardMainProc, DestroyMainFunc);
     object->func = ExecBoardFunc;

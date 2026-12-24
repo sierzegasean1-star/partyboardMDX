@@ -110,6 +110,7 @@ void BoardDXTestTurnStart(s32 player)
     // PARTYBOARD_DX_TEST_SPACE=type|star|gate|door|lottery moves the first player to just before such a space on turn one,
     // PARTYBOARD_DX_TEST_ROLL=n fixes every die, PARTYBOARD_DX_TEST_PICK=n fixes what an Item Space gives,
     // PARTYBOARD_DX_TEST_BLOCK=1..3 puts a hidden block on every space, PARTYBOARD_DX_TEST_TURN=n starts at turn n,
+    // PARTYBOARD_DX_TEST_DUEL=0..4 picks the duel minigame,
     // PARTYBOARD_DX_TEST_COM=1 hands out random items and leaves their use to the CPU rules,
     // PARTYBOARD_DX_TEST_SHOP=1 opens the shop there straight away.
     if (getenv("PARTYBOARD_DX_TEST_SHOP") && player == 0 && GWSystem.turn == 1) {
@@ -1517,7 +1518,7 @@ static void DuelStart(s32 player, BOOL sameSpace)
         memset(played, 0, sizeof(played));
     }
     do {
-        game = BoardRandMod(5);
+        game = getenv("PARTYBOARD_DX_TEST_DUEL") ? atoi(getenv("PARTYBOARD_DX_TEST_DUEL")) : BoardRandMod(5);
     } while (played[game]);
     played[game] = 1;
 
@@ -1574,6 +1575,14 @@ void BoardDXTurnEndDuelExec(s32 player)
     BoardMusStartBoard(); // only gets here if the duel was not possible
 }
 
+// Puts the players back in their own slots. Has to run before the board is rebuilt.
+void BoardDXDuelConfigRestore(void)
+{
+    if (duel.active) {
+        memcpy(GWPlayerCfg, duel.config, sizeof(duel.config));
+    }
+}
+
 // Runs when the board reloads after the duel minigame. Returns FALSE if no duel was on.
 BOOL BoardDXDuelReturnExec(void)
 {
@@ -1593,7 +1602,6 @@ BOOL BoardDXDuelReturnExec(void)
     OSReport("DX duel result: %d %d, winner %d\n", GWPlayerCoinWinGet(0), GWPlayerCoinWinGet(1), winner);
     GWPlayerCoinWinSet(0, 0);
     GWPlayerCoinWinSet(1, 0);
-    memcpy(GWPlayerCfg, duel.config, sizeof(duel.config));
 
     BoardCameraMoveSet(0);
     BoardCameraTargetPlayerSet(player);

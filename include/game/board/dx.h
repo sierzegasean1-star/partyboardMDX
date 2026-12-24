@@ -118,6 +118,7 @@ void BoardDXResumeClear(void);
 
 // Duels
 void BoardDXDuelExec(s32 player);
+void BoardDXDuelConfigRestore(void);
 void BoardDXTurnEndDuelExec(s32 player);
 BOOL BoardDXDuelReturnExec(void);
 

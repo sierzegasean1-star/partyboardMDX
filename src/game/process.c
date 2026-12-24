@@ -68,6 +68,18 @@ static void UnlinkProcess(Process **root, Process *process)
     }
 }
 
+#ifdef TARGET_PC
+// A coroutine has nowhere to return to, so a process whose function simply ends is finished off here.
+static void ProcessEntry(void)
+{
+    HuPrcCurrentGet()->func();
+    HuPrcEnd();
+    while (TRUE) {
+        HuPrcVSleep();
+    }
+}
+#endif
+
 Process *HuPrcCreate(void (*func)(void), u16 prio, u32 stack_size, s32 extra_size)
 {
     Process *process;
@@ -94,7 +106,8 @@ Process *HuPrcCreate(void (*func)(void), u16 prio, u32 stack_size, s32 extra_siz
     process->prio = prio;
     process->sleep_time = 0;
 #ifdef TARGET_PC
-    process->thread = co_create(stack_size, func);
+    process->func = func;
+    process->thread = co_create(stack_size, ProcessEntry);
 #else
     process->base_sp = ((uintptr_t)HuMemMemoryAlloc(heap, stack_size, FAKE_RETADDR)) + stack_size - 8;
     gcsetjmp(&process->jump);

@@ -10,7 +10,9 @@ $env:MP4DX_NO_START = '1'
 $env:MP4DX_UPDATE_URL = 'file:///' + $source.Replace('\', '/')
 
 function Invoke-Update {
-    $out = & cmd.exe /d /c "`"$game\Play MP4DX.bat`"" 2>&1 | Out-String
+    Push-Location $game
+    $out = & cmd.exe /d /c 'Play MP4DX.bat' 2>&1 | Out-String
+    Pop-Location
     Write-Host $out
     return $out
 }
