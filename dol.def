@@ -482,6 +482,13 @@ EXPORTS
     GXEnd
     GXEndDisplayList
     GXGetProjectionv
+    GXSetProjectionv
+    HuMemMemorySizeGet
+    BoardDXItemAnyNameMesGet
+    BoardDXItemCheck
+    BoardDXMGItemCardSet
+    BoardDXMGItemMix
+    BoardDXMGItemWorthGet
     GXGetTexBufferSize
     GXGetViewportv
     GXInitLightAttn
