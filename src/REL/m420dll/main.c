@@ -73,8 +73,7 @@ s32 fn_1_198(void)
     s32 var_r30;
 
     Vec sp14[3] = { { 0.0f, 4000.0f, 100.0f }, { 0.0f, 1.0f, 0.0f }, { 0.0f, 0.0f, 0.0f } };
-    frand();
-    fn_1_8934();
+    fn_1_8934(frand()); // the seed was left out, on the GameCube it was in the right register by luck
     fn_1_4964();
     fn_1_D98();
     fn_1_D14(0, 1);

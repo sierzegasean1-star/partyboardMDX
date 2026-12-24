@@ -781,10 +781,10 @@ static s32 PrecalcPntToTriangle(Vec *arg0, Vec *arg1, Vec *arg2, Vec* arg3, Vec 
         VECSubtract(arg4, arg1, &sp8);
         temp_f31 = VECDotProduct(&sp14, &sp8) / VECDotProduct(&sp14, &sp14);
         if (temp_f31 <= 0.0f) {
-            arg5 = arg1;
+            *arg5 = *arg1; // was "arg5 = arg1", which left the result undefined
         } else {
             if (temp_f31 >= 1.0f) {
-                arg5 = arg2;
+                *arg5 = *arg2; // was "arg5 = arg2", which left the result undefined
             } else {
                 VECScale(&sp14, &sp8, temp_f31);
                 VECAdd(arg1, &sp8, arg5);
@@ -796,7 +796,7 @@ static s32 PrecalcPntToTriangle(Vec *arg0, Vec *arg1, Vec *arg2, Vec* arg3, Vec 
             HuSetVecF(arg5, 0.0, 0.0, 0.0);
         } else {
             if (temp_f31 >= 1.0f) {
-                arg5 = arg1;
+                *arg5 = *arg1; // was "arg5 = arg1", which left the result undefined
             } else {
                 VECScale(arg1, arg5, temp_f31);
             }
@@ -807,7 +807,7 @@ static s32 PrecalcPntToTriangle(Vec *arg0, Vec *arg1, Vec *arg2, Vec* arg3, Vec 
             HuSetVecF(arg5, 0.0, 0.0, 0.0);
         } else {
             if (temp_f31 >= 1.0f) {
-                arg5 = arg2;
+                *arg5 = *arg2; // was "arg5 = arg2", which left the result undefined
             } else {
                 VECScale(arg2, arg5, temp_f31);
             }

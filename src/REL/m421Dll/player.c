@@ -1051,7 +1051,14 @@ void fn_1_7AA0(omObjData *object)
     sp2C.y = 0.0f;
     VECSubtract(&sp38, &sp2C, &sp8);
     sp8.y = 0.0f;
+#ifdef NON_MATCHING
+    { // the original starts one value too late and ends in sp14
+        Vec shifted = { sp8.y, sp8.z, sp14.x };
+        var_f28 = VECMag(&shifted);
+    }
+#else
     var_f28 = VECMag((Vec *)&sp8.y);
+#endif
     var_f29 = 0.0025f * var_f28;
     if (var_f29 > 1.0f) {
         var_f29 = 1.0f;

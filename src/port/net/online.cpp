@@ -279,6 +279,9 @@ std::string make_setup() {
     nlohmann::json json;
     const auto &settings = getSettings();
     sSessionTime = OSGetTime();
+    if (const std::string test = variable("PARTYBOARD_NET_TEST_TIME"); !test.empty()) {
+        sSessionTime = static_cast<OSTime>(std::atoll(test.c_str())) * OS_TIMER_CLOCK; // the same game again
+    }
     json["time"] = sSessionTime;
     json["language"] = static_cast<int>(settings.game.language.getValue());
     json["speedrun"] = settings.game.speedrunMode.getValue();

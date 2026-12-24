@@ -310,6 +310,7 @@ void Multiplayer::build_room()
         if (room == nullptr) {
             return;
         }
+        pane.add_rml("The game restarts for everyone when the host starts, so save first if you are in the middle of something.<br/>");
         pane.add_section("The Host's Mods");
         std::string mods;
         for (const auto &mod : room->mods) {

@@ -5710,7 +5710,9 @@ s32 fn_1_137C4(Vec *arg0, Vec *arg1, Vec *arg2, Vec *arg3, float arg4, s32 arg5)
                     arg3->x = temp_f30;
                     arg3->y = arg0[0].y + arg4 + 1.0f;
                     arg3->z = temp_f28;
+#ifndef NON_MATCHING // writes over the stack, the result is never used
                     VECAdd((Vec *)&arg3, &sp10, (Vec *)&arg3);
+#endif
                     return 1;
                 }
             }
@@ -5729,7 +5731,9 @@ s32 fn_1_137C4(Vec *arg0, Vec *arg1, Vec *arg2, Vec *arg3, float arg4, s32 arg5)
                     arg3->x = temp_f30;
                     arg3->y = arg0[0].y - arg4 - 1.0f;
                     arg3->z = temp_f28;
+#ifndef NON_MATCHING // writes over the stack, the result is never used
                     VECAdd((Vec *)&arg3, &sp10, (Vec *)&arg3);
+#endif
                     return 1;
                 }
             }
@@ -5748,7 +5752,9 @@ s32 fn_1_137C4(Vec *arg0, Vec *arg1, Vec *arg2, Vec *arg3, float arg4, s32 arg5)
                     arg3->x = arg0[0].x - arg4 - 1.0f;
                     arg3->y = temp_f29;
                     arg3->z = temp_f28;
+#ifndef NON_MATCHING // writes over the stack, the result is never used
                     VECAdd((Vec *)&arg3, &sp10, (Vec *)&arg3);
+#endif
                     return 1;
                 }
             }
@@ -5767,7 +5773,9 @@ s32 fn_1_137C4(Vec *arg0, Vec *arg1, Vec *arg2, Vec *arg3, float arg4, s32 arg5)
                     arg3->x = arg0[0].x + arg4 + 1.0f;
                     arg3->y = temp_f29;
                     arg3->z = temp_f28;
+#ifndef NON_MATCHING // writes over the stack, the result is never used
                     VECAdd((Vec *)&arg3, &sp10, (Vec *)&arg3);
+#endif
                     return 1;
                 }
             }
@@ -5786,7 +5794,9 @@ s32 fn_1_137C4(Vec *arg0, Vec *arg1, Vec *arg2, Vec *arg3, float arg4, s32 arg5)
                     arg3->x = temp_f30;
                     arg3->y = temp_f29;
                     arg3->z = arg0[0].z + arg4 + 1.0f;
+#ifndef NON_MATCHING // writes over the stack, the result is never used
                     VECAdd((Vec *)&arg3, &sp10, (Vec *)&arg3);
+#endif
                     return 1;
                 }
             }
@@ -5805,7 +5815,9 @@ s32 fn_1_137C4(Vec *arg0, Vec *arg1, Vec *arg2, Vec *arg3, float arg4, s32 arg5)
                     arg3->x = temp_f30;
                     arg3->y = temp_f29;
                     arg3->z = arg0[0].z - arg4 - 1.0f;
+#ifndef NON_MATCHING // writes over the stack, the result is never used
                     VECAdd((Vec *)&arg3, &sp10, (Vec *)&arg3);
+#endif
                     return 1;
                 }
             }

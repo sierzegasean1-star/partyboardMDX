@@ -485,7 +485,9 @@ void fn_1_1FC4(Vec *arg0, float *arg1, s32 arg2, s32 arg3)
             var_r30 = 1;
         }
     }
+#ifndef NON_MATCHING // writes over the stack, the result is never used
     VECAdd((Vec *)&arg0, &sp18, (Vec *)&arg0);
+#endif
 }
 
 s16 lbl_1_data_0[8] = { 0, 1, 2, 3, 4, 5, 6, 7 };

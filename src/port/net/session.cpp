@@ -330,13 +330,14 @@ void Session::receive_inputs(Peer &peer, const char *data, size_t size) {
     peer.stampTime = now;
     if (header.echo != 0) {
         const double rtt = std::max(0.0, static_cast<double>(milliseconds(now)) - header.echo - header.held);
-        if (rtt < 5000) {
-            if (peer.rtt < 0) {
-                peer.rtt = rtt;
-            }
-            peer.jitter += (std::abs(rtt - peer.rtt) - peer.jitter) * 0.05;
-            peer.rtt += (rtt - peer.rtt) * 0.05;
-        }
+        // A PC that froze for a moment does not make the line slow, so single long ones do not count.
+        peer.samples[peer.sampleCount++ % peer.samples.size()] = static_cast<float>(rtt);
+        auto sorted = peer.samples;
+        const auto end = sorted.begin() + std::min<size_t>(peer.sampleCount, sorted.size());
+        std::sort(sorted.begin(), end);
+        const size_t count = end - sorted.begin();
+        peer.rtt = sorted[count / 2];
+        peer.jitter = sorted[count * 9 / 10] - peer.rtt;
     }
     if (mPhase != Phase::Running) {
         return;
@@ -538,7 +539,7 @@ void Session::update_delay(clock::time_point now) {
     double first = 0, second = 0; // the two slowest ways to the host
     for (const Peer &peer : mPeers) {
         if (peer.active && mSlots[peer.slot].here && peer.rtt >= 0) {
-            const double way = peer.rtt / 2 + peer.jitter * 1.5;
+            const double way = peer.rtt / 2 + peer.jitter;
             if (way > first) {
                 second = std::exchange(first, way);
             } else {

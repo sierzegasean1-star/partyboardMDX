@@ -117,8 +117,10 @@ private:
         clock::time_point frameTime{};
         uint32_t stamp = 0;          // echoed for measuring the ping
         clock::time_point stampTime{};
-        double rtt = -1;
-        double jitter = 0;
+        std::array<float, 64> samples{};
+        uint32_t sampleCount = 0;
+        double rtt = -1;   // the usual ping of the last second or so
+        double jitter = 0; // how much longer it sometimes takes
         bool ready = false;
         uint32_t hashFrame = 0;
         uint32_t hash = 0;

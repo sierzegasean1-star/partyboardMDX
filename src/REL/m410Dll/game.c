@@ -873,7 +873,7 @@ void fn_1_66B8(UnkM410Struct2 *arg0, UnkM410Struct2 *arg1) // TODO maybe UnkM410
     Vec spC;
     float var_f31;
 
-    VECSubtract(&arg0->unk_04, (Vec *)&arg1->unk_10.z, &spC);
+    VECSubtract(&arg0->unk_04, &((omObjData *)arg1)->trans, &spC); // it is a player, not a snowball
     spC.y = 0.0f;
     VECNormalize(&spC, &spC);
     var_f31 = -arg0->unk_1C.x * spC.x - arg0->unk_1C.z * spC.z;

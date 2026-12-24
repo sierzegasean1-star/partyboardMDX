@@ -231,6 +231,23 @@ void partyboard_net_frame_end(void) {
                 std::fclose(file);
             }
         }
+        // PARTYBOARD_NET_SELFTEST_MODELS=from,to: every model during these frames
+        static int from = -1, to = -1;
+        static const bool wanted = std::getenv("PARTYBOARD_NET_SELFTEST_MODELS") != nullptr
+            && std::sscanf(std::getenv("PARTYBOARD_NET_SELFTEST_MODELS"), "%d,%d", &from, &to) == 2;
+        if (wanted && static_cast<int>(sFrame) >= from && static_cast<int>(sFrame) <= to) {
+            static FILE *file = std::fopen((std::string(std::getenv("PARTYBOARD_NET_SELFTEST")) + ".models").c_str(), "w");
+            for (int i = 0; file != nullptr && i < HU3D_MODEL_MAX; ++i) {
+                const HU3DMODEL &model = Hu3DData[i];
+                if (model.hsf != nullptr) {
+                    std::fprintf(file, "%u model %d attr %x pos %a %a %a rot %a %a %a scale %a %a %a\n", sFrame, i, static_cast<u32>(model.attr), model.pos.x, model.pos.y,
+                        model.pos.z, model.rot.x, model.rot.y, model.rot.z, model.scale.x, model.scale.y, model.scale.z);
+                }
+            }
+            if (file != nullptr) {
+                std::fflush(file);
+            }
+        }
     }
 }
 

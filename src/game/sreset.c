@@ -1,3 +1,6 @@
+#ifdef TARGET_PC
+#include "port/netplay.h"
+#endif
 #include "dolphin.h"
 #include "game/flag.h"
 #include "game/disp.h"
@@ -122,6 +125,11 @@ static void HuPreRstChk(void)
 	static PADStatus padStat[4];
 	int i;
 	PADRead(padStat);
+#ifdef TARGET_PC
+	if(partyboard_net_active()) {
+		return; // only this PC's controllers, the others would not know
+	}
+#endif
 	for(i=0; i<4; i++) {
 		PADStatus *status = &padStat[i];
 		if(status->err != 0) { 
