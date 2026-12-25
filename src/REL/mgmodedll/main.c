@@ -209,7 +209,7 @@ static void SkinToggle(s32 cell)
 {
     partyboard_skin_toggle(cell);
     SkinPicturesSet(cell);
-    HuAudFXPlay(2);
+    HuAudFXPlay(partyboard_n64_game(3) ? 2 : 4); // without the file there is nothing to see
 }
 
 // Only those who play keep it

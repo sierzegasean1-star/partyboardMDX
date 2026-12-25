@@ -197,7 +197,16 @@ static void PadReadVSync(u32 retraceCount)
                     HuPadBtnRep[i] = button;
                 }
                 PadADConv(i, curr_status);
+#ifdef TARGET_PC
+                {
+                    // Keys and many controllers press L and R all the way at once. The game asks for exactly L or R, so
+                    // the half pressed one (PAD_BUTTON_TRIGGER_) isn't told then.
+                    u16 down = PADButtonDown(_PadBtn[i], button);
+                    _PadBtnDown[i] |= down & ~((down & (PAD_TRIGGER_L | PAD_TRIGGER_R)) << 8);
+                }
+#else
                 _PadBtnDown[i] |= PADButtonDown(_PadBtn[i], button);
+#endif
                 _PadBtn[i] = button;
                 _PadStkX[i] = curr_status->stickX;
                 _PadStkY[i] = curr_status->stickY;

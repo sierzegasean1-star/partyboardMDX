@@ -8,6 +8,7 @@
 #include <aurora/lib/logging.hpp>
 
 #include <algorithm>
+#include <cstdlib>
 
 namespace partyboard::n64 {
 
@@ -72,6 +73,7 @@ const char *game_name(int game) { return game == 1 ? "Mario Party" : game == 2 ?
 void find_roms()
 {
     sLooked = true;
+    if (std::getenv("PARTYBOARD_N64_TEST_NONE")) return; // as if there were no files
     for (int game = 1; game <= 3; game++) {
         const std::string &known = setting(game).getValue();
         sGames[game - 1] = {};

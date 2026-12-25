@@ -238,7 +238,7 @@ const char *menu_text(int index)
     else if (index < LEGACY_TEXT_HINT) {
         const std::string game = letters(kGameNames[std::clamp(index - LEGACY_TEXT_MISSING, 1, 3)]);
         t = partyboard_net_active() ? "\x0b" + letters("Not everyone has the file of") + "\n\x1e\x03" + game + "\x1e\x08\x85"
-                                    : "\x0b" + letters("This needs your ") + "\x1e\x03" + game + "\x1e\x08" + letters(" file.") + "\n" + letters("Press F1, then Settings, N64.");
+                                    : "\x0b" + letters("This needs your") + "\x10\x1e\x03" + game + "\x1e\x08\x10" + letters("file.") + "\n" + letters("Press F1, then Settings, N64.");
     }
     else {
         t = "\x0b\x0e\x01\x1d\x10" "Select\x1d \x0e\x03\x1d\x10" "Choose\x1d \x0e\x04\x1d\x10" "Return\x1d";

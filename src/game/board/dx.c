@@ -249,12 +249,13 @@ BOOL BoardDXItemCheck(s32 item)
     return item >= DX_ITEM_FIRST && item < DX_ITEM_END;
 }
 
-// Test mode only: binds A, B, X, Z and the arrow keys to the first controller port.
+// Test mode only: binds A, B, X, Y, Z, R, Return and the arrow keys to the first controller port.
 void TestKeysInit(void)
 {
 #ifdef TARGET_PC
     static BOOL done;
-    PADKeyButtonBinding buttons[5] = { { 4, PAD_BUTTON_A }, { 5, PAD_BUTTON_B }, { 27, PAD_BUTTON_X }, { 29, PAD_TRIGGER_Z }, { 40, PAD_BUTTON_START } };
+    PADKeyButtonBinding buttons[7] = { { 4, PAD_BUTTON_A }, { 5, PAD_BUTTON_B }, { 27, PAD_BUTTON_X }, { 29, PAD_TRIGGER_Z }, { 40, PAD_BUTTON_START },
+        { 28, PAD_BUTTON_Y }, { 21, PAD_TRIGGER_R } };
     PADKeyAxisBinding axes[4]
         = { { 79, PAD_AXIS_LEFT_X_POS, 100 }, { 80, PAD_AXIS_LEFT_X_NEG, 100 }, { 82, PAD_AXIS_LEFT_Y_POS, 100 }, { 81, PAD_AXIS_LEFT_Y_NEG, 100 } };
     s32 i;
@@ -264,8 +265,10 @@ void TestKeysInit(void)
     }
     done = TRUE;
     PADSetKeyboardActive(0, TRUE);
-    for (i = 0; i < 5; i++) {
-        PADSetKeyButtonBinding(0, buttons[i]);
+    for (i = 0; i < 7; i++) {
+        if (!PADSetKeyButtonBinding(0, buttons[i])) {
+            OSReport("DX test: no key for %x\n", buttons[i].padButton);
+        }
     }
     for (i = 0; i < 4; i++) {
         PADSetKeyAxisBinding(0, axes[i]);

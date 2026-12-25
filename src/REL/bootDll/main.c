@@ -250,6 +250,7 @@ void ObjectSetup(void)
                  _ClearFlag(FLAG_ID_MAKE(1, 1));
                  GWSystem.player_curr = -1;
              }
+             omOvlHisChg(0, DLL_mstory3dll, 0, 0); // after the last turn: the results
              omOvlCallEx(board >= GW_BOARD_LEGACY ? DLL_w30dll : DLL_w01dll + board, 1, 0, 0);
          }
          HuPrcEnd();

@@ -101,9 +101,9 @@ struct GenieForm {
             }
             for (int i = 0; i < corners && r > 0; i++) {
                 const int j = (i + 1) % corners, m = rings[r - 1].material;
-                if (rings[r - 1].radius < 0.5) add({ before[i], ring[i], ring[j] }, m);
-                else if (rings[r].radius < 0.5) add({ before[i], ring[i], before[j] }, m);
-                else add({ before[i], ring[i], ring[j], before[j] }, m);
+                if (rings[r - 1].radius < 0.5) add({ before[i], ring[j], ring[i] }, m);
+                else if (rings[r].radius < 0.5) add({ before[i], before[j], ring[i] }, m);
+                else add({ before[i], before[j], ring[j], ring[i] }, m);
             }
             before = ring;
         }

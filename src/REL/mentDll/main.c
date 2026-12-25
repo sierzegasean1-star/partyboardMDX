@@ -827,7 +827,10 @@ void fn_1_85C8(void)
                 SLLoadBoard();
 #ifdef TARGET_PC
                 if (GWLegacyGet() >= 0 && !partyboard_legacy_ready(GWLegacyGet())) {
-                    fn_1_1968(var_r31, 0x1B0000 | (LEGACY_TEXT_MISSING + partyboard_legacy_rom(GWLegacyGet())), -1, -1);
+                    fn_1_1968(var_r31, 0x1B0000 | (LEGACY_TEXT_MISSING + partyboard_legacy_rom(GWLegacyGet())), -1, -999);
+                    do {
+                        HuPrcVSleep();
+                    } while (!((HuPadBtnDown[0] | HuPadBtnDown[1] | HuPadBtnDown[2] | HuPadBtnDown[3]) & (PAD_BUTTON_A | PAD_BUTTON_B)));
                     GWSystem.board = 0;
                     saveExecF = 0;
                     continue;
@@ -4040,7 +4043,7 @@ static void SkinToggle(s32 cell)
 {
     partyboard_skin_toggle(cell);
     SkinPicturesSet(cell);
-    HuAudFXPlay(2);
+    HuAudFXPlay(partyboard_n64_game(3) ? 2 : 4); // without the file there is nothing to see
 }
 
 // Only those who play keep it
