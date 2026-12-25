@@ -1,3 +1,6 @@
+#ifdef TARGET_PC
+#include "port/genie.h"
+#endif
 #include "game/audio.h"
 #include "game/chrman.h"
 #include "game/frand.h"
@@ -121,9 +124,17 @@ void fn_1_6928(omObjData *arg0)
     var_r31->unk57 = var_r30;
     lbl_1_bss_F0.unk10[var_r30].unk30 = fn_1_8838;
     fn_1_E2A8(var_r30, 0, DATA_MAKE_NUM(DATADIR_M409, 0x2B), 0x40, 0x40);
+#ifdef TARGET_PC
+    {
+        const GXColor color = partyboard_genie_color(var_r31->unk1, lbl_1_data_158[var_r31->unk1], 200);
+        fn_1_F098(var_r30, color.r, color.g, color.b, color.a);
+        fn_1_F024(var_r30, 1, color.r, color.g, color.b, 0x98);
+    }
+#else
     fn_1_F098(
         var_r30, lbl_1_data_158[var_r31->unk1].r, lbl_1_data_158[var_r31->unk1].g, lbl_1_data_158[var_r31->unk1].b, lbl_1_data_158[var_r31->unk1].a);
     fn_1_F024(var_r30, 1, lbl_1_data_158[var_r31->unk1].r, lbl_1_data_158[var_r31->unk1].g, lbl_1_data_158[var_r31->unk1].b, 0x98);
+#endif
     fn_1_E85C(var_r30, 0, var_r31->unk24.x, 100.0f + var_r31->unk24.y, -1200.0f);
     fn_1_ED44(var_r30, 0, 0x10);
     fn_1_EC1C(var_r30, 0, 2.0f, 2.0f, 1.0f);

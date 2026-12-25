@@ -1,5 +1,7 @@
 #include "port/art.h"
 
+#include "genie_model.h"
+
 #include "ui/ui.hpp"
 
 #include <SDL3/SDL_iostream.h>
@@ -51,6 +53,28 @@ Picture load(const std::string &file)
 }
 
 } // namespace
+
+bool partyboard_art_rgba(const char *file, GeniePicture &out)
+{
+    const auto path = partyboard::ui::resource_path(std::filesystem::path("art") / file).u8string();
+    SDL_Surface *png = SDL_LoadPNG(reinterpret_cast<const char *>(path.c_str()));
+    SDL_Surface *image = png != nullptr ? SDL_ConvertSurface(png, SDL_PIXELFORMAT_RGBA32) : nullptr;
+    if (image != nullptr) {
+        out.width = image->w;
+        out.height = image->h;
+        out.rgba.clear();
+        for (int y = 0; y < image->h; ++y) {
+            const u8 *row = static_cast<const u8 *>(image->pixels) + y * image->pitch;
+            out.rgba.insert(out.rgba.end(), row, row + image->w * 4);
+        }
+    }
+    else {
+        Log.warn("Cannot use picture {}: {}", file, SDL_GetError());
+    }
+    SDL_DestroySurface(image);
+    SDL_DestroySurface(png);
+    return image != nullptr;
+}
 
 extern "C" void partyboard_art_replace(ANIMDATA *anim, s16 bmpNo, const char *file)
 {

@@ -187,15 +187,8 @@ Canvas card(const GenieShape &shape, int w, int h, Mood mood, bool frame, bool d
     return shrink(fine);
 }
 
-Canvas head(const GenieShape &shape, int w, int h, float border)
+Canvas outline(const Canvas &fine, float border, Color color)
 {
-    Canvas fine(w * kFine, h * kFine);
-    View v;
-    v.headOnly = true;
-    v.y = 938;
-    v.size = 455.f * h / (h - 2 * border) * (float)h / std::min(w, h);
-    v.pitch = -4;
-    draw(shape, v, fine);
     if (border > 0) {
         Canvas edge(fine.w, fine.h);
         const int r = (int)(border * kFine);
@@ -208,12 +201,29 @@ Canvas head(const GenieShape &shape, int w, int h, float border)
                         near = i * i + j * j <= r * r && a >= 0 && b >= 0 && a < fine.w && b < fine.h && fine.at(a, b).a > 0;
                     }
                 }
-                edge.at(x, y) = over(fine.at(x, y), near ? rgb(255, 255, 255) : Color { 0, 0, 0, 0 });
+                edge.at(x, y) = over(fine.at(x, y), near ? color : Color { 0, 0, 0, 0 });
             }
         }
         return shrink(edge);
     }
     return shrink(fine);
+}
+
+View face(int w, int h, float border)
+{
+    View v;
+    v.headOnly = true;
+    v.y = 938;
+    v.size = 455.f * h / (h - 2 * border) * (float)h / std::min(w, h);
+    v.pitch = -4;
+    return v;
+}
+
+Canvas head(const GenieShape &shape, int w, int h, float border)
+{
+    Canvas fine(w * kFine, h * kFine);
+    draw(shape, face(w, h, border), fine);
+    return outline(fine, border, rgb(255, 255, 255));
 }
 
 Canvas round(const GenieShape &shape, int size, Mood mood)
@@ -345,10 +355,11 @@ bool sign(const GenieShape &shape, const std::vector<GeniePicture> &signs, Canva
     return true;
 }
 
-void hand(GeniePicture &p) // Donkey Kong's brown hand, in the genie's color
+void hand(GeniePicture &p, int fromY = 0) // Donkey Kong's brown hand, in the genie's color
 {
-    for (size_t i = 0; i < p.rgba.size(); i += 4) {
+    for (size_t i = 4 * (size_t)p.width * fromY; i < p.rgba.size(); i += 4) {
         uint8_t *q = &p.rgba[i];
+        if (fromY > 0 && q[0] < q[2] + 40) continue; // the bell isn't brown
         const float l = clamp((0.3f * q[0] + 0.59f * q[1] + 0.11f * q[2]) / 150);
         q[0] = (uint8_t)(255 * clamp(l * 1.25f));
         q[1] = (uint8_t)(225 * clamp(l * 1.2f));
@@ -404,6 +415,28 @@ void paste(Canvas &to, const Canvas &from, int x0, int y0)
 
 } // namespace
 
+GeniePicture genie_figure(const GenieShape &shape, const GenieFigure &f, int width, int height)
+{
+    Canvas fine(width * kFine, height * kFine);
+    View v = f.head ? face(width, height, f.border) : bust((Mood)f.mood);
+    v.size /= f.size;
+    draw(shape, v, fine);
+    return bytes(outline(fine, f.border, rgb(f.color[0], f.color[1], f.color[2])));
+}
+
+float genie_letter(char c, float x, float y) { return letter(c, x, y); }
+void genie_hand(GeniePicture &p, int fromY) { hand(p, fromY); }
+
+bool genie_tint(uint8_t *c)
+{
+    const int hi = std::max({ c[0], c[1], c[2] }), lo = std::min({ c[0], c[1], c[2] }), d = hi - lo;
+    if (d * 12 < hi || d < 6 || c[1] != lo || c[0] < c[1] + d / 12 || c[2] < c[1] + d * 55 / 100) return false; // purple only
+    c[0] = (uint8_t)lo;
+    c[1] = (uint8_t)hi;
+    c[2] = (uint8_t)(lo + d * 94 / 100);
+    return true;
+}
+
 bool genie_art_decode(const std::vector<uint8_t> &f, int bmpNo, GeniePicture &out)
 {
     if (f.size() < 20) return false;
@@ -416,6 +449,32 @@ bool genie_art_decode(const std::vector<uint8_t> &f, int bmpNo, GeniePicture &ou
     const int kind = kKind[b[1] & 15];
     if (kind < 0 || data >= f.size() || ((kind == 8 || kind == 9) && pal + 2 * (size_t)palNum > f.size())) return false;
     return genie_texture_decode(kind, (int)rd16(b + 4), (int)rd16(b + 6), &f[data], f.size() - data, &f[std::min<size_t>(pal, f.size() - 1)], palNum, true, out);
+}
+
+bool genie_art_encode(std::vector<uint8_t> &f, int bmpNo, const GeniePicture &p)
+{
+    const size_t at = f.size() < 20 ? 0 : rd32(&f[16]) + 20 * (size_t)bmpNo;
+    if (at == 0 || bmpNo >= (int)(rd16(&f[4]) & 0x7fff) || at + 20 > f.size() || (int)rd16(&f[at + 4]) != p.width || (int)rd16(&f[at + 6]) != p.height) return false;
+    const int w = p.width, h = p.height;
+    while (f.size() % 32) f.push_back(0);
+    const size_t data = f.size();
+    const int bw = (w + 3) / 4, bh = (h + 3) / 4;
+    f.resize(data + 64 * (size_t)bw * bh);
+    for (int y = 0; y < bh * 4; y++) {
+        for (int x = 0; x < bw * 4; x++) {
+            const uint8_t *q = &p.rgba[4 * ((size_t)std::min(y, h - 1) * w + std::min(x, w - 1))];
+            uint8_t *o = &f[data + 64 * ((size_t)(y / 4) * bw + x / 4)];
+            const int i = y % 4 * 4 + x % 4;
+            o[2 * i] = q[3]; o[2 * i + 1] = q[0]; o[2 * i + 32] = q[1]; o[2 * i + 33] = q[2];
+        }
+    }
+    uint8_t *b = &f[at];
+    b[0] = 32;
+    b[1] = (uint8_t)(b[1] & 0xf0); // RGBA8
+    wr16(b + 2, 0);
+    wr32(b + 8, (uint32_t)(f.size() - data));
+    wr32(b + 16, (uint32_t)data);
+    return true;
 }
 
 bool genie_art_apply(const GenieShape &shape, GenieArt art, int bmpNo, std::vector<uint8_t> &f, const std::vector<std::vector<uint8_t>> &others, int row)
@@ -471,26 +530,17 @@ bool genie_art_apply(const GenieShape &shape, GenieArt art, int bmpNo, std::vect
                 paste(c, him, 3, 0);
                 break;
             }
+            case GENIE_ART_TINT:
+                if (others.empty() || !genie_art_decode(others[0], n, p) || p.width != w || p.height != h) return false;
+                for (size_t i = 0; i < p.rgba.size(); i += 4) genie_tint(&p.rgba[i]);
+                break;
+            case GENIE_ART_BELL:
+                if (others.empty() || !genie_art_decode(others[0], n, p) || p.width != w || p.height != h) return false;
+                hand(p, h / 2);
+                break;
         }
         if (p.rgba.empty()) p = bytes(c);
-        while (f.size() % 32) f.push_back(0);
-        const size_t data = f.size();
-        const int bw = (w + 3) / 4, bh = (h + 3) / 4;
-        f.resize(data + 64 * (size_t)bw * bh);
-        for (int y = 0; y < bh * 4; y++) {
-            for (int x = 0; x < bw * 4; x++) {
-                const uint8_t *q = &p.rgba[4 * ((size_t)std::min(y, h - 1) * w + std::min(x, w - 1))];
-                uint8_t *o = &f[data + 64 * ((size_t)(y / 4) * bw + x / 4)];
-                const int i = y % 4 * 4 + x % 4;
-                o[2 * i] = q[3]; o[2 * i + 1] = q[0]; o[2 * i + 32] = q[1]; o[2 * i + 33] = q[2];
-            }
-        }
-        uint8_t *b = &f[at];
-        b[0] = 32;
-        b[1] = (uint8_t)(b[1] & 0xf0); // RGBA8
-        wr16(b + 2, 0);
-        wr32(b + 8, (uint32_t)(f.size() - data));
-        wr32(b + 16, (uint32_t)data);
+        genie_art_encode(f, n, p);
     }
     return true;
 }

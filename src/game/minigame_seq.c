@@ -1,3 +1,6 @@
+#ifdef TARGET_PC
+#include "port/genie.h"
+#endif
 #include "port/mods.h"
 #include "game/armem.h"
 #include "game/audio.h"
@@ -2710,6 +2713,12 @@ static char *winCharNameTbl[] = {
     VERSION_JP ? "KURIBO" : "GOOMBA",
 };
 
+#ifdef TARGET_PC
+#define WIN_NAME(winner) (partyboard_genie_is(winner) ? "GENIE" : winCharNameTbl[((winner) * 2) + GET_LANG_IDX()])
+#else
+#define WIN_NAME(winner) winCharNameTbl[((winner) * 2) + GET_LANG_IDX()]
+#endif
+
 static char *winWordTbl[] = { "ｶﾁ", "WON!", "ﾊｲﾎﾞｸ", "LOSE", "ﾕｳｼｮｳ!", "CHAMPION!" };
 
 static s16 winPosOfs[][5][2] = {
@@ -2766,10 +2775,10 @@ s32 MGSeqInitWin(SeqWork *work, va_list params)
         if (winner < 0) {
             continue;
         }
-        word_grp = SeqMakeWord(work, winCharNameTbl[(winner * 2) + GET_LANG_IDX()], 0);
+        word_grp = SeqMakeWord(work, WIN_NAME(winner), 0);
 #if VERSION_ENG
         if (seqLanguage != 0) {
-            char *name = winCharNameTbl[(winner * 2) + GET_LANG_IDX()];
+            char *name = WIN_NAME(winner);
             word_w = 0.0f;
             for (i = word_w; i < work->word_len; i++, name++) {
                 if (*name == ' ') {
@@ -2779,7 +2788,7 @@ s32 MGSeqInitWin(SeqWork *work, va_list params)
                     word_w += 50.0f;
                 }
             }
-            name = winCharNameTbl[(winner * 2) + GET_LANG_IDX()];
+            name = WIN_NAME(winner);
             word_x = 0.0f;
             for (i = word_x; i < work->word_len; i++, name++) {
                 HuSprPosSet(work->spr_grp[word_grp], i, 25.0 + (word_x - (0.5 * word_w)), 0.0f);

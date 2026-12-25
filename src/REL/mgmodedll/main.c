@@ -1,4 +1,5 @@
 #include "REL/mgmodedll.h"
+#include "port/genie.h"
 #include "game/audio.h"
 #include "game/wipe.h"
 
@@ -72,7 +73,11 @@ void fn_1_1E608(StructBss8_24 *arg0);
 void fn_1_1EB20(StructBss8_24 *arg0);
 void fn_1_1EBE8(void);
 void fn_1_1ED20(void);
+#ifdef TARGET_PC
+void fn_1_1EE58(omObjData *arg0, StructBss2050 *arg1);
+#else
 void fn_1_1EE58(s32 arg0, UnkFunc1EE58Struct *arg1);
+#endif
 void fn_1_1F32C(omObjData *arg0);
 void fn_1_1FABC(void);
 void fn_1_1FC44(s32 arg0);
@@ -117,6 +122,128 @@ StructBss3CC lbl_1_bss_3CC[140];
 s32 lbl_1_bss_3C8;
 StructBss8 *lbl_1_bss_3C4;
 Process *lbl_1_bss_3C0;
+
+#ifdef TARGET_PC
+// Moved together to make room for the genie next to the eight, as in Party Mode
+s32 lbl_1_data_36C[][6]
+    = { { 144, 90, 120, 51, 112, 55 }, { 212, 190, 458, 51, 466, 55 }, { 280, 90, 120, 222, 112, 282 }, { 348, 190, 458, 222, 466, 282 } };
+#define GENIE_CELL GENIE_CHARNO
+#define CELL_X(cell) ((cell) == GENIE_CELL ? 442 : lbl_1_data_36C[(cell) % 4][0])
+#define CELL_Y(cell) ((cell) == GENIE_CELL ? 140 : lbl_1_data_36C[(cell) / 4][1])
+#define CELL_SPR(cell) ((cell) == GENIE_CELL ? 86 : (cell))
+#define CELL_VOICE(cell) ((cell) == GENIE_CELL ? 0x356 : 0x6D + (cell)) // the lamp
+
+// The cell next to that of one of the players, over cells that are taken. decided: by players who have decided, or else
+// by every human player.
+static s32 CellMove(StructBss8_24 *player, s32 dx, s32 dy, BOOL decided)
+{
+    s32 way;
+    s32 i;
+
+    for (way = 0; way < 3; way++) { // where both directions lead nowhere, one of them will do
+        s32 x = way == 2 ? 0 : dx;
+        s32 y = way == 1 ? 0 : dy;
+        s32 cell = player->unk68;
+        while (x != 0 || y != 0) {
+            s32 next = cell;
+            if (cell == GENIE_CELL) {
+                if (x < 0 || y != 0) {
+                    next = y > 0 ? 7 : 3;
+                }
+            }
+            else if (x > 0 && cell % 4 == 3) {
+                next = GENIE_CELL;
+            }
+            else {
+                if (cell % 4 + x >= 0 && cell % 4 + x <= 3) {
+                    next += x;
+                }
+                if (cell / 4 + y >= 0 && cell / 4 + y <= 1) {
+                    next += y * 4;
+                }
+            }
+            if (next == cell || next == player->unk68) {
+                break;
+            }
+            cell = next;
+            for (i = 0; i < 4; i++) {
+                StructBss8_24 *other = &lbl_1_bss_1E10[i];
+                if (other != player && other->unk68 == cell && (decided ? other->unk70[0] == 1 : other->unk60 == 0)) {
+                    break;
+                }
+            }
+            if (i == 4) {
+                return cell;
+            }
+        }
+    }
+    return player->unk68;
+}
+
+// Once all four are chosen the genie takes somebody's place, and with it that one's small picture
+static void GenieSpriteSet(s16 slot, BOOL genie)
+{
+    static ANIMDATA *before;
+    HUSPRITE *sprite = &HuSprData[HuSprGrpData[lbl_1_bss_2050.unk30].members[57 + slot]];
+
+    if (genie) {
+        before = sprite->data;
+        sprite->data = HuSprAnimReadFile(GENIE_DATANUM(DATA_MAKE_NUM(DATADIR_MGMODE, 126)));
+        HuSprAnimLock(sprite->data);
+    }
+    else {
+        HuSprAnimKill(sprite->data);
+        sprite->data = before;
+    }
+}
+
+static BOOL genieSpriteF; // belongs to this visit of the menu
+
+static void GenieChosen(void)
+{
+    s16 charNo[4];
+    s32 i;
+
+    for (i = 0; i < 4; i++) {
+        charNo[i] = lbl_1_bss_1E10[i].unk68;
+    }
+    partyboard_genie_place(charNo);
+    for (i = 0; i < 4; i++) {
+        lbl_1_bss_1E10[i].unk68 = charNo[i];
+    }
+    if (partyboard_genie_slot() != GENIE_SLOT_NONE) {
+        GenieSpriteSet(partyboard_genie_slot(), TRUE);
+        genieSpriteF = TRUE;
+    }
+}
+
+static void GenieChosenUndo(void)
+{
+    BOOL chosen = FALSE;
+    s32 i;
+
+    if (genieSpriteF) {
+        GenieSpriteSet(partyboard_genie_slot(), FALSE);
+        for (i = 0; i < 4; i++) {
+            if (lbl_1_bss_1E10[i].unk70[0] == 1 && partyboard_genie_is(lbl_1_bss_1E10[i].unk68)) {
+                HuSprBankSet(lbl_1_bss_2050.unk30, lbl_1_bss_1E10[i].unk68, 0);
+                lbl_1_bss_1E10[i].unk68 = GENIE_CELL;
+                chosen = TRUE;
+            }
+        }
+        HuSprBankSet(lbl_1_bss_2050.unk30, CELL_SPR(GENIE_CELL), chosen);
+        genieSpriteF = FALSE;
+    }
+    partyboard_genie_slot_set(GENIE_SLOT_NONE);
+}
+#else
+s32 lbl_1_data_36C[][6]
+    = { { 168, 90, 120, 51, 112, 55 }, { 248, 190, 458, 51, 466, 55 }, { 328, 90, 120, 222, 112, 282 }, { 408, 190, 458, 222, 466, 282 } };
+#define CELL_X(cell) lbl_1_data_36C[(cell) % 4][0]
+#define CELL_Y(cell) lbl_1_data_36C[(cell) / 4][1]
+#define CELL_SPR(cell) (cell)
+#define CELL_VOICE(cell) (0x6D + (cell))
+#endif
 
 s32 lbl_1_data_1E0 = 1; // Unused.
 
@@ -223,6 +350,9 @@ s32 fn_1_194C8(s32 arg0)
     }
     else {
         lbl_1_bss_3C4->unk1C = arg0;
+#ifdef TARGET_PC
+        GenieChosenUndo();
+#endif
         fn_1_19B8C();
     }
     while (TRUE) {
@@ -244,10 +374,26 @@ s32 fn_1_194C8(s32 arg0)
                     fn_1_243B0();
                     switch (var_r29) {
                         case 1:
+#ifdef TARGET_PC
+                            GenieChosenUndo();
+#endif
                             var_r29 = fn_1_211B4();
+#ifdef TARGET_PC
+                            if (var_r29 == 3) {
+                                GenieChosen();
+                            }
+#endif
                             break;
                         case 2:
+#ifdef TARGET_PC
+                            GenieChosenUndo();
+#endif
                             var_r29 = fn_1_214A4();
+#ifdef TARGET_PC
+                            if (var_r29 == 3) {
+                                GenieChosen();
+                            }
+#endif
                             break;
                         case 3:
                             if (lbl_1_bss_3C4->unk1C == 0 || lbl_1_bss_3C4->unk1C == 3) {
@@ -430,9 +576,6 @@ void fn_1_19E94(void)
 }
 
 s32 lbl_1_data_32C[][4] = { { 177, 104, 120, 55 }, { 251, 104, 458, 55 }, { 325, 104, 120, 142 }, { 399, 104, 458, 142 } };
-
-s32 lbl_1_data_36C[][6]
-    = { { 168, 90, 120, 51, 112, 55 }, { 248, 190, 458, 51, 466, 55 }, { 328, 90, 120, 222, 112, 282 }, { 408, 190, 458, 222, 466, 282 } };
 
 s32 lbl_1_data_3CC[] = { 224, 456, 272, 292, 468, 282 };
 
@@ -700,15 +843,18 @@ void fn_1_1B260(s32 arg0)
             HuSprAttrReset(temp_r30, 20 + lbl_1_bss_1E10[i].unk58, HUSPR_ATTR_DISPOFF);
         }
         HuSprPosSet(
-            temp_r30, 16 + lbl_1_bss_1E10[i].unk58, lbl_1_data_36C[lbl_1_bss_1E10[i].unk68 % 4][0], lbl_1_data_36C[lbl_1_bss_1E10[i].unk68 / 4][1]);
+            temp_r30, 16 + lbl_1_bss_1E10[i].unk58, CELL_X(lbl_1_bss_1E10[i].unk68), CELL_Y(lbl_1_bss_1E10[i].unk68));
         HuSprPosSet(
-            temp_r30, 20 + lbl_1_bss_1E10[i].unk58, lbl_1_data_36C[lbl_1_bss_1E10[i].unk68 % 4][0], lbl_1_data_36C[lbl_1_bss_1E10[i].unk68 / 4][1]);
+            temp_r30, 20 + lbl_1_bss_1E10[i].unk58, CELL_X(lbl_1_bss_1E10[i].unk68), CELL_Y(lbl_1_bss_1E10[i].unk68));
     }
     for (i = 0; i < 8; i++) {
         HuSprBankSet(temp_r30, i, 0);
         HuSprAttrReset(temp_r30, i, HUSPR_ATTR_DISPOFF);
         HuSprAttrReset(temp_r30, 8 + i, HUSPR_ATTR_DISPOFF);
     }
+#ifdef TARGET_PC
+    HuSprBankSet(temp_r30, CELL_SPR(GENIE_CELL), 0);
+#endif
     HuSprAttrReset(temp_r30, 40, HUSPR_ATTR_DISPOFF);
     for (i = 0; i < 4; i++) {
         HuSprBankSet(temp_r30, 16 + i, 0);
@@ -806,17 +952,31 @@ void fn_1_1C09C(StructBss2050 *arg0, s32 arg1, s32 arg2, s32 arg3)
     s32 var_r30;
     s32 i;
 
+#ifdef TARGET_PC
+    genieSpriteF = FALSE;
+    var_r29 = arg0->unk30 = HuSprGrpCreate(88);
+#else
     var_r29 = arg0->unk30 = HuSprGrpCreate(86);
+#endif
     temp_r28 = HuSprAnimReadFile(DATA_MAKE_NUM(DATADIR_MGMODE, 111));
     for (i = 0; i < 8; i++) {
         var_r30 = HuSprCreate(HuSprAnimReadFile(DATA_MAKE_NUM(DATADIR_MGMODE, 103 + i)), 1000, 0);
         HuSprGrpMemberSet(var_r29, i, var_r30);
-        HuSprPosSet(var_r29, i, lbl_1_data_36C[i % 4][0], lbl_1_data_36C[i / 4][1]);
+        HuSprPosSet(var_r29, i, CELL_X(i), CELL_Y(i));
         var_r30 = HuSprCreate(temp_r28, 1010, 0);
         HuSprGrpMemberSet(var_r29, 8 + i, var_r30);
         HuSprTPLvlSet(var_r29, 8 + i, 0.5f);
-        HuSprPosSet(var_r29, 8 + i, lbl_1_data_36C[i % 4][0] + 1, (lbl_1_data_36C[i / 4][1] + 2));
+        HuSprPosSet(var_r29, 8 + i, CELL_X(i) + 1, (CELL_Y(i) + 2));
     }
+#ifdef TARGET_PC
+    var_r30 = HuSprCreate(HuSprAnimReadFile(GENIE_DATANUM(DATA_MAKE_NUM(DATADIR_MGMODE, 103))), 1000, 0);
+    HuSprGrpMemberSet(var_r29, 86, var_r30);
+    HuSprPosSet(var_r29, 86, CELL_X(GENIE_CELL), CELL_Y(GENIE_CELL));
+    var_r30 = HuSprCreate(temp_r28, 1010, 0);
+    HuSprGrpMemberSet(var_r29, 87, var_r30);
+    HuSprTPLvlSet(var_r29, 87, 0.5f);
+    HuSprPosSet(var_r29, 87, CELL_X(GENIE_CELL) + 1, CELL_Y(GENIE_CELL) + 2);
+#endif
     for (i = 0; i < 4; i++) {
         var_r30 = HuSprCreate(HuSprAnimReadFile(DATA_MAKE_NUM(DATADIR_MGMODE, 112 + i)), 0, 0);
         HuSprGrpMemberSet(var_r29, 16 + i, var_r30);
@@ -918,6 +1078,9 @@ void fn_1_1CB4C(void)
     for (i = 0; i < 8; i++) {
         HuSprBankSet(temp_r29, i, 0);
     }
+#ifdef TARGET_PC
+    HuSprBankSet(temp_r29, CELL_SPR(GENIE_CELL), 0);
+#endif
     for (i = 0; i < 4; i++) {
         HuSprBankSet(temp_r29, 16 + i, 0);
         HuSprBankSet(temp_r29, 20 + i, 0);
@@ -929,8 +1092,8 @@ void fn_1_1CB4C(void)
         fn_1_243B0();
         for (j = 0; j < 4; j++) {
             temp_r30 = &lbl_1_bss_1E10[j];
-            temp_f31 = fn_1_24204(lbl_1_data_36C[temp_r30->unk68 % 4][0], lbl_1_data_36C[temp_r30->unk58 % 4][0], i, 10.0f);
-            temp_f30 = fn_1_24204(lbl_1_data_36C[temp_r30->unk68 / 4][1], lbl_1_data_36C[temp_r30->unk58 / 4][1], i, 10.0f);
+            temp_f31 = fn_1_24204(CELL_X(temp_r30->unk68), CELL_X(temp_r30->unk58), i, 10.0f);
+            temp_f30 = fn_1_24204(CELL_Y(temp_r30->unk68), CELL_Y(temp_r30->unk58), i, 10.0f);
             HuSprPosSet(temp_r29, 16 + temp_r30->unk58, temp_f31, temp_f30);
             HuSprPosSet(temp_r29, 20 + temp_r30->unk58, temp_f31, temp_f30);
         }
@@ -962,10 +1125,10 @@ void fn_1_1CEB0(omObjData *arg0, StructBss8_24 *arg1)
     if (arg1->unk70[0] == 0) {
         if (HuPadBtnDown[arg1->unk6C] & 0x100) {
             arg1->unk70[0] = 1;
-            HuSprBankSet(temp_r25, arg1->unk68, 1);
+            HuSprBankSet(temp_r25, CELL_SPR(arg1->unk68), 1);
             HuSprBankSet(temp_r25, 16 + arg1->unk58, 1);
             HuSprBankSet(temp_r25, 20 + arg1->unk58, 1);
-            HuAudFXPlay(0x6D + arg1->unk68);
+            HuAudFXPlay(CELL_VOICE(arg1->unk68));
         }
         else {
             if (HuPadStkX[arg1->unk6C] >= 5 || (HuPadBtn[arg1->unk6C] & 2)) {
@@ -1000,11 +1163,26 @@ void fn_1_1CEB0(omObjData *arg0, StructBss8_24 *arg1)
     }
     else if (HuPadBtnDown[arg1->unk6C] & 0x200) {
         arg1->unk70[0] = 0;
-        HuSprBankSet(temp_r25, arg1->unk68, 0);
+        HuSprBankSet(temp_r25, CELL_SPR(arg1->unk68), 0);
         HuSprBankSet(temp_r25, 16 + arg1->unk58, 0);
         HuSprBankSet(temp_r25, 20 + arg1->unk58, 0);
         HuAudFXPlay(3);
     }
+#ifdef TARGET_PC
+    var_r29 = arg1->unk68;
+    var_r30 = CellMove(arg1, var_r27, var_r26, FALSE);
+    if (var_r30 != var_r29) {
+        arg1->unk68 = var_r30;
+        HuAudFXPlay(0);
+        for (i = 0; i <= 10; i++) {
+            fn_1_243B0();
+            temp_f31 = fn_1_24204(CELL_X(var_r29), CELL_X(var_r30), i, 10.0f);
+            temp_f30 = fn_1_24204(CELL_Y(var_r29), CELL_Y(var_r30), i, 10.0f);
+            HuSprPosSet(temp_r25, 16 + arg1->unk58, temp_f31, temp_f30);
+            HuSprPosSet(temp_r25, 20 + arg1->unk58, temp_f31, temp_f30);
+        }
+    }
+#else
     if (arg1->unk68 != var_r30 + var_r29 * 4) {
         do {
             for (i = 0; i < 4; i++) {
@@ -1051,6 +1229,7 @@ void fn_1_1CEB0(omObjData *arg0, StructBss8_24 *arg1)
             }
         }
     }
+#endif
 }
 
 void fn_1_1D49C(StructBss8_24 *arg0)
@@ -1060,8 +1239,8 @@ void fn_1_1D49C(StructBss8_24 *arg0)
     temp_r30 = lbl_1_bss_2050.unk30;
     arg0->unk64 = 0;
     HuSprBankSet(temp_r30, 32 + arg0->unk58, arg0->unk64);
-    HuSprPosSet(temp_r30, 32 + arg0->unk58, lbl_1_data_36C[arg0->unk68 % 4][0], lbl_1_data_36C[arg0->unk68 / 4][1] + 35);
-    HuSprPosSet(temp_r30, 36 + arg0->unk58, lbl_1_data_36C[arg0->unk68 % 4][0] + 1, lbl_1_data_36C[arg0->unk68 / 4][1] + 37);
+    HuSprPosSet(temp_r30, 32 + arg0->unk58, CELL_X(arg0->unk68), CELL_Y(arg0->unk68) + 35);
+    HuSprPosSet(temp_r30, 36 + arg0->unk58, CELL_X(arg0->unk68) + 1, CELL_Y(arg0->unk68) + 37);
     HuSprAttrReset(temp_r30, 32 + arg0->unk58, HUSPR_ATTR_DISPOFF);
     HuSprAttrReset(temp_r30, 36 + arg0->unk58, HUSPR_ATTR_DISPOFF);
 }
@@ -1127,21 +1306,21 @@ s32 fn_1_1D688(StructBss8_24 *arg0)
             HuAudFXPlay(0);
             for (i = 0; i <= 5; i++) {
                 fn_1_243B0();
-                var_f31 = fn_1_24204(lbl_1_data_36C[arg0->unk68 % 4][0], lbl_1_data_36C[arg0->unk68 % 4][0] + var_r28 * 10, i, 5.0f);
-                HuSprPosSet(temp_r29, 32 + arg0->unk58, var_f31, lbl_1_data_36C[arg0->unk68 / 4][1] + 35);
-                HuSprPosSet(temp_r29, 36 + arg0->unk58, var_f31 + 1.0f, lbl_1_data_36C[arg0->unk68 / 4][1] + 37);
+                var_f31 = fn_1_24204(CELL_X(arg0->unk68), CELL_X(arg0->unk68) + var_r28 * 10, i, 5.0f);
+                HuSprPosSet(temp_r29, 32 + arg0->unk58, var_f31, CELL_Y(arg0->unk68) + 35);
+                HuSprPosSet(temp_r29, 36 + arg0->unk58, var_f31 + 1.0f, CELL_Y(arg0->unk68) + 37);
             }
             HuSprBankSet(temp_r29, 32 + arg0->unk58, arg0->unk64);
             for (i = 0; i <= 5; i++) {
                 fn_1_243B0();
-                var_f31 = fn_1_24204(lbl_1_data_36C[arg0->unk68 % 4][0] + var_r28 * 10, lbl_1_data_36C[arg0->unk68 % 4][0], i, 5.0f);
-                HuSprPosSet(temp_r29, 32 + arg0->unk58, var_f31, lbl_1_data_36C[arg0->unk68 / 4][1] + 35);
-                HuSprPosSet(temp_r29, 36 + arg0->unk58, var_f31 + 1.0f, lbl_1_data_36C[arg0->unk68 / 4][1] + 37);
+                var_f31 = fn_1_24204(CELL_X(arg0->unk68) + var_r28 * 10, CELL_X(arg0->unk68), i, 5.0f);
+                HuSprPosSet(temp_r29, 32 + arg0->unk58, var_f31, CELL_Y(arg0->unk68) + 35);
+                HuSprPosSet(temp_r29, 36 + arg0->unk58, var_f31 + 1.0f, CELL_Y(arg0->unk68) + 37);
             }
         }
     }
     if (var_r27 == 1) {
-        HuSprPosSet(temp_r29, 49 + arg0->unk58, lbl_1_data_36C[arg0->unk68 % 4][0], lbl_1_data_36C[arg0->unk68 / 4][1] + 35);
+        HuSprPosSet(temp_r29, 49 + arg0->unk58, CELL_X(arg0->unk68), CELL_Y(arg0->unk68) + 35);
         HuSprBankSet(temp_r29, 49 + arg0->unk58, arg0->unk64);
         HuSprAttrReset(temp_r29, 49 + arg0->unk58, HUSPR_ATTR_DISPOFF);
         HuSprAttrSet(temp_r29, 32 + arg0->unk58, HUSPR_ATTR_DISPOFF);
@@ -1172,10 +1351,10 @@ void fn_1_1DD74(s32 arg0, StructBss8_24 *arg1)
     if (arg1->unk70[0] == 0) {
         if (HuPadBtnDown[lbl_1_bss_1E10->unk6C] & 0x100) {
             arg1->unk70[0] = 1;
-            HuSprBankSet(temp_r27, arg1->unk68, 1);
+            HuSprBankSet(temp_r27, CELL_SPR(arg1->unk68), 1);
             HuSprBankSet(temp_r27, 24 + arg1->unk58, 1);
             HuSprBankSet(temp_r27, 28 + arg1->unk58, 1);
-            HuAudFXPlay(0x6D + arg1->unk68);
+            HuAudFXPlay(CELL_VOICE(arg1->unk68));
             fn_1_1D49C(arg1);
         }
         else {
@@ -1211,13 +1390,30 @@ void fn_1_1DD74(s32 arg0, StructBss8_24 *arg1)
     }
     else if (HuPadBtnDown[lbl_1_bss_1E10->unk6C] & 0x200) {
         arg1->unk70[0] = arg1->unk70[2] = 0;
-        HuSprBankSet(temp_r27, arg1->unk68, 0);
+        HuSprBankSet(temp_r27, CELL_SPR(arg1->unk68), 0);
         HuSprBankSet(temp_r27, 24 + arg1->unk58, 0);
         HuSprBankSet(temp_r27, 28 + arg1->unk58, 0);
         HuSprAttrSet(temp_r27, 32 + arg1->unk58, HUSPR_ATTR_DISPOFF);
         HuSprAttrSet(temp_r27, 36 + arg1->unk58, HUSPR_ATTR_DISPOFF);
         HuAudFXPlay(3);
     }
+#ifdef TARGET_PC
+    var_r29 = arg1->unk68;
+    var_r30 = CellMove(arg1, var_r26, var_r25, TRUE);
+    if (var_r30 != var_r29) {
+        arg1->unk68 = var_r30;
+        HuAudFXPlay(0);
+        for (i = 0; i <= 10; i++) {
+            fn_1_243B0();
+            temp_f31 = fn_1_24204(CELL_X(var_r29), CELL_X(var_r30), i, 10.0f);
+            var_f30 = fn_1_24204(CELL_Y(var_r29), CELL_Y(var_r30), i, 10.0f);
+            HuSprPosSet(temp_r27, 24 + arg1->unk58, temp_f31, var_f30);
+            HuSprPosSet(temp_r27, 28 + arg1->unk58, temp_f31, var_f30);
+            HuSprPosSet(temp_r27, 32 + arg1->unk58, temp_f31, 35.0f + var_f30);
+            HuSprPosSet(temp_r27, 36 + arg1->unk58, 1.0f + temp_f31, 37.0f + var_f30);
+        }
+    }
+#else
     if (arg1->unk68 == var_r30 + var_r29 * 4) {
         return;
     }
@@ -1267,6 +1463,7 @@ void fn_1_1DD74(s32 arg0, StructBss8_24 *arg1)
             HuSprPosSet(temp_r27, 36 + arg1->unk58, 1.0f + temp_f31, 37.0f + var_f30);
         }
     }
+#endif
 }
 
 void fn_1_1E608(StructBss8_24 *arg0)
@@ -1279,6 +1476,11 @@ void fn_1_1E608(StructBss8_24 *arg0)
         for (i = 0; i < 4; i++) {
             if (i != arg0->unk58 && lbl_1_bss_1E10[i].unk70[0] == 1 && arg0->unk68 == lbl_1_bss_1E10[i].unk68) {
                 arg0->unk68++;
+#ifdef TARGET_PC
+                if (arg0->unk68 > 7) {
+                    arg0->unk68 = arg0->unk68 > GENIE_CELL ? 0 : GENIE_CELL;
+                }
+#endif
                 break;
             }
         }
@@ -1287,16 +1489,16 @@ void fn_1_1E608(StructBss8_24 *arg0)
         }
     };
     arg0->unk64 = 0;
-    HuSprBankSet(temp_r30, arg0->unk68, 0);
+    HuSprBankSet(temp_r30, CELL_SPR(arg0->unk68), 0);
     HuSprBankSet(temp_r30, 24 + arg0->unk58, 0);
     HuSprBankSet(temp_r30, 28 + arg0->unk58, 0);
     HuSprBankSet(temp_r30, 32 + arg0->unk58, arg0->unk64);
     HuSprBankSet(temp_r30, 49 + arg0->unk58, arg0->unk64);
-    HuSprPosSet(temp_r30, 24 + arg0->unk58, lbl_1_data_36C[arg0->unk68 % 4][0], lbl_1_data_36C[arg0->unk68 / 4][1]);
-    HuSprPosSet(temp_r30, 28 + arg0->unk58, lbl_1_data_36C[arg0->unk68 % 4][0], lbl_1_data_36C[arg0->unk68 / 4][1]);
-    HuSprPosSet(temp_r30, 32 + arg0->unk58, lbl_1_data_36C[arg0->unk68 % 4][0], lbl_1_data_36C[arg0->unk68 / 4][1] + 35);
-    HuSprPosSet(temp_r30, 36 + arg0->unk58, lbl_1_data_36C[arg0->unk68 % 4][0] + 1, lbl_1_data_36C[arg0->unk68 / 4][1] + 37);
-    HuSprPosSet(temp_r30, 49 + arg0->unk58, lbl_1_data_36C[arg0->unk68 % 4][0] + 1, lbl_1_data_36C[arg0->unk68 / 4][1] + 37);
+    HuSprPosSet(temp_r30, 24 + arg0->unk58, CELL_X(arg0->unk68), CELL_Y(arg0->unk68));
+    HuSprPosSet(temp_r30, 28 + arg0->unk58, CELL_X(arg0->unk68), CELL_Y(arg0->unk68));
+    HuSprPosSet(temp_r30, 32 + arg0->unk58, CELL_X(arg0->unk68), CELL_Y(arg0->unk68) + 35);
+    HuSprPosSet(temp_r30, 36 + arg0->unk58, CELL_X(arg0->unk68) + 1, CELL_Y(arg0->unk68) + 37);
+    HuSprPosSet(temp_r30, 49 + arg0->unk58, CELL_X(arg0->unk68) + 1, CELL_Y(arg0->unk68) + 37);
     arg0->unk70[2] = 0;
     HuSprAttrReset(temp_r30, 24 + arg0->unk58, HUSPR_ATTR_DISPOFF);
     HuSprAttrReset(temp_r30, 28 + arg0->unk58, HUSPR_ATTR_DISPOFF);
@@ -1310,7 +1512,7 @@ void fn_1_1EB20(StructBss8_24 *arg0)
     s32 temp_r30;
 
     temp_r30 = lbl_1_bss_2050.unk30;
-    HuSprBankSet(temp_r30, arg0->unk68, 0);
+    HuSprBankSet(temp_r30, CELL_SPR(arg0->unk68), 0);
     HuSprAttrSet(temp_r30, 24 + arg0->unk58, HUSPR_ATTR_DISPOFF);
     HuSprAttrSet(temp_r30, 28 + arg0->unk58, HUSPR_ATTR_DISPOFF);
     HuSprAttrSet(temp_r30, 32 + arg0->unk58, HUSPR_ATTR_DISPOFF);
@@ -1347,7 +1549,16 @@ void fn_1_1ED20(void)
     }
 }
 
+#ifdef TARGET_PC
+// The other type has the places the fields had with pointers of four bytes, and writing to it destroyed unk04
+#define WINS_BUSY arg1->unk08[0]
+#define WINS_CHOICE arg1->unk1C[0]
+void fn_1_1EE58(omObjData *arg0, StructBss2050 *arg1)
+#else
+#define WINS_BUSY arg1->unk08
+#define WINS_CHOICE arg1->unk1C
 void fn_1_1EE58(s32 arg0, UnkFunc1EE58Struct *arg1)
+#endif
 {
     float var_f31;
     float var_f30;
@@ -1358,21 +1569,21 @@ void fn_1_1EE58(s32 arg0, UnkFunc1EE58Struct *arg1)
 
     temp_r29 = arg1->unk30;
     var_r28 = 0;
-    sp8 = arg1->unk08;
+    sp8 = WINS_BUSY;
     lbl_1_bss_2050.unk1C[3] = 0;
-    arg1->unk08 = 1;
+    WINS_BUSY = 1;
     if (HuPadStkX[lbl_1_bss_1E10->unk6C] >= 5 || (HuPadBtn[lbl_1_bss_1E10->unk6C] & 2)) {
         var_r28 = 1;
-        arg1->unk1C++;
-        if (arg1->unk1C > 2) {
-            arg1->unk1C = 0;
+        WINS_CHOICE++;
+        if (WINS_CHOICE > 2) {
+            WINS_CHOICE = 0;
         }
     }
     else if (HuPadStkX[lbl_1_bss_1E10->unk6C] <= -5 || (HuPadBtn[lbl_1_bss_1E10->unk6C] & 1)) {
         var_r28 = -1;
-        arg1->unk1C--;
-        if (arg1->unk1C < 0) {
-            arg1->unk1C = 2;
+        WINS_CHOICE--;
+        if (WINS_CHOICE < 0) {
+            WINS_CHOICE = 2;
         }
     }
     if (var_r28 != 0) {
@@ -1398,7 +1609,7 @@ void fn_1_1EE58(s32 arg0, UnkFunc1EE58Struct *arg1)
             }
             HuSprScaleSet(temp_r29, 56, 1.0f, var_f30);
             if (i == 6) {
-                HuSprBankSet(temp_r29, 56, arg1->unk1C);
+                HuSprBankSet(temp_r29, 56, WINS_CHOICE);
             }
         }
     }

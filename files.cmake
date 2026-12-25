@@ -103,6 +103,9 @@ set(PORT_FILES
         src/port/genie.cpp
         src/port/genie_model.cpp
         src/port/genie_art.cpp
+        src/port/genie_props.cpp
+        src/port/hsf_picture.cpp
+        src/port/ticket.cpp
         src/port/mods.cpp
         src/port/msm.c
         src/port/net/check.cpp

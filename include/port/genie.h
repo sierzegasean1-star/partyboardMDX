@@ -1,6 +1,7 @@
 #ifndef PORT_GENIE_H
 #define PORT_GENIE_H
 
+#include "dolphin/gx/GXStruct.h"
 #include "dolphin/types.h"
 
 #ifdef __cplusplus
@@ -29,6 +30,9 @@ const char *partyboard_genie_message(u32 id, const void *mess);
 // Gives the genie a place that none of the four has (each GENIE_CHARNO or a character), and puts it into the array.
 // Without a genie among them nobody's place is taken.
 void partyboard_genie_place(s16 charNo[4]);
+
+// A color that belongs to a character: for the genie his own, as bright as brightest
+GXColor partyboard_genie_color(s16 charNo, GXColor color, u8 brightest);
 
 // His voice is the one of the character whose place he has, only lower. 0 for everybody else.
 s16 partyboard_genie_pitch(s32 seId);

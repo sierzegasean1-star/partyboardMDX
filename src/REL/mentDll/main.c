@@ -4243,23 +4243,6 @@ void fn_1_15CB4(omObjData *arg0, MentDllUnkBss3114Struct *arg1)
         }
     }
 #else
-#ifdef TARGET_PC
-    var_r29 = arg1->unk_68;
-    var_r30 = CellMove(arg1, var_r26, var_r25, TRUE);
-    if (var_r30 != var_r29) {
-        arg1->unk_68 = var_r30;
-        HuAudFXPlay(0);
-        for (var_r28 = 0; var_r28 <= 0xA; var_r28++) {
-            fn_1_4D8();
-            var_f31 = fn_1_32C(CELL_X(var_r29), CELL_X(var_r30), var_r28, 10.0f);
-            var_f30 = fn_1_32C(CELL_Y(var_r29), CELL_Y(var_r30), var_r28, 10.0f);
-            HuSprPosSet(var_r27, arg1->unk_58 + 0x18, var_f31, var_f30);
-            HuSprPosSet(var_r27, arg1->unk_58 + 0x1C, var_f31, var_f30);
-            HuSprPosSet(var_r27, arg1->unk_58 + 0x20, var_f31, 35.0f + var_f30);
-            HuSprPosSet(var_r27, arg1->unk_58 + 0x24, 1.0f + var_f31, 37.0f + var_f30);
-        }
-    }
-#else
     if (arg1->unk_68 != (var_r30 + (var_r29 * 4))) {
         do {
             for (var_r28 = 0; var_r28 < 4; var_r28++) {
@@ -4305,7 +4288,6 @@ void fn_1_15CB4(omObjData *arg0, MentDllUnkBss3114Struct *arg1)
             }
         }
     }
-#endif
 #endif
 }
 
@@ -4476,6 +4458,23 @@ void fn_1_16B68(omObjData *arg0, MentDllUnkBss3114Struct *arg1)
         HuSprAttrSet(var_r27, arg1->unk_58 + 0x24, 4);
         HuAudFXPlay(3);
     }
+#ifdef TARGET_PC
+    var_r29 = arg1->unk_68;
+    var_r30 = CellMove(arg1, var_r26, var_r25, TRUE);
+    if (var_r30 != var_r29) {
+        arg1->unk_68 = var_r30;
+        HuAudFXPlay(0);
+        for (var_r28 = 0; var_r28 <= 0xA; var_r28++) {
+            fn_1_4D8();
+            var_f31 = fn_1_32C(CELL_X(var_r29), CELL_X(var_r30), var_r28, 10.0f);
+            var_f30 = fn_1_32C(CELL_Y(var_r29), CELL_Y(var_r30), var_r28, 10.0f);
+            HuSprPosSet(var_r27, arg1->unk_58 + 0x18, var_f31, var_f30);
+            HuSprPosSet(var_r27, arg1->unk_58 + 0x1C, var_f31, var_f30);
+            HuSprPosSet(var_r27, arg1->unk_58 + 0x20, var_f31, 35.0f + var_f30);
+            HuSprPosSet(var_r27, arg1->unk_58 + 0x24, 1.0f + var_f31, 37.0f + var_f30);
+        }
+    }
+#else
     if (arg1->unk_68 != (var_r30 + (var_r29 * 4))) {
         do {
             for (var_r28 = 0; var_r28 < 4; var_r28++) {
@@ -4523,6 +4522,7 @@ void fn_1_16B68(omObjData *arg0, MentDllUnkBss3114Struct *arg1)
             }
         }
     }
+#endif
     (void)var_r30;
 }
 

@@ -179,6 +179,8 @@ Tie tie(int a, int b, double w)
 // ---- From the genie's pose to the character's --------------------------------------------------------------
 // The genie's own measures: shoulders 664 high and 123 wide, elbows at 278, wrists at 414, hips 231 high,
 // ankles 75 high and 65 apart from the middle.
+constexpr float kGenieSize = 1.2f; // next to the character whose skeleton he has
+
 enum Part { SHOE, PANTS, BODY, SASH, ARMS, HEAD };
 
 struct Fit {
@@ -187,8 +189,17 @@ struct Fit {
     double up, wide, zed, headZ, shoulder, spread, broad, big;
     bool ok = false;
 
-    explicit Fit(const Model &m) : c(m)
+    Fit(const Model &m, bool headOnly) : c(m)
     {
+        if (headOnly) { // everything hangs on one joint, and he is as wide as Wario's head
+            head = c.find({ "root_head" });
+            wide = up = 0.25;
+            big = 1;
+            shoulder = -32 - (695 - 664) * wide;
+            headZ = 6;
+            ok = head >= 0;
+            return;
+        }
         hip = c.find({ "ske_hip", "root_hip", "ske_body" });
         body = c.find({ "ske_body", "ske_body2" });
         head = c.find({ "ske_head" });
@@ -315,11 +326,11 @@ Bytes cat(const Bytes &head, const Bytes &data) { Bytes r = head; put(r, data); 
 
 } // namespace
 
-bool genie_model_build(const uint8_t *base, size_t baseSize, const uint8_t *genie, size_t genieSize, std::vector<uint8_t> &out)
+static bool build(const uint8_t *base, size_t baseSize, const uint8_t *genie, size_t genieSize, bool headOnly, std::vector<uint8_t> &out)
 {
     Model c, g;
     if (!c.load(base, baseSize) || !g.load(genie, genieSize)) return false;
-    Fit fit(c);
+    Fit fit(c, headOnly);
     if (!fit.ok) return false;
     int root = -1;
     for (uint32_t i = 0; i < c.num[OBJECT]; i++) {
@@ -340,6 +351,7 @@ bool genie_model_build(const uint8_t *base, size_t baseSize, const uint8_t *geni
     Mat toLocal = inverse(c.world[root]);
     const uint8_t *strips = g.data(FACE) + rd32(g.entry(FACE, g.num[FACE] - 1) + 8) + 48 * (size_t)rd32(g.entry(FACE, g.num[FACE] - 1) + 4);
     for (const auto &k : kParts) {
+        if (headOnly && k.part != HEAD) continue;
         int oi = -1;
         for (uint32_t i = 0; i < g.num[OBJECT]; i++) {
             if (g.name(i) == k.name && rd32(g.entry(OBJECT, i) + O_TYPE) == 2) oi = (int)i;
@@ -640,6 +652,20 @@ bool genie_model_build(const uint8_t *base, size_t baseSize, const uint8_t *geni
         for (uint32_t i = c.num[OBJECT]; i < objects; i++) put32(symbols, i);
         wr32(o + O_NCHILD, n + objects - c.num[OBJECT]);
         wr32(o + O_CHILD, first);
+        // And the root hangs on one more joint, which no animation knows. It makes him larger, with his feet still on the ground.
+        wr32(o + O_PARENT, objects);
+        const size_t top = head[OBJECT].size();
+        head[OBJECT].resize(top + kEntry[OBJECT]);
+        o = &head[OBJECT][top];
+        wr32(o + O_NAME, string("genie_size"));
+        wr32(o + O_PARENT, 0xffffffff);
+        wr32(o + O_NCHILD, 1);
+        wr32(o + O_CHILD, (uint32_t)(symbols.size() / 4));
+        put32(symbols, (uint32_t)root);
+        for (int t : { O_BASE, O_CURR }) {
+            for (int j = 6; j < 9; j++) wrf(o + t + 4 * j, headOnly ? 1 : kGenieSize);
+        }
+        objects++;
     }
     for (int s : { MATRIX }) {
         put32(head[s], meshes);
@@ -668,6 +694,16 @@ bool genie_model_build(const uint8_t *base, size_t baseSize, const uint8_t *geni
         put(out, data[s]);
     }
     return true;
+}
+
+bool genie_model_build(const uint8_t *base, size_t baseSize, const uint8_t *genie, size_t genieSize, std::vector<uint8_t> &out)
+{
+    return build(base, baseSize, genie, genieSize, false, out);
+}
+
+bool genie_head_build(const uint8_t *base, size_t baseSize, const uint8_t *genie, size_t genieSize, std::vector<uint8_t> &out)
+{
+    return build(base, baseSize, genie, genieSize, true, out);
 }
 
 namespace {

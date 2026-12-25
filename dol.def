@@ -1124,3 +1124,4 @@ EXPORTS
     partyboard_genie_slot_set
     partyboard_genie_is
     partyboard_genie_place
+    partyboard_genie_color

@@ -1,6 +1,8 @@
 #include "port/genie.h"
 
+#include "disc_file.h"
 #include "genie_art.h"
+#include "genie_props.h"
 
 extern "C" {
 #include "datadir_enum.h"
@@ -44,6 +46,8 @@ bool read_disc(s32 entry, u32 offset, u32 size, std::vector<u8> &out)
     return true;
 }
 
+} // namespace
+
 std::vector<u8> disc_file(s32 dataNum)
 {
     const s32 entry = partyboard_data_entrynum(dataNum);
@@ -74,6 +78,8 @@ std::vector<u8> disc_file(s32 dataNum)
     out.resize(size);
     return out;
 }
+
+namespace {
 
 const s32 kModels[8][3] = {
     { DATADIR_MARIOMDL0, DATADIR_MARIOMDL1, DATADIR_MARIO },
@@ -147,8 +153,14 @@ const Art kArt[] = {
     { DATADIR_MGMODE | 74, 1, { GENIE_ART_SQUARE } },
     { DATADIR_MGMODE | 103, 1, { GENIE_ART_CARD } },
     { DATADIR_MGMODE | 126, 1, { GENIE_ART_CARD } },
+    { DATADIR_MPEX | 62, 1, { GENIE_ART_SQUARE } },
+    { DATADIR_MPEX | 76, 1, { GENIE_ART_CARD } },
+    { DATADIR_MPEX | 107, 1, { GENIE_ART_CARD } },
+    { DATADIR_M404 | 26, 1, { GENIE_ART_TINT } },
+    { DATADIR_M459 | 50, 1, { GENIE_ART_BELL } },
 };
 constexpr s16 kHandCharacter = 5; // Donkey Kong's hand has no glove either
+constexpr s16 kWario = 4, kYoshi = 3;
 
 bool find_art(s32 dataNum, const Art *&art, s32 &which)
 {
@@ -168,13 +180,100 @@ bool find_art(s32 dataNum, const Art *&art, s32 &which)
     return false;
 }
 
-std::vector<u8> make_art(s32 dataNum, const Art &art, s32 which)
+const GenieShape *genie_shape()
 {
     static GenieShape shape;
     if (shape.triangles.empty() && (genie_on_disc().empty() || !genie_shape_read(genie_on_disc().data(), genie_on_disc().size(), shape))) {
         shape = {};
+        return nullptr;
+    }
+    return &shape;
+}
+
+// Models that every character has one of: the file of a character is first + step * place. His is made from Wario's, unless source says so.
+struct Prop {
+    s32 first;
+    s32 step;
+    GenieProp prop;
+    s16 source = kWario;
+    s16 place[8] = { 0, 1, 2, 3, 4, 5, 6, 7 };
+};
+const Prop kProps[] = {
+    { DATADIR_BLAST5 | 13, 1, GENIE_PROP_HEAD },
+    { DATADIR_BKOOPASUIT | 0, 3, GENIE_PROP_HEAD_MODEL },
+    { DATADIR_BKUJIYA | 9, 1, GENIE_PROP_HAND_MODEL, kHandCharacter },
+    { DATADIR_M404 | 1, 1, GENIE_PROP_TINT },
+    { DATADIR_M404 | 11, 1, GENIE_PROP_CLIP, kYoshi },
+    { DATADIR_M406 | 0, 2, GENIE_PROP_TINT },
+    { DATADIR_M406 | 1, 2, GENIE_PROP_TINT },
+    { DATADIR_M406 | 16, 2, GENIE_PROP_TINT },
+    { DATADIR_M406 | 17, 2, GENIE_PROP_TINT },
+    { DATADIR_M406 | 69, 1, GENIE_PROP_HEAD_MODEL },
+    { DATADIR_M407 | 5, 1, GENIE_PROP_TINT },
+    { DATADIR_M407 | 13, 1, GENIE_PROP_TINT },
+    { DATADIR_M408 | 2, 1, GENIE_PROP_BALLOON },
+    { DATADIR_M410 | 0, 1, GENIE_PROP_TINT },
+    { DATADIR_M411 | 1, 1, GENIE_PROP_PICTURE },
+    { DATADIR_M413 | 13, 1, GENIE_PROP_FACES },
+    { DATADIR_M413 | 21, 1, GENIE_PROP_CHUTE },
+    { DATADIR_M417 | 6, 1, GENIE_PROP_TINT },
+    { DATADIR_M421 | 6, 1, GENIE_PROP_TINT },
+    { DATADIR_M421 | 14, 1, GENIE_PROP_TINT },
+    { DATADIR_M421 | 22, 1, GENIE_PROP_TINT },
+    { DATADIR_M421 | 30, 1, GENIE_PROP_HEAD_MODEL },
+    { DATADIR_M422 | 30, 1, GENIE_PROP_CORK, kWario, { 0, 1, 2, 3, 4, 5, 7, 6 } },
+    { DATADIR_M424 | 0, 2, GENIE_PROP_TINT },
+    { DATADIR_M424 | 1, 2, GENIE_PROP_TINT },
+    { DATADIR_M435 | 27, 1, GENIE_PROP_TINT, kWario, { 0, 1, 3, 2, 5, 4, 6, 7 } },
+    { DATADIR_M443 | 5, 2, GENIE_PROP_DRAGSTER },
+    { DATADIR_M443 | 6, 2, GENIE_PROP_TINT },
+    { DATADIR_M444 | 36, 1, GENIE_PROP_ICON },
+    { DATADIR_M446 | 10, 1, GENIE_PROP_HAND_MODEL, kHandCharacter },
+    { DATADIR_M446 | 18, 1, GENIE_PROP_HAND, kHandCharacter },
+    { DATADIR_M448 | 9, 1, GENIE_PROP_BADGE, kWario, { 0, 1, 2, 3, 4, 5, 7, 6 } },
+    { DATADIR_M458 | 28, 1, GENIE_PROP_HEAD_SMALL },
+    { DATADIR_M459 | 6, 1, GENIE_PROP_TINT },
+};
+
+const Prop *find_prop(s32 dataNum)
+{
+    for (const Prop &p : kProps) {
+        if (sSlot != GENIE_SLOT_NONE && dataNum == p.first + p.step * p.place[sSlot]) {
+            return &p;
+        }
+    }
+    return nullptr;
+}
+
+std::vector<u8> make_prop(s32 dataNum, const Prop &p)
+{
+    const GenieShape *shape = genie_shape();
+    std::vector<u8> out = disc_file(p.first + p.step * p.place[p.source]);
+    std::vector<std::vector<u8>> others;
+    for (s32 i = 0; p.prop == GENIE_PROP_PICTURE && i < 8; i++) {
+        others.push_back(disc_file(p.first + p.step * i));
+    }
+    if (p.prop == GENIE_PROP_HEAD_MODEL) {
+        const std::vector<u8> base = out;
+        if (base.empty() || !genie_head_build(base.data(), base.size(), genie_on_disc().data(), genie_on_disc().size(), out)) {
+            Log.error("Cannot make the genie's head from {:#x}", dataNum);
+            out.clear();
+        }
+        return out;
+    }
+    if (shape == nullptr || out.empty() || !genie_prop_apply(*shape, p.prop, out, others)) {
+        Log.error("Cannot make the genie's version of {:#x}", dataNum);
+        out.clear();
+    }
+    return out;
+}
+
+std::vector<u8> make_art(s32 dataNum, const Art &art, s32 which)
+{
+    if (genie_shape() == nullptr) {
         return {};
     }
+    const GenieShape &shape = *genie_shape();
     std::vector<u8> out = disc_file(dataNum & ~0x8000);
     std::vector<std::vector<u8>> others;
     if (art.art[which] == GENIE_ART_SIGN) {
@@ -182,8 +281,11 @@ std::vector<u8> make_art(s32 dataNum, const Art &art, s32 which)
             others.push_back(disc_file(art.first + i));
         }
     }
-    if (art.art[which] == GENIE_ART_HAND) {
+    if (art.art[which] == GENIE_ART_HAND || art.art[which] == GENIE_ART_BELL) {
         others.push_back(disc_file(art.first + kHandCharacter));
+    }
+    if (art.art[which] == GENIE_ART_TINT) {
+        others.push_back(disc_file(art.first + kWario));
     }
     bool good;
     if (art.art[which] == GENIE_ART_NAME) { // the names in one picture, and then the characters, the last one first
@@ -258,6 +360,16 @@ void partyboard_genie_place(s16 charNo[4])
     partyboard_genie_slot_set(slot);
 }
 
+GXColor partyboard_genie_color(s16 charNo, GXColor color, u8 brightest)
+{
+    if (partyboard_genie_is(charNo)) {
+        color.r = 0;
+        color.g = brightest;
+        color.b = static_cast<u8>(brightest * 94 / 100);
+    }
+    return color;
+}
+
 s16 partyboard_genie_pitch(s32 seId)
 {
     if (sSlot == GENIE_SLOT_NONE) {
@@ -272,12 +384,13 @@ BOOL partyboard_genie_file(s32 dataNum, void **data, u32 *size)
 {
     const Art *art = nullptr;
     s32 which = 0;
-    if (!is_model(dataNum) && !find_art(dataNum, art, which)) {
+    const Prop *prop = find_prop(dataNum);
+    if (prop == nullptr && !is_model(dataNum) && !find_art(dataNum, art, which)) {
         return FALSE;
     }
     auto it = sFiles.find(dataNum);
     if (it == sFiles.end()) {
-        it = sFiles.emplace(dataNum, art != nullptr ? make_art(dataNum, *art, which) : make_model(dataNum)).first;
+        it = sFiles.emplace(dataNum, prop != nullptr ? make_prop(dataNum, *prop) : art != nullptr ? make_art(dataNum, *art, which) : make_model(dataNum)).first;
     }
     if (it->second.empty()) {
         return FALSE;

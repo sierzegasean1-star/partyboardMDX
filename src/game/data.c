@@ -1,5 +1,6 @@
 #include "game/data.h"
 #ifdef TARGET_PC
+#include "port/art.h"
 #include "port/genie.h"
 #endif
 #ifdef TARGET_PC
@@ -326,7 +327,8 @@ static void GetFileInfo(HUDATASTAT *readStat, s32 fileNum)
     {
         void *data;
         u32 size;
-        if (partyboard_genie_file((readStat->dirId << 16) | wanted, &data, &size)) {
+        if (partyboard_genie_file((readStat->dirId << 16) | wanted, &data, &size)
+            || partyboard_ticket_file((readStat->dirId << 16) | wanted, &data, &size)) {
             readStat->fileDataP = data;
             readStat->rawLen = size;
             readStat->decodeType = 0;

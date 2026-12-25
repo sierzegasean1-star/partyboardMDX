@@ -18,6 +18,8 @@ Beyond DX: the item minigames on the boards can also give out DX items (DX itsel
 The title says "Frapper Party 4 Ultra Edition" and Party Mode is called "Pull up to Mario's" in the mode select. Both are pictures
 in `res/art`, drawn by `tools/art/make_art.py`. Replace the PNG files to change them, or delete them to see the originals.
 
+The ticket for Party Mode has the picture `res/art/ticket-party.png` on it (`src/port/ticket.cpp`). It is printed onto the paper of the game's own ticket, which is read from the player's disc, with worn ink and creases. Any other picture of that size will do.
+
 ## The Lamp Genie as a character
 
 The genie from the Magic Lamp has a place of his own next to the eight characters when a party is set up, for players and for the computer. Nothing of him is in this repository: he is made at run time from the player's own disc.
@@ -27,10 +29,11 @@ The genie from the Magic Lamp has a place of his own next to the eight character
 - **His pictures** (`src/port/genie_art.cpp`) are drawn from the same model in the style of the originals: status bar, turn sign, character select, results, lottery, minigame scores.
 - **His voice** is that of the character whose place he has, only lower.
 - Wins on the boards aren't counted for the character whose place he has.
-- He can be chosen in Party Mode. Story Mode, Mini-Game Mode and the Extra Room have only the eight.
-- A few things that are built into minigames as models keep the look of the character whose place he has, like the caps next to the lanes in Trace Race.
+- **His things in the minigames** (`src/port/genie_props.cpp`, the table `kProps` in `genie.cpp`): crayons, skis, balloons, balls, dragster, slot machine pictures, the head in the snow and so on. They are made from Wario's, in the genie's color (`genie_tint`) and with his face or letter. The names and colors that are written in the code ask `partyboard_genie_is` or `partyboard_genie_color`.
+- **His size**: `kGenieSize` in `genie_model.cpp` is how much larger he is than the character whose skeleton he has. Only the looks change, the minigames' rules don't.
+- He can be chosen in Party Mode and in all four kinds of Mini-Game Mode. Story Mode and the Extra Room have only the eight.
 
-`PARTYBOARD_GENIE_TEST=n` makes the first player of a test game (`PARTYBOARD_DX_TEST`) the genie in the place of character n.
+`PARTYBOARD_GENIE_TEST=n` makes the first player of a test game (`PARTYBOARD_DX_TEST`) the genie in the place of character n. `PARTYBOARD_DX_TEST_SOLO=n` says who is alone in 1 vs. 3 minigames.
 
 ## Multiplayer tab
 

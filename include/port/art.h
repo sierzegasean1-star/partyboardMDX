@@ -11,6 +11,9 @@ extern "C" {
 // takes up the same space on the screen. Without the file the original stays.
 void partyboard_art_replace(ANIMDATA *anim, s16 bmpNo, const char *file);
 
+// The ticket for Party Mode with res/art/ticket-party.png on it, instead of the file from the disc
+BOOL partyboard_ticket_file(s32 dataNum, void **data, u32 *size);
+
 #ifdef __cplusplus
 }
 #endif

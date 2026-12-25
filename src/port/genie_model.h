@@ -7,6 +7,8 @@
 
 // base: a character's model file, genie: the genie's (board.bin 124). Both as on the disc, decompressed.
 bool genie_model_build(const uint8_t *base, size_t baseSize, const uint8_t *genie, size_t genieSize, std::vector<uint8_t> &out);
+// The same for a model of only a character's head, like the ones that stick out of the snow
+bool genie_head_build(const uint8_t *base, size_t baseSize, const uint8_t *genie, size_t genieSize, std::vector<uint8_t> &out);
 
 // The genie as he comes on the disc, as triangles, for drawing pictures of him
 struct GeniePicture {

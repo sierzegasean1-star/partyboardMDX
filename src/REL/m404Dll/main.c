@@ -1,3 +1,6 @@
+#ifdef TARGET_PC
+#include "port/genie.h"
+#endif
 #include "ext_math.h"
 #include "game/chrman.h"
 #include "game/disp.h"
@@ -1261,6 +1264,9 @@ void fn_1_57A4(s32 arg0, GXColor *arg1)
         { 146, 85, 55, 255 }, { 227, 200, 20, 255 }, { 40, 40, 40, 255 } };
 
     *arg1 = sp8[arg0];
+#ifdef TARGET_PC
+    *arg1 = partyboard_genie_color(arg0, *arg1, 190);
+#endif
 }
 
 void fn_1_58E4(HU3DMODEL *modelData, Mtx arg1)

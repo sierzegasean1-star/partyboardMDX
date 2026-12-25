@@ -1,3 +1,6 @@
+#ifdef TARGET_PC
+#include "port/genie.h"
+#endif
 #include "game/audio.h"
 #include "game/chrman.h"
 #include "game/data.h"
@@ -4606,7 +4609,11 @@ void fn_1_EF44(HU3DMODEL *arg0, Mtx arg1)
             continue;
         }
         lbl_1_data_7FC[var_r31->unk02].a = 255.0f * var_r31->unk10;
-        GXSetTevColor(GX_TEVREG0, lbl_1_data_7FC[var_r31->unk02]);
+#ifdef TARGET_PC
+                GXSetTevColor(GX_TEVREG0, partyboard_genie_color(var_r31->unk02, lbl_1_data_7FC[var_r31->unk02], 80));
+#else
+                GXSetTevColor(GX_TEVREG0, lbl_1_data_7FC[var_r31->unk02]);
+#endif
         MTXTrans(spF4, var_r31->unk14.x, var_r31->unk14.y, var_r31->unk14.z);
         MTXRotRad(sp124, 'Z', MTXDegToRad(var_r31->unk0C));
         MTXConcat(spF4, sp124, spF4);

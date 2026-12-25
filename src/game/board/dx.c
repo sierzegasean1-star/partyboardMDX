@@ -121,10 +121,11 @@ void BoardDXTestTurnStart(s32 player)
     if (getenv("PARTYBOARD_DX_TEST_MG") && player == 0 && GWSystem.turn <= 2) {
         s32 game = atoi(getenv("PARTYBOARD_DX_TEST_MG")) - 401;
         s32 type = mgInfoTbl[game].type;
+        s32 solo = getenv("PARTYBOARD_DX_TEST_SOLO") ? atoi(getenv("PARTYBOARD_DX_TEST_SOLO")) : 0; // who is alone in 1 vs. 3
         s32 i;
 
         for (i = 0; i < 4; i++) {
-            GWPlayerCfg[i].group = type == 0 ? i : type == 1 ? i != 0 : i / 2;
+            GWPlayerCfg[i].group = type == 0 ? i : type == 1 ? i != solo : i / 2;
             if (getenv("PARTYBOARD_DX_TEST_IDLE")) {
                 GWPlayerCfg[i].iscom = FALSE; // nobody touches a pad
             }
