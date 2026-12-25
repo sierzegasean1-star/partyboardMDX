@@ -18,6 +18,20 @@ Beyond DX: the item minigames on the boards can also give out DX items (DX itsel
 The title says "Frapper Party 4 Ultra Edition" and Party Mode is called "Pull up to Mario's" in the mode select. Both are pictures
 in `res/art`, drawn by `tools/art/make_art.py`. Replace the PNG files to change them, or delete them to see the originals.
 
+## The Lamp Genie as a character
+
+The genie from the Magic Lamp has a place of his own next to the eight characters when a party is set up, for players and for the computer. Nothing of him is in this repository: he is made at run time from the player's own disc.
+
+- **Whose place he takes.** Hundreds of the game's tables have eight entries, one per character. At most four play, so there is always a character nobody uses: once all four are chosen the genie takes the place of Wario, or of Mario, Luigi or Waluigi if that one is taken (`partyboard_genie_place`). `src/port/genie.cpp` then swaps every file that is read for that character (`GetFileInfo` in `src/game/data.c`). A bit in the saved player says that he is the genie, so a saved party brings him back.
+- **His body** (`src/port/genie_model.cpp`). The disc has him as a 3D model, but with a skeleton that no animation of the players fits. A new model file is put together in memory: skeleton and item hooks of the character whose place he has, with the genie's vertices moved limb by limb into that pose and tied to those bones. That is why every animation works, the ones that belong to a single minigame too.
+- **His pictures** (`src/port/genie_art.cpp`) are drawn from the same model in the style of the originals: status bar, turn sign, character select, results, lottery, minigame scores.
+- **His voice** is that of the character whose place he has, only lower.
+- Wins on the boards aren't counted for the character whose place he has.
+- He can be chosen in Party Mode. Story Mode, Mini-Game Mode and the Extra Room have only the eight.
+- A few things that are built into minigames as models keep the look of the character whose place he has, like the caps next to the lanes in Trace Race.
+
+`PARTYBOARD_GENIE_TEST=n` makes the first player of a test game (`PARTYBOARD_DX_TEST`) the genie in the place of character n.
+
 ## Multiplayer tab
 
 Up to four people play together online, each on their own PC. **F1 → Settings → Multiplayer** has everything:

@@ -1,5 +1,8 @@
 #include "game/audio.h"
 #ifdef TARGET_PC
+#include "port/genie.h"
+#endif
+#ifdef TARGET_PC
 #include "port/netplay.h"
 #endif
 #include "game/chrman.h"
@@ -703,6 +706,12 @@ void CharFXStop(s16 charNo, s16 seId) {
 static int HuSePlay(int seId, MSM_SEPARAM *param)
 {
     s32 result;
+#ifdef TARGET_PC
+    if (partyboard_genie_pitch(seId) != 0) {
+        param->flag |= MSM_SEPARAM_PITCH;
+        param->pitch = partyboard_genie_pitch(seId);
+    }
+#endif
 
     result = msmSePlay(seId, param);
     if (result < 0) {

@@ -1,0 +1,464 @@
+#include "genie_art.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+
+namespace {
+
+uint32_t rd16(const uint8_t *p) { return (uint32_t)p[0] << 8 | p[1]; }
+uint32_t rd32(const uint8_t *p) { return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]; }
+void wr16(uint8_t *p, uint32_t v) { p[0] = (uint8_t)(v >> 8); p[1] = (uint8_t)v; }
+void wr32(uint8_t *p, uint32_t v) { p[0] = (uint8_t)(v >> 24); p[1] = (uint8_t)(v >> 16); p[2] = (uint8_t)(v >> 8); p[3] = (uint8_t)v; }
+
+struct Color { float r, g, b, a; }; // r, g and b already times a
+struct Canvas {
+    int w, h;
+    std::vector<Color> p;
+    Canvas(int w_, int h_) : w(w_), h(h_), p((size_t)w_ * h_, Color { 0, 0, 0, 0 }) {}
+    Color &at(int x, int y) { return p[(size_t)y * w + x]; }
+    const Color &at(int x, int y) const { return p[(size_t)y * w + x]; }
+};
+Color rgb(float r, float g, float b, float a = 1) { return { r / 255 * a, g / 255 * a, b / 255 * a, a }; }
+Color over(const Color &t, const Color &u) { float k = 1 - t.a; return { t.r + u.r * k, t.g + u.g * k, t.b + u.b * k, t.a + u.a * k }; }
+Color fade(const Color &c, float k) { return { c.r * k, c.g * k, c.b * k, c.a * k }; }
+Color mix(const Color &a, const Color &b, float t) { return { a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, a.a + (b.a - a.a) * t }; }
+float clamp(float v, float lo = 0, float hi = 1) { return v < lo ? lo : v > hi ? hi : v; }
+float smooth(float lo, float hi, float v) { v = clamp((v - lo) / (hi - lo)); return v * v * (3 - 2 * v); }
+
+enum Mood { NORMAL, GLAD, SAD };
+struct View {
+    Mood mood = NORMAL;
+    bool headOnly = false;
+    float x = 0, y = 0, size = 1; // the middle of the picture, and how much of him is as high as the picture
+    float yaw = 0, pitch = 0, roll = 0;
+};
+
+struct V3 { float x, y, z; };
+V3 turnZ(V3 v, float a) { float s = std::sin(a), c = std::cos(a); return { v.x * c - v.y * s, v.x * s + v.y * c, v.z }; }
+V3 turnY(V3 v, float a) { float s = std::sin(a), c = std::cos(a); return { v.x * c + v.z * s, v.y, -v.x * s + v.z * c }; }
+V3 turnX(V3 v, float a) { float s = std::sin(a), c = std::cos(a); return { v.x, v.y * c - v.z * s, v.y * s + v.z * c }; }
+
+// The genie on nothing. The canvas has more pixels than the picture will have, which makes his edges smooth.
+void draw(const GenieShape &shape, const View &view, Canvas &out)
+{
+    const float deg = 3.14159265f / 180, scale = (float)out.h / view.size;
+    std::vector<float> depth(out.p.size(), -1e9f);
+    auto pose = [&](const GenieTriangle &t, V3 v, bool direction) {
+        if (t.part == 1) { // his arms are stretched out on the disc: let them hang, or clench his fists for joy
+            float side = v.x < 0 ? -1.f : 1.f, shoulder = view.mood == GLAD ? -25.f : -72.f, elbow = view.mood == GLAD ? 128.f : 8.f;
+            (void)direction;
+            float a = std::fabs(v.x), k = smooth(278 - 40, 278 + 40, a), s = smooth(105, 165, a);
+            V3 q = { v.x - side * 278, v.y - 676, v.z };
+            q = turnZ(q, side * elbow * deg * k);
+            v = { q.x + side * 278, q.y + 676, q.z };
+            q = { v.x - side * 130, v.y - 664, v.z };
+            q = turnZ(q, side * shoulder * deg * s);
+            v = { q.x + side * 130, q.y + 664, q.z + (view.mood == GLAD ? 90 * k : 0) };
+        }
+        return v;
+    };
+    auto aim = [&](V3 v) {
+        v = { v.x, v.y - 800, v.z };
+        v = turnX(turnY(turnZ(v, view.roll * deg), view.yaw * deg), view.pitch * deg);
+        v.y += 800;
+        return v;
+    };
+    const V3 light = { -0.42f, 0.62f, 0.66f };
+    for (const GenieTriangle &t : shape.triangles) {
+        if (view.headOnly && t.part < 2) continue;
+        V3 p[3], n[3];
+        for (int i = 0; i < 3; i++) {
+            const GenieCorner &c = t.corner[i];
+            V3 v = { c.pos[0], c.pos[1], c.pos[2] }, m = { c.normal[0], c.normal[1], c.normal[2] };
+            V3 a = aim(pose(t, v, false)), b = aim(pose(t, { v.x + m.x, v.y + m.y, v.z + m.z }, true));
+            n[i] = { b.x - a.x, b.y - a.y, b.z - a.z };
+            float far = 1 - (a.z - 100) / 5200; // a little perspective
+            p[i] = { out.w * 0.5f + (a.x - view.x) * scale / far, out.h * 0.5f - (a.y - view.y) * scale / far, a.z };
+        }
+        float area = (p[1].x - p[0].x) * (p[2].y - p[0].y) - (p[2].x - p[0].x) * (p[1].y - p[0].y);
+        if (std::fabs(area) < 1e-6f) continue;
+        int x0 = std::max(0, (int)std::floor(std::min({ p[0].x, p[1].x, p[2].x }))), x1 = std::min(out.w - 1, (int)std::ceil(std::max({ p[0].x, p[1].x, p[2].x })));
+        int y0 = std::max(0, (int)std::floor(std::min({ p[0].y, p[1].y, p[2].y }))), y1 = std::min(out.h - 1, (int)std::ceil(std::max({ p[0].y, p[1].y, p[2].y })));
+        for (int y = y0; y <= y1; y++) {
+            for (int x = x0; x <= x1; x++) {
+                float px = x + 0.5f, py = y + 0.5f;
+                float b = ((px - p[0].x) * (p[2].y - p[0].y) - (p[2].x - p[0].x) * (py - p[0].y)) / area;
+                float c = ((p[1].x - p[0].x) * (py - p[0].y) - (px - p[0].x) * (p[1].y - p[0].y)) / area;
+                float a = 1 - b - c;
+                if (a < -1e-4f || b < -1e-4f || c < -1e-4f) continue;
+                float z = a * p[0].z + b * p[1].z + c * p[2].z;
+                float &best = depth[(size_t)y * out.w + x];
+                if (z <= best) continue;
+                float col[3] = { t.color[0] / 255.f, t.color[1] / 255.f, t.color[2] / 255.f };
+                if (t.picture >= 0) {
+                    const GeniePicture &g = shape.pictures[(size_t)t.picture];
+                    float u = a * t.corner[0].uv[0] + b * t.corner[1].uv[0] + c * t.corner[2].uv[0], v = a * t.corner[0].uv[1] + b * t.corner[1].uv[1] + c * t.corner[2].uv[1];
+                    int tx = std::min(g.width - 1, (int)((u - std::floor(u)) * g.width)), ty = std::min(g.height - 1, (int)((v - std::floor(v)) * g.height));
+                    const uint8_t *q = &g.rgba[4 * ((size_t)ty * g.width + tx)];
+                    if (q[3] < 100) continue;
+                    for (int i = 0; i < 3; i++) col[i] = q[i] / 255.f;
+                }
+                best = z;
+                V3 m = { a * n[0].x + b * n[1].x + c * n[2].x, a * n[0].y + b * n[1].y + c * n[2].y, a * n[0].z + b * n[1].z + c * n[2].z };
+                float l = std::sqrt(m.x * m.x + m.y * m.y + m.z * m.z);
+                l = l > 1e-6f ? 1 / l : 0;
+                m = { m.x * l, m.y * l, m.z * l };
+                if (m.z < 0) m = { -m.x, -m.y, -m.z };
+                float lit = 0.62f + 0.55f * std::max(0.f, m.x * light.x + m.y * light.y + m.z * light.z);
+                float shine = t.part == 3 ? 0.55f * std::pow(std::max(0.f, 2 * m.z * (m.x * light.x + m.y * light.y + m.z * light.z) - light.z), 14.f) : 0;
+                out.at(x, y) = { clamp(col[0] * lit + shine), clamp(col[1] * lit + shine), clamp(col[2] * lit + shine), 1 };
+            }
+        }
+    }
+}
+
+constexpr int kFine = 4;
+
+Canvas shrink(const Canvas &in)
+{
+    Canvas out(in.w / kFine, in.h / kFine);
+    for (int y = 0; y < out.h; y++) {
+        for (int x = 0; x < out.w; x++) {
+            Color s = { 0, 0, 0, 0 };
+            for (int j = 0; j < kFine * kFine; j++) {
+                const Color &c = in.at(x * kFine + j % kFine, y * kFine + j / kFine);
+                s = { s.r + c.r, s.g + c.g, s.b + c.b, s.a + c.a };
+            }
+            out.at(x, y) = fade(s, 1.f / (kFine * kFine));
+        }
+    }
+    return out;
+}
+
+View bust(Mood mood)
+{
+    View v;
+    v.mood = mood;
+    v.y = 862;
+    v.size = 490;
+    v.pitch = -5;
+    if (mood == GLAD) {
+        v.yaw = 14;
+        v.pitch = -6;
+        v.roll = -7;
+    }
+    if (mood == SAD) {
+        v.yaw = -28;
+        v.pitch = 24;
+        v.roll = 6;
+        v.y = 838;
+    }
+    return v;
+}
+
+float box(float x, float y, float w, float h, float r) // how far outside a box with round corners
+{
+    float dx = std::fabs(x - w / 2) - (w / 2 - r), dy = std::fabs(y - h / 2) - (h / 2 - r);
+    return std::hypot(std::max(dx, 0.f), std::max(dy, 0.f)) + std::min(std::max(dx, dy), 0.f) - r;
+}
+
+Color blue(float x, float y, bool dark)
+{
+    Color a = dark ? rgb(48, 74, 96) : rgb(104, 176, 182), b = dark ? rgb(20, 26, 52) : rgb(30, 46, 104);
+    return mix(a, b, clamp((x + y) / 2));
+}
+
+Canvas card(const GenieShape &shape, int w, int h, Mood mood, bool frame, bool dark)
+{
+    Canvas fine(w * kFine, h * kFine);
+    draw(shape, bust(mood), fine);
+    const float edge = frame ? std::max(1.6f, w * 0.036f) : 0, r = frame ? w * 0.1f : 0;
+    for (int y = 0; y < fine.h; y++) {
+        for (int x = 0; x < fine.w; x++) {
+            float px = (x + 0.5f) / kFine, py = (y + 0.5f) / kFine;
+            Color c = over(fine.at(x, y), blue(px / w, py / h, dark));
+            if (dark) {
+                float d = std::min({ px, py, w - px, h - py }) / w;
+                c = over(rgb(8, 10, 24, 0.75f * (1 - smooth(0, 0.09f, d))), c);
+            }
+            if (frame) {
+                float d = box(px, py, (float)w, (float)h, r);
+                c = d > 0 ? Color { 0, 0, 0, 0 } : d > -edge ? rgb(250, 250, 246) : c;
+            }
+            fine.at(x, y) = c;
+        }
+    }
+    return shrink(fine);
+}
+
+Canvas head(const GenieShape &shape, int w, int h, float border)
+{
+    Canvas fine(w * kFine, h * kFine);
+    View v;
+    v.headOnly = true;
+    v.y = 938;
+    v.size = 455.f * h / (h - 2 * border) * (float)h / std::min(w, h);
+    v.pitch = -4;
+    draw(shape, v, fine);
+    if (border > 0) {
+        Canvas edge(fine.w, fine.h);
+        const int r = (int)(border * kFine);
+        for (int y = 0; y < fine.h; y++) {
+            for (int x = 0; x < fine.w; x++) {
+                bool near = false;
+                for (int j = -r; j <= r && !near; j += 2) {
+                    for (int i = -r; i <= r && !near; i += 2) {
+                        int a = x + i, b = y + j;
+                        near = i * i + j * j <= r * r && a >= 0 && b >= 0 && a < fine.w && b < fine.h && fine.at(a, b).a > 0;
+                    }
+                }
+                edge.at(x, y) = over(fine.at(x, y), near ? rgb(255, 255, 255) : Color { 0, 0, 0, 0 });
+            }
+        }
+        return shrink(edge);
+    }
+    return shrink(fine);
+}
+
+Canvas round(const GenieShape &shape, int size, Mood mood)
+{
+    Canvas fine(size * kFine, size * kFine);
+    View v = bust(mood);
+    v.size *= 1.12f;
+    draw(shape, v, fine);
+    const float k = size / 64.f;
+    for (int y = 0; y < fine.h; y++) {
+        for (int x = 0; x < fine.w; x++) {
+            float px = (x + 0.5f) / kFine / k, py = (y + 0.5f) / kFine / k, d = std::hypot(px - 30.5f, py - 30.5f);
+            Color c = over(fine.at(x, y), rgb(12, 12, 12));
+            Color gold = mix(rgb(255, 238, 170), rgb(146, 100, 28), clamp((py + px - 14) / 44));
+            c = d < 27 ? c : d < 29.4f ? gold : d < 30.2f ? rgb(40, 26, 8) : Color { 0, 0, 0, 0 };
+            if (d >= 30.2f && std::hypot(px - 32.6f, py - 32.8f) < 30) c = rgb(0, 0, 0, 0.6f);
+            fine.at(x, y) = c;
+        }
+    }
+    return shrink(fine);
+}
+
+Canvas oval(const GenieShape &shape, int w, int h)
+{
+    Canvas fine(w * kFine, h * kFine);
+    View v;
+    v.y = 770;
+    v.size = 840;
+    draw(shape, v, fine);
+    for (int y = 0; y < fine.h; y++) {
+        for (int x = 0; x < fine.w; x++) {
+            float px = (x + 0.5f) / kFine / w * 2 - 1, py = (y + 0.5f) / kFine / h * 2 - 1, d = std::hypot(px * 1.04f, py * 1.0f);
+            Color c = over(fine.at(x, y), mix(rgb(130, 172, 120), rgb(96, 140, 100), clamp((py + 1) / 2)));
+            Color gold = mix(rgb(236, 206, 96), rgb(150, 92, 24), clamp((py + 1) / 2 + 0.2f * px));
+            fine.at(x, y) = d < 0.93f ? c : d < 1 ? gold : Color { 0, 0, 0, 0 };
+        }
+    }
+    return shrink(fine);
+}
+
+// ---- "GENIE START!" -----------------------------------------------------------------------------------------
+float line(float x, float y, float ax, float ay, float bx, float by)
+{
+    float dx = bx - ax, dy = by - ay, t = clamp(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy));
+    // Square ends and corners, like the letters around it
+    float len = std::sqrt(dx * dx + dy * dy), u = std::fabs(((x - ax) * dx + (y - ay) * dy) / len - len / 2) - len / 2, v = std::fabs((x - ax) * dy - (y - ay) * dx) / len;
+    (void)t;
+    return u <= 0 ? v : std::max(v, u) + 0.35f * std::min(v, u);
+}
+
+float letter(char c, float x, float y) // in a box from -9 to 9 and -13 to 13
+{
+    auto path = [&](std::initializer_list<std::pair<float, float>> p) {
+        float d = 1e9f;
+        for (auto a = p.begin(), b = a + 1; b != p.end(); ++a, ++b) d = std::min(d, line(x, y, a->first, a->second, b->first, b->second));
+        return d;
+    };
+    switch (c) {
+        case 'G': return path({ { 8, -9 }, { -2, -11 }, { -8, -3 }, { -7, 7 }, { 0, 11 }, { 8, 9 }, { 8, 1 }, { 2, 1 } });
+        case 'E': return std::min(path({ { 7, -11 }, { -6, -11 }, { -6, 11 }, { 8, 11 } }), path({ { -6, 0 }, { 5, 0 } }));
+        case 'N': return path({ { -8, 11 }, { -7, -11 }, { 7, 11 }, { 8, -11 } });
+        default: return path({ { 0, -11 }, { 0, 11 } });
+    }
+}
+
+bool sign(const GenieShape &shape, const std::vector<GeniePicture> &signs, Canvas &out)
+{
+    // "START!" and the stars are the same in all eight signs: whatever most of them agree on stays
+    const int w = 200, h = 200;
+    if (signs.size() < 5) return false;
+    for (const GeniePicture &s : signs) {
+        if (s.width != w || s.height != h) return false;
+    }
+    Canvas keep(w, h);
+    for (int y = 70; y < h; y++) {
+        for (int x = 0; x < w; x++) {
+            const size_t at = 4 * ((size_t)y * w + x);
+            std::vector<int> v[4];
+            for (const GeniePicture &s : signs) {
+                for (int k = 0; k < 4; k++) v[k].push_back(s.rgba[at + k]);
+            }
+            int mid[4];
+            for (int k = 0; k < 4; k++) {
+                std::vector<int> o = v[k];
+                std::nth_element(o.begin(), o.begin() + o.size() / 2, o.end());
+                mid[k] = o[o.size() / 2];
+            }
+            int agree = 0;
+            for (size_t i = 0; i < signs.size(); i++) {
+                int d = 0;
+                for (int k = 0; k < 4; k++) d = std::max(d, std::abs(v[k][i] - mid[k]));
+                agree += d < 40;
+            }
+            const float dx = (x - 98.5f) / 71, dy = (y - 100.f) / 46;
+            const bool black = mid[0] + mid[1] + mid[2] < 60 && dx * dx + dy * dy < 1; // the shadows overlap
+            if (agree >= (int)signs.size() - 2 && !black) keep.at(x, y) = rgb((float)mid[0], (float)mid[1], (float)mid[2], mid[3] / 255.f);
+        }
+    }
+    Canvas fine(w * kFine, h * kFine), shadow(w * kFine, h * kFine);
+    View v;
+    v.yaw = -62;
+    v.y = 800;
+    v.size = 1210;
+    v.x = -10;
+    draw(shape, v, shadow);
+    static const char kName[] = "GENIE";
+    static const float kPlace[5][3] = { { 41, 53, -33 }, { 66, 35, -17 }, { 96, 27, 0 }, { 122, 31, 11 }, { 145, 43, 24 } }; // x, y, turned by
+    for (int y = 0; y < fine.h; y++) {
+        for (int x = 0; x < fine.w; x++) {
+            const float px = (x + 0.5f) / kFine, py = (y + 0.5f) / kFine;
+            const float dx = (px - 98.5f) / 74, dy = (py - 100) / 50, d = std::sqrt(dx * dx + dy * dy);
+            Color c = { 0, 0, 0, 0 };
+            if (d < 1) {
+                c = d > 0.965f ? rgb(255, 236, 170) : mix(rgb(0, 130, 128), rgb(250, 214, 92), clamp((py - 60) / 80 + (px - 98) / 400));
+                if (d <= 0.965f && shadow.at(x, y).a > 0) c = rgb(0, 0, 0);
+            }
+            else if (d < 1.045f) c = mix(rgb(222, 164, 52), rgb(120, 40, 10), clamp((py - 60) / 80));
+            c = over(keep.at(x / kFine, y / kFine), c);
+            float near = 1e9f;
+            for (int i = 0; i < 5; i++) {
+                const float a = -kPlace[i][2] * 3.14159265f / 180, lx = px - kPlace[i][0], ly = py - kPlace[i][1];
+                near = std::min(near, letter(kName[i], (lx * std::cos(a) - ly * std::sin(a)) / 0.97f, (lx * std::sin(a) + ly * std::cos(a)) / 1.03f));
+            }
+            Color text = near < 3.3f ? rgb(255, 255, 255) : near < 4.5f ? rgb(92, 88, 84) : near < 7.6f ? mix(rgb(226, 150, 96), rgb(250, 226, 150), clamp((py - 12) / 46)) : near < 8.6f ? rgb(64, 48, 16) : Color { 0, 0, 0, 0 };
+            fine.at(x, y) = over(text, c);
+        }
+    }
+    out = shrink(fine);
+    return true;
+}
+
+void hand(GeniePicture &p) // Donkey Kong's brown hand, in the genie's color
+{
+    for (size_t i = 0; i < p.rgba.size(); i += 4) {
+        uint8_t *q = &p.rgba[i];
+        const float l = clamp((0.3f * q[0] + 0.59f * q[1] + 0.11f * q[2]) / 150);
+        q[0] = (uint8_t)(255 * clamp(l * 1.25f));
+        q[1] = (uint8_t)(225 * clamp(l * 1.2f));
+        q[2] = (uint8_t)(140 * clamp(l * 1.1f));
+    }
+}
+
+GeniePicture bytes(const Canvas &c)
+{
+    GeniePicture r;
+    r.width = c.w;
+    r.height = c.h;
+    r.rgba.resize((size_t)c.w * c.h * 4);
+    for (size_t i = 0; i < c.p.size(); i++) {
+        const Color &p = c.p[i];
+        const float k = p.a > 0 ? 255 / p.a : 0;
+        r.rgba[4 * i] = (uint8_t)clamp(p.r * k + 0.5f, 0, 255);
+        r.rgba[4 * i + 1] = (uint8_t)clamp(p.g * k + 0.5f, 0, 255);
+        r.rgba[4 * i + 2] = (uint8_t)clamp(p.b * k + 0.5f, 0, 255);
+        r.rgba[4 * i + 3] = (uint8_t)clamp(p.a * 255 + 0.5f, 0, 255);
+    }
+    return r;
+}
+
+void paste(Canvas &to, const Canvas &from, int x0, int y0)
+{
+    for (int y = 0; y < from.h && y + y0 < to.h; y++) {
+        for (int x = 0; x < from.w && x + x0 < to.w; x++) to.at(x + x0, y + y0) = from.at(x, y);
+    }
+}
+
+} // namespace
+
+bool genie_art_decode(const std::vector<uint8_t> &f, int bmpNo, GeniePicture &out)
+{
+    if (f.size() < 20) return false;
+    const int count = rd16(&f[4]) & 0x7fff;
+    const size_t at = rd32(&f[16]) + 20 * (size_t)bmpNo;
+    if (bmpNo >= count || at + 20 > f.size()) return false;
+    const uint8_t *b = &f[at];
+    const uint32_t pal = rd32(b + 12), data = rd32(b + 16), palNum = rd16(b + 2);
+    static const int kKind[16] = { 6, 5, 5, 9, 8, -1, -1, -1, -1, -1, 7, -1, -1, -1, -1, -1 };
+    const int kind = kKind[b[1] & 15];
+    if (kind < 0 || data >= f.size() || ((kind == 8 || kind == 9) && pal + 2 * (size_t)palNum > f.size())) return false;
+    return genie_texture_decode(kind, (int)rd16(b + 4), (int)rd16(b + 6), &f[data], f.size() - data, &f[std::min<size_t>(pal, f.size() - 1)], palNum, true, out);
+}
+
+bool genie_art_apply(const GenieShape &shape, GenieArt art, int bmpNo, std::vector<uint8_t> &f, const std::vector<std::vector<uint8_t>> &others)
+{
+    if (f.size() < 20) return false;
+    const int count = rd16(&f[4]) & 0x7fff;
+    for (int n = bmpNo < 0 ? 0 : bmpNo; n < (bmpNo < 0 ? count : bmpNo + 1); n++) {
+        const size_t at = rd32(&f[16]) + 20 * (size_t)n;
+        if (n >= count || at + 20 > f.size()) return false;
+        const int w = (int)rd16(&f[at + 4]), h = (int)rd16(&f[at + 6]);
+        GeniePicture p;
+        Canvas c(w, h);
+        switch (art) {
+            case GENIE_ART_CARD:
+                if (w == 2 * h) {
+                    paste(c, card(shape, h, h, NORMAL, true, false), 0, 0);
+                    paste(c, card(shape, h, h, GLAD, true, false), h, 0);
+                }
+                else c = card(shape, w, h, NORMAL, true, false);
+                break;
+            case GENIE_ART_SQUARE: c = card(shape, w, h, NORMAL, false, false); break;
+            case GENIE_ART_RESULT: c = card(shape, w, h, NORMAL, false, true); break;
+            case GENIE_ART_RESULT_GLAD: c = card(shape, w, h, GLAD, false, true); break;
+            case GENIE_ART_RESULT_SAD: c = card(shape, w, h, SAD, false, true); break;
+            case GENIE_ART_HEAD: c = head(shape, w, h, 0); break;
+            case GENIE_ART_HEAD_BIG: c = head(shape, w, h, 3.2f); break;
+            case GENIE_ART_ROUND:
+                paste(c, round(shape, w, NORMAL), 0, 0);
+                paste(c, round(shape, w, GLAD), 0, w);
+                paste(c, round(shape, w, SAD), 0, 2 * w);
+                break;
+            case GENIE_ART_OVAL: c = oval(shape, w, h); break;
+            case GENIE_ART_SIGN: {
+                std::vector<GeniePicture> signs;
+                for (const auto &o : others) {
+                    GeniePicture s;
+                    if (genie_art_decode(o, 0, s)) signs.push_back(std::move(s));
+                }
+                if (!sign(shape, signs, c)) return false;
+                break;
+            }
+            case GENIE_ART_HAND:
+                if (others.empty() || !genie_art_decode(others[0], 0, p) || p.width != w || p.height != h) return false;
+                hand(p);
+                break;
+        }
+        if (p.rgba.empty()) p = bytes(c);
+        while (f.size() % 32) f.push_back(0);
+        const size_t data = f.size();
+        const int bw = (w + 3) / 4, bh = (h + 3) / 4;
+        f.resize(data + 64 * (size_t)bw * bh);
+        for (int y = 0; y < bh * 4; y++) {
+            for (int x = 0; x < bw * 4; x++) {
+                const uint8_t *q = &p.rgba[4 * ((size_t)std::min(y, h - 1) * w + std::min(x, w - 1))];
+                uint8_t *o = &f[data + 64 * ((size_t)(y / 4) * bw + x / 4)];
+                const int i = y % 4 * 4 + x % 4;
+                o[2 * i] = q[3]; o[2 * i + 1] = q[0]; o[2 * i + 32] = q[1]; o[2 * i + 33] = q[2];
+            }
+        }
+        uint8_t *b = &f[at];
+        b[0] = 32;
+        b[1] = (uint8_t)(b[1] & 0xf0); // RGBA8
+        wr16(b + 2, 0);
+        wr32(b + 8, (uint32_t)(f.size() - data));
+        wr32(b + 16, (uint32_t)data);
+    }
+    return true;
+}

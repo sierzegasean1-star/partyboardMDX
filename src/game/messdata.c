@@ -2,6 +2,7 @@
 
 #ifdef TARGET_PC
 #include <port/byteswap.h>
+#include "port/genie.h"
 #endif
 
 static void *MessData_MesDataGet(void *messdata, u32 id)
@@ -90,8 +91,16 @@ static void *_MessData_MesPtrGet(void *messbank, u32 id)
 void *MessData_MesPtrGet(void *messdata, u32 id)
 {
     void *bank = MessData_MesDataGet(messdata, id);
+#ifdef TARGET_PC
+    if(bank) {
+        void *mess = _MessData_MesPtrGet(bank, id);
+        const char *genie = partyboard_genie_message(id, mess);
+        return genie ? (void *)genie : mess;
+    }
+#else
     if(bank) {
         return _MessData_MesPtrGet(bank, id);
     }
+#endif
     return NULL;
 }

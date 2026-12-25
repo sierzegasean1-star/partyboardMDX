@@ -1,5 +1,8 @@
 #include "game/data.h"
 #ifdef TARGET_PC
+#include "port/genie.h"
+#endif
+#ifdef TARGET_PC
 #include "port/netplay.h"
 #endif
 #include "game/armem.h"
@@ -58,6 +61,13 @@ void HuDataInit(void)
         read_stat->status = 0;
     }
 }
+
+#ifdef TARGET_PC
+s32 partyboard_data_entrynum(s32 dataNum)
+{
+    return DataDirStat[dataNum >> 16].entryNum;
+}
+#endif
 
 static s32 HuDataReadStatusGet(void)
 {
@@ -293,6 +303,10 @@ BOOL HuDataGetAsyncStat(s32 statId)
 
 static void GetFileInfo(HUDATASTAT *readStat, s32 fileNum)
 {
+#ifdef TARGET_PC
+    const s32 wanted = fileNum;
+    fileNum &= 0x7FFF; // see GENIE_DATANUM
+#endif
     u32 *temp_ptr = (u32 *)PTR_OFFSET(readStat->dirP, (fileNum * 4))+1;
 #ifdef BYTESWAPPING
     u32 ofs = *temp_ptr;
@@ -307,6 +321,17 @@ static void GetFileInfo(HUDATASTAT *readStat, s32 fileNum)
 #ifdef BYTESWAPPING
     byteswap_u32(&readStat->rawLen);
     byteswap_u32(&readStat->decodeType);
+#endif
+#ifdef TARGET_PC
+    {
+        void *data;
+        u32 size;
+        if (partyboard_genie_file((readStat->dirId << 16) | wanted, &data, &size)) {
+            readStat->fileDataP = data;
+            readStat->rawLen = size;
+            readStat->decodeType = 0;
+        }
+    }
 #endif
 }
 

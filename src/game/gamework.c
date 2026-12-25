@@ -1,3 +1,6 @@
+#ifdef TARGET_PC
+#include "port/genie.h"
+#endif
 #include "game/gamework.h"
 #include "game/flag.h"
 #include "game/gamework_data.h"
@@ -200,6 +203,13 @@ void GWCharColorGet(s32 character, GXColor *color)
     GXColor char_color[] = { { 227, 67, 67, 255 }, { 68, 67, 227, 255 }, { 241, 158, 220, 255 }, { 67, 228, 68, 255 }, { 138, 60, 180, 255 },
         { 146, 85, 55, 255 }, { 227, 228, 68, 255 }, { 40, 40, 40, 255 } };
     *color = char_color[character];
+#ifdef TARGET_PC
+    if (partyboard_genie_is(character)) {
+        color->r = 0;
+        color->g = 170;
+        color->b = 160;
+    }
+#endif
 }
 
 void GWBoardPlayCountSet(s32 board, u8 value)
@@ -246,6 +256,11 @@ s32 GWBoardMaxCoinsGet(s32 board)
 
 s32 GWBoardWinCountInc(s32 character, s32 board)
 {
+#ifdef TARGET_PC
+    if (partyboard_genie_is(character)) { // his wins aren't those of the character whose place he has
+        return 0;
+    }
+#endif
     s32 win_count = GWGameStat.board_win_count[board][character] + 1;
     if (win_count > 99) {
         win_count = 99;

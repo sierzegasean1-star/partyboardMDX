@@ -1120,3 +1120,7 @@ EXPORTS
     partyboard_game_time
     partyboard_game_tick
     partyboard_art_replace
+    partyboard_genie_slot
+    partyboard_genie_slot_set
+    partyboard_genie_is
+    partyboard_genie_place

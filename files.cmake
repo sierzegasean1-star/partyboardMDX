@@ -100,6 +100,9 @@ set(PORT_FILES
         src/port/io.cpp
         src/port/iso_validate.cpp
         src/port/art.cpp
+        src/port/genie.cpp
+        src/port/genie_model.cpp
+        src/port/genie_art.cpp
         src/port/mods.cpp
         src/port/msm.c
         src/port/net/check.cpp

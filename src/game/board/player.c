@@ -1,3 +1,6 @@
+#ifdef TARGET_PC
+#include "port/genie.h"
+#endif
 #include "port/mods.h"
 
 #define WALK_TIME (partyboard_mod(MOD_FAST_BOARD) ? 15 : 0x19) // frames from one space to the next
@@ -304,6 +307,9 @@ void BoardPlayerModelInit(void)
         temp_r29 = GWPlayerCfg[var_r31].character;
         temp_r27->player_idx = var_r31;
         GWPlayer[var_r31].character = temp_r29;
+#ifdef TARGET_PC
+        GWPlayer[var_r31].genie = partyboard_genie_is(temp_r29);
+#endif
         GWPlayerCfg[var_r31].character = temp_r29;
 
         for (i = 0; i < ARRAY_COUNT(ro2); i++) {

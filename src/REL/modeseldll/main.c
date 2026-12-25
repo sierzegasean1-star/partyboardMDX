@@ -1,4 +1,7 @@
 #include "REL/modeseldll.h"
+#ifdef TARGET_PC
+#include "port/genie.h"
+#endif
 #include "ext_math.h"
 #include "game/audio.h"
 #include "game/board/ui.h"
@@ -49,6 +52,9 @@ void ObjectSetup(void)
 {
     s32 light;
     OSReport("******* MS ObjectSetup *********\n");
+#ifdef TARGET_PC
+    partyboard_genie_slot_set(GENIE_SLOT_NONE); // the party is over
+#endif
     lbl_1_bss_78 = omInitObjMan(50, 8192);
     omGameSysInit(lbl_1_bss_78);
     lbl_1_bss_24[0].x = -70;

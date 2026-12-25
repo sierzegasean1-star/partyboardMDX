@@ -109,7 +109,8 @@ typedef struct player_state {
     };
     /* 0x02 */ struct {
 #ifdef TARGET_PC
-        u8 PC_PADDING_02: 4;
+        u8 PC_PADDING_02: 3;
+        u8 genie : 1; // the Lamp Genie, in the place of character
         u8 player_idx : 2;
         u8 spark : 1;
         u8 team : 1;
