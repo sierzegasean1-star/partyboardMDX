@@ -1,6 +1,11 @@
 #include "game/esprite.h"
 #include "game/data.h"
 #include "game/sprite.h"
+#ifdef TARGET_PC
+#include "datadir_enum.h"
+#include "port/art.h"
+#include "port/port_version.h"
+#endif
 
 typedef struct esprite_s {
     s16 memberNo;
@@ -71,6 +76,11 @@ s16 espEntry(unsigned int dataNum, s16 prio, s16 bank) {
         }
         animFree->dataNum = dataNum;
         animFree->anim = HuSprAnimRead(data);
+#ifdef TARGET_PC
+        if (dataNum == DATA_MAKE_NUM(DATADIR_MODESEL, 0x3C) && partyboard_version_is_ntsc()) {
+            partyboard_art_replace(animFree->anim, 0, "mode-party.png"); // "Party Mode" in the mode select
+        }
+#endif
         anim = animFree;
     }
     sprNo = HuSprCreate(anim->anim, prio, bank);

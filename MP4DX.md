@@ -13,6 +13,11 @@ and the 50 coin prize in the last five turns.
 
 Beyond DX: the item minigames on the boards can also give out DX items (DX itself keeps them to the original ones).
 
+## Its own look
+
+The title says "Frapper Party 4 Ultra Edition" and Party Mode is called "Pull up to Mario's" in the mode select. Both are pictures
+in `res/art`, drawn by `tools/art/make_art.py`. Replace the PNG files to change them, or delete them to see the originals.
+
 ## Multiplayer tab
 
 Up to four people play together online, each on their own PC. **F1 → Settings → Multiplayer** has everything:

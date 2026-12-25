@@ -24,6 +24,9 @@
 #include "math.h"
 
 #include "data_num/title.h"
+#ifdef TARGET_PC
+#include "port/art.h"
+#endif
 
 #ifdef TARGET_PC
 #include "REL/modeseldll.h"
@@ -712,6 +715,7 @@ void ObjectSetup(void)
          HuSprAttrSet(bootGrpId, 2, HUSPR_ATTR_DISPOFF | HUSPR_ATTR_LINEAR);
          HuSprPosSet(bootGrpId, 2, 288, 380);
          sprite_data = HuSprAnimReadFile(TITLE_ANM_VER_ADJUSTED(TITLE_LOGO_ANM));
+         partyboard_art_replace(sprite_data, 0, "title-logo.png");
          sprite = HuSprCreate(sprite_data, 0, 0);
          HuSprGrpMemberSet(bootGrpId, 3, sprite);
          HuSprAttrSet(bootGrpId, 3, HUSPR_ATTR_DISPOFF | HUSPR_ATTR_LINEAR);

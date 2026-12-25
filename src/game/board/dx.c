@@ -249,7 +249,7 @@ BOOL BoardDXItemCheck(s32 item)
 }
 
 // Test mode only: binds A, B, X, Z and the arrow keys to the first controller port.
-static void TestKeysInit(void)
+void TestKeysInit(void)
 {
 #ifdef TARGET_PC
     static BOOL done;

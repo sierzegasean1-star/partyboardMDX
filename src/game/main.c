@@ -1,5 +1,8 @@
 #include "game/data.h"
 #ifdef TARGET_PC
+void TestKeysInit(void); // board/dx.c
+#endif
+#ifdef TARGET_PC
 #include "port/netplay.h"
 #endif
 #include "game/dvd.h"
@@ -100,6 +103,9 @@ void main(void)
 #endif
     HuPrcInit();
     HuPadInit();
+#ifdef TARGET_PC
+    TestKeysInit();
+#endif
     GWInit();
     pfInit();
     GlobalCounter = 0;

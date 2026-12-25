@@ -1119,3 +1119,4 @@ EXPORTS
     partyboard_mod
     partyboard_game_time
     partyboard_game_tick
+    partyboard_art_replace

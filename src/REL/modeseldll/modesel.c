@@ -97,6 +97,9 @@ s32 fn_1_2490(void)
 
     temp_r26 = lbl_1_bss_80 = 0;
     espAttrReset(lbl_1_bss_152[10], HUSPR_ATTR_DISPOFF);
+#ifdef TARGET_PC
+    espAttrSet(lbl_1_bss_152[10], HUSPR_ATTR_LINEAR);
+#endif
     espBankSet(lbl_1_bss_152[10], 0);
     for (temp_r31 = 0; temp_r31 <= 10; temp_r31++) {
         temp_f31 = temp_r31 / 10.0f;
