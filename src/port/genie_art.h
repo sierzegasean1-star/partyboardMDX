@@ -18,11 +18,13 @@ enum GenieArt {
     GENIE_ART_OVAL, // on green in a golden oval
     GENIE_ART_SIGN, // "GENIE START!"
     GENIE_ART_HAND, // his hand, from another character's
+    GENIE_ART_NAME, // his name in a column with all eight
+    GENIE_ART_BUST, // on black, to the left
 };
 
-// Changes picture bmpNo (-1: every one) of an ANM file. disc(n) is the n-th file behind this one (or before it).
+// Changes picture bmpNo (-1: every one) of an ANM file. others: files of the disc that the picture is made from. row: for GENIE_ART_NAME.
 bool genie_art_apply(const GenieShape &shape, GenieArt art, int bmpNo, std::vector<uint8_t> &file,
-    const std::vector<std::vector<uint8_t>> &others);
+    const std::vector<std::vector<uint8_t>> &others, int row = 0);
 bool genie_art_decode(const std::vector<uint8_t> &file, int bmpNo, GeniePicture &out);
 
 #endif

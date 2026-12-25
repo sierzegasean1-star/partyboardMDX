@@ -142,6 +142,7 @@ const Art kArt[] = {
     { DATADIR_MENT | 49, 1, { GENIE_ART_CARD } },
     { DATADIR_MENT | 78, 1, { GENIE_ART_CARD } },
     { DATADIR_MSTORY3 | 85, 1, { GENIE_ART_CARD } },
+    { DATADIR_MSTORY3 | 122, 0, { GENIE_ART_NAME } },
     { DATADIR_MGMODE | 16, 1, { GENIE_ART_CARD } },
     { DATADIR_MGMODE | 74, 1, { GENIE_ART_SQUARE } },
     { DATADIR_MGMODE | 103, 1, { GENIE_ART_CARD } },
@@ -184,7 +185,14 @@ std::vector<u8> make_art(s32 dataNum, const Art &art, s32 which)
     if (art.art[which] == GENIE_ART_HAND) {
         others.push_back(disc_file(art.first + kHandCharacter));
     }
-    if (!genie_art_apply(shape, art.art[which], art.inOneFile ? sSlot : -1, out, others)) {
+    bool good;
+    if (art.art[which] == GENIE_ART_NAME) { // the names in one picture, and then the characters, the last one first
+        good = genie_art_apply(shape, GENIE_ART_NAME, 0, out, others, sSlot) && genie_art_apply(shape, GENIE_ART_BUST, 8 - sSlot, out, others);
+    }
+    else {
+        good = genie_art_apply(shape, art.art[which], art.inOneFile ? sSlot : -1, out, others);
+    }
+    if (!good) {
         Log.error("Cannot draw the genie into {:#x}", dataNum);
         out.clear();
     }
@@ -207,6 +215,7 @@ void partyboard_genie_slot_set(s16 charNo)
     }
     if (charNo != sSlot) {
         sSlot = charNo;
+        Log.info("The genie has the place of character {}", charNo);
         sFiles.clear();
     }
 }

@@ -164,7 +164,7 @@ Color blue(float x, float y, bool dark)
     return mix(a, b, clamp((x + y) / 2));
 }
 
-Canvas card(const GenieShape &shape, int w, int h, Mood mood, bool frame, bool dark)
+Canvas card(const GenieShape &shape, int w, int h, Mood mood, bool frame, bool dark, bool black = false)
 {
     Canvas fine(w * kFine, h * kFine);
     draw(shape, bust(mood), fine);
@@ -172,7 +172,7 @@ Canvas card(const GenieShape &shape, int w, int h, Mood mood, bool frame, bool d
     for (int y = 0; y < fine.h; y++) {
         for (int x = 0; x < fine.w; x++) {
             float px = (x + 0.5f) / kFine, py = (y + 0.5f) / kFine;
-            Color c = over(fine.at(x, y), blue(px / w, py / h, dark));
+            Color c = over(fine.at(x, y), black ? rgb(0, 0, 0) : blue(px / w, py / h, dark));
             if (dark) {
                 float d = std::min({ px, py, w - px, h - py }) / w;
                 c = over(rgb(8, 10, 24, 0.75f * (1 - smooth(0, 0.09f, d))), c);
@@ -356,6 +356,28 @@ void hand(GeniePicture &p) // Donkey Kong's brown hand, in the genie's color
     }
 }
 
+// One of eight rows of names in the results: yellow letters with a blue shine on black
+void name(GeniePicture &p, int row)
+{
+    static const char kName[] = "GENIE";
+    static const float kAt[5] = { -23, -11.5f, 0.5f, 10, 19.5f };
+    const int h = p.height / 8;
+    for (int y = 0; y < h; y++) {
+        for (int x = 0; x < p.width; x++) {
+            Color sum = { 0, 0, 0, 0 };
+            for (int j = 0; j < 16; j++) {
+                const float px = x + (j % 4 + 0.5f) / 4 - p.width / 2.f, py = y + (j / 4 + 0.5f) / 4 - h / 2.f + 1;
+                float near = 1e9f;
+                for (int i = 0; i < 5; i++) near = std::min(near, letter(kName[i], (px - kAt[i]) / 0.5f, py / 0.66f));
+                const Color c = near < 2.9f ? rgb(255, 200, 12) : mix(rgb(52, 52, 150), rgb(0, 0, 0), smooth(3, 7, near));
+                sum = { sum.r + c.r / 16, sum.g + c.g / 16, sum.b + c.b / 16, 1 };
+            }
+            uint8_t *q = &p.rgba[4 * ((size_t)(row * h + y) * p.width + x)];
+            q[0] = (uint8_t)(sum.r * 255); q[1] = (uint8_t)(sum.g * 255); q[2] = (uint8_t)(sum.b * 255); q[3] = 255;
+        }
+    }
+}
+
 GeniePicture bytes(const Canvas &c)
 {
     GeniePicture r;
@@ -396,7 +418,7 @@ bool genie_art_decode(const std::vector<uint8_t> &f, int bmpNo, GeniePicture &ou
     return genie_texture_decode(kind, (int)rd16(b + 4), (int)rd16(b + 6), &f[data], f.size() - data, &f[std::min<size_t>(pal, f.size() - 1)], palNum, true, out);
 }
 
-bool genie_art_apply(const GenieShape &shape, GenieArt art, int bmpNo, std::vector<uint8_t> &f, const std::vector<std::vector<uint8_t>> &others)
+bool genie_art_apply(const GenieShape &shape, GenieArt art, int bmpNo, std::vector<uint8_t> &f, const std::vector<std::vector<uint8_t>> &others, int row)
 {
     if (f.size() < 20) return false;
     const int count = rd16(&f[4]) & 0x7fff;
@@ -439,6 +461,16 @@ bool genie_art_apply(const GenieShape &shape, GenieArt art, int bmpNo, std::vect
                 if (others.empty() || !genie_art_decode(others[0], 0, p) || p.width != w || p.height != h) return false;
                 hand(p);
                 break;
+            case GENIE_ART_NAME:
+                if (!genie_art_decode(f, n, p)) return false;
+                name(p, row);
+                break;
+            case GENIE_ART_BUST: {
+                Canvas him = card(shape, h, h, NORMAL, false, false, true);
+                for (Color &q : c.p) q = rgb(0, 0, 0);
+                paste(c, him, 3, 0);
+                break;
+            }
         }
         if (p.rgba.empty()) p = bytes(c);
         while (f.size() % 32) f.push_back(0);
