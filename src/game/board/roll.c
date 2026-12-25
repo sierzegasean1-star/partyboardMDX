@@ -1,4 +1,5 @@
 #include "port/mods.h"
+#include "port/legacy.h"
 #include "game/board/roll.h"
 #include "game/audio.h"
 #include "game/board/audio.h"
@@ -858,7 +859,7 @@ static void DiceDigitMove(DiceDigitWork *arg0, s32 arg1)
         BoardModelPosGet(arg0->unk04[i], &sp30);
         Hu3D2Dto3D(&sp54[i], 1, &sp54[i]);
         VECSubtract(&sp54[i], &sp30, &sp24);
-        if (VECMag(&sp24) < 0.01f) {
+        if (VECMag(&sp24) < 0.01f * partyboard_legacy_depth()) {
             arg0->unk00_field2 = 0;
             if (arg1 != 0 && arg0->unk00_field3 != 0) {
                 BoardModelVisibilitySet(arg0->unk04[i], 0);

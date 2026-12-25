@@ -398,6 +398,7 @@ set(REL_FILES
         src/REL/m463Dll/main.c
 
         src/REL/mentDll/common.c
+        src/REL/mentDll/legacy.c
         src/REL/mentDll/main.c
 
         src/REL/messDll/main.c

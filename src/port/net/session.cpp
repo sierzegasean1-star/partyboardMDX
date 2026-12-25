@@ -371,7 +371,7 @@ void Session::receive_inputs(Peer &peer, const char *data, size_t size) {
                 Input input;
                 std::memcpy(&input, data + at + i * sizeof(Input), sizeof(input));
                 if (is_host()) {
-                    input.button &= kInputButtons;
+                    input.button &= kInputButtons | kInputGames;
                 } else if ((input.button & kInputTakenOver) != 0) {
                     slot.here = false;
                 }
@@ -639,9 +639,9 @@ void Session::submit(uint32_t frame, Input input) {
         std::lock_guard lock(mMutex);
         mFrame = frame;
         Slot &slot = mSlots[mInfo.slot];
-        input.button = (input.button & kInputButtons) | mLateButtons;
+        input.button = (input.button & (kInputButtons | kInputGames)) | mLateButtons;
         if (slot.have > frame + mDelay) {
-            mLateButtons = input.button; // the delay got shorter, a press during this frame still counts
+            mLateButtons = input.button & kInputButtons; // the delay got shorter, a press during this frame still counts
         } else {
             mLateButtons = 0;
         }

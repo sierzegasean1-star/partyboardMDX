@@ -488,7 +488,10 @@ void BoardDXShopItemsGet(s32 player, s32 *items)
         }
         count++;
     }
-    if (fixed[2] != 0xFF && reserved != 3) {
+    if (GWLegacyGet() >= 0) {
+        weight[DX_ITEM_SKELETON_KEY] = 0; // nothing there has a lock
+    }
+    else if (fixed[2] != 0xFF && reserved != 3) {
         items[count++] = fixed[2];
     }
     for (i = 0; i < count; i++) {

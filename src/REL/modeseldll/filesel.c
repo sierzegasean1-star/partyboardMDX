@@ -1,6 +1,7 @@
 #include "game/audio.h"
 #ifdef TARGET_PC
 #include "port/netplay.h"
+#include "port/legacy.h"
 #endif
 #include "game/card.h"
 #include "game/gamework.h"
@@ -83,6 +84,11 @@ s32 lbl_1_bss_B8[3];
 s32 lbl_1_bss_AC[3];
 s16 lbl_1_bss_A4[3];
 s16 lbl_1_bss_9E[3];
+
+static s32 PartyBoardMess(s16 board) // its name
+{
+    return board >= GW_BOARD_LEGACY ? MAKE_MESSID(16, LEGACY_TEXT_NAME) + board - GW_BOARD_LEGACY : MAKE_MESSID(16, 0x12) + board;
+}
 s16 lbl_1_bss_98[3];
 s16 lbl_1_bss_92[3];
 s16 lbl_1_bss_90;
@@ -2228,7 +2234,7 @@ void fn_1_BA80(s16 boxno)
             if (!lbl_1_bss_C4[boxno]) {
                 HuWinInsertMesSet(lbl_1_bss_148, MAKE_MESSID(16, 0x11), 0);
                 HU_WIN_INSERT_MES_SET_PTR(lbl_1_bss_148, MAKE_MESSID_PTR(mesDummy), 1);
-                HuWinInsertMesSet(lbl_1_bss_148, MAKE_MESSID(16, 0x12) + lbl_1_bss_9E[boxno], 2);
+                HuWinInsertMesSet(lbl_1_bss_148, PartyBoardMess(lbl_1_bss_9E[boxno]), 2);
                 sprintf(mesMaxTurn, "%2d", lbl_1_bss_98[boxno]);
                 HU_WIN_INSERT_MES_SET_PTR(lbl_1_bss_148, MAKE_MESSID_PTR(mesMaxTurn), 3);
                 sprintf(mesTurn, "%2d", lbl_1_bss_92[boxno]);
@@ -2254,7 +2260,7 @@ void fn_1_BA80(s16 boxno)
                     else {
                         HU_WIN_INSERT_MES_SET_PTR(lbl_1_bss_148, MAKE_MESSID_PTR(mesDummy), 1);
                     }
-                    HuWinInsertMesSet(lbl_1_bss_148, MAKE_MESSID(16, 0x12) + lbl_1_bss_9E[boxno], 2);
+                    HuWinInsertMesSet(lbl_1_bss_148, PartyBoardMess(lbl_1_bss_9E[boxno]), 2);
                     sprintf(mesMaxTurn, "%2d", lbl_1_bss_98[boxno]);
                     HU_WIN_INSERT_MES_SET_PTR(lbl_1_bss_148, MAKE_MESSID_PTR(mesMaxTurn), 3);
                     sprintf(mesTurn, "%2d", lbl_1_bss_92[boxno]);

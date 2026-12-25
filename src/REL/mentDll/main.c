@@ -1,5 +1,7 @@
+#include <stdlib.h>
 #include "port/genie.h"
 #include "port/n64.h"
+#include "port/legacy.h"
 #include "string.h"
 #include "game/board/main.h"
 #include "REL/mentDll.h"
@@ -206,6 +208,12 @@ s32 lbl_1_bss_24[16];
 s32 lbl_1_bss_14[4];
 s32 lbl_1_bss_8[3];
 
+#ifdef TARGET_PC
+static s32 legacyChosen = -1; // one of the boards from the Nintendo 64 games
+static void LegacyUpdate(omObjData *obj);
+static s32 LegacySelect(s32 win);
+#endif
+
 void fn_1_658C(Process *arg0)
 {
     s32 var_r31;
@@ -249,6 +257,10 @@ void fn_1_658C(Process *arg0)
             if (lbl_1_bss_A8[1] == 0) {
                 lbl_1_bss_3108[0] = omAddObjEx(lbl_1_bss_C8, 0x1000, 0x8D, 0x10, -1, fn_1_21724);
             }
+#ifdef TARGET_PC
+            LegacyMenuInit();
+            omAddObjEx(lbl_1_bss_C8, 0x1000, 0, 0, -1, LegacyUpdate);
+#endif
             break;
         case 1:
             HuAudSndGrpSetSet(7);
@@ -449,7 +461,7 @@ void fn_1_7218(void)
         var_r31 = HuDataDirReadAsync(DATADIR_W10);
     }
     else {
-        var_r31 = HuDataDirReadAsync(lbl_1_data_2B4[GWSystem.board]);
+        var_r31 = HuDataDirReadAsync(lbl_1_data_2B4[GWBoardGet()]);
     }
     if (var_r31 != -1) {
         while (HuDataGetAsyncStat(var_r31) == 0) {
@@ -512,6 +524,9 @@ void fn_1_7684(void)
     }
     CharModelKill(-1);
     MGSeqKillAll();
+#ifdef TARGET_PC
+    LegacyMenuKill();
+#endif
     {
         omOvlHisData *sp8 = omOvlHisGet(0);
     }
@@ -525,7 +540,7 @@ void fn_1_7684(void)
     CharMotionInit(GWPlayerCfg[1].character);
     CharMotionInit(GWPlayerCfg[2].character);
     CharMotionInit(GWPlayerCfg[3].character);
-    omOvlCallEx(spC[GWSystem.board], 1, 0, 0);
+    omOvlCallEx(GWLegacyGet() >= 0 ? DLL_w30dll : spC[GWSystem.board], 1, 0, 0);
     while (1) {
         fn_1_4D8();
     }
@@ -811,6 +826,12 @@ void fn_1_85C8(void)
                 saveExecF = 1;
                 SLLoadBoard();
 #ifdef TARGET_PC
+                if (GWLegacyGet() >= 0 && !partyboard_legacy_ready(GWLegacyGet())) {
+                    fn_1_1968(var_r31, 0x1B0000 | (LEGACY_TEXT_MISSING + partyboard_legacy_rom(GWLegacyGet())), -1, -1);
+                    GWSystem.board = 0;
+                    saveExecF = 0;
+                    continue;
+                }
                 // Only here: the file select loads every party too, to tell about it
                 u8 skins = 0;
                 partyboard_genie_slot_set(GENIE_SLOT_NONE);
@@ -1283,6 +1304,9 @@ s32 fn_1_99CC(void)
 
     var_r30 = 2;
     temp_r27 = fn_1_1434(0, 0, 0);
+#ifdef TARGET_PC
+    legacyChosen = -1;
+#endif
     while (1) {
         fn_1_4D8();
         var_r28 = 0;
@@ -1341,6 +1365,16 @@ s32 fn_1_99CC(void)
                     else if ((HuPadStkX[lbl_1_bss_3114->unk_6C] <= -50) || ((HuPadBtn[lbl_1_bss_3114->unk_6C] & 1))) {
                         if (--var_r30 < 0) {
                             var_r30 = 0;
+#ifdef TARGET_PC
+                            if (lbl_1_bss_A8[0] == 0) {
+                                if (LegacySelect(temp_r27) == 2) {
+                                    var_r29 = 2;
+                                    break;
+                                }
+                                lbl_1_bss_35BC->unk_04 = (MentDllUnkFunc)fn_1_18F74;
+                                var_r28 = 0;
+                            }
+#endif
                         }
                         else {
                             var_r28 = 0;
@@ -1412,6 +1446,14 @@ s32 fn_1_99CC(void)
                 lbl_1_bss_33AC[i].unk_04 = NULL;
             }
             lbl_1_bss_A8[2] = sp8[var_r30];
+#ifdef TARGET_PC
+            if (getenv("PARTYBOARD_DX_TEST_LEGACY")) {
+                legacyChosen = atoi(getenv("PARTYBOARD_DX_TEST_LEGACY"));
+            }
+            if (legacyChosen >= 0) { // the host who lends his voice
+                lbl_1_bss_A8[2] = partyboard_legacy_theme(BOARD_ID_LEGACY + legacyChosen);
+            }
+#endif
         }
         else {
             continue;
@@ -1980,6 +2022,11 @@ void fn_1_B654(omObjData *arg0, MentDllUnkBss35BCStruct *arg1)
         }
     }
     BoardSaveInit(lbl_1_bss_A8[2]);
+#ifdef TARGET_PC
+    if (legacyChosen >= 0) {
+        BoardSaveInit(BOARD_ID_LEGACY + legacyChosen);
+    }
+#endif
     fn_1_A9B0();
     if (lbl_1_bss_A8[2] != 5) {
         WipeColorSet(0xFF, 0xFF, 0xFF);
@@ -2004,6 +2051,9 @@ void fn_1_C174(s32 arg0)
     }
     CharModelKill(-1);
     MGSeqKillAll();
+#ifdef TARGET_PC
+    LegacyMenuKill();
+#endif
 
     if (arg0 != 0) {
         if (arg0 == 1 || arg0 == 3) {
@@ -2030,7 +2080,7 @@ void fn_1_C174(s32 arg0)
             break;
         case 1:
         case 3:
-            omOvlCallEx(spC[GWSystem.board], 1, 0, 0);
+            omOvlCallEx(GWLegacyGet() >= 0 ? DLL_w30dll : spC[GWSystem.board], 1, 0, 0);
             break;
     }
     while (1) {
@@ -2711,6 +2761,9 @@ void fn_1_E654(s32 arg0)
     }
     CharModelKill(-1);
     MGSeqKillAll();
+#ifdef TARGET_PC
+    LegacyMenuKill();
+#endif
     HuAudAllStop();
     HuDataDirClose(DATADIR_MENT);
     CharMotionInit(GWPlayerCfg[0].character);
@@ -2732,6 +2785,9 @@ void fn_1_E71C(s32 arg0)
     }
     CharModelKill(-1);
     MGSeqKillAll();
+#ifdef TARGET_PC
+    LegacyMenuKill();
+#endif
     {
         omOvlHisData *sp8 = omOvlHisGet(0);
     }
@@ -2745,7 +2801,7 @@ void fn_1_E71C(s32 arg0)
     CharMotionInit(GWPlayerCfg[3].character);
     HuAudSeqAllFadeOut(0x3E8);
     HuAudSStreamAllFadeOut(0x3E8);
-    omOvlCallEx(spC[GWSystem.board], 1, 0, 0);
+    omOvlCallEx(GWLegacyGet() >= 0 ? DLL_w30dll : spC[GWSystem.board], 1, 0, 0);
     while (1) {
         fn_1_4D8();
     }
@@ -2913,6 +2969,9 @@ void fn_1_1053C(void)
     }
     CharModelKill(-1);
     MGSeqKillAll();
+#ifdef TARGET_PC
+    LegacyMenuKill();
+#endif
     HuAudFXAllStop();
     HuAudSStreamAllStop();
     omOvlGotoEx(DLL_option, 1, 0, 0);
@@ -2971,6 +3030,9 @@ void fn_1_10C5C(void)
     }
     CharModelKill(-1);
     MGSeqKillAll();
+#ifdef TARGET_PC
+    LegacyMenuKill();
+#endif
     HuAudFXAllStop();
     HuAudSStreamAllStop();
     omOvlGotoEx(DLL_present, 1, 0, 0);
@@ -3047,6 +3109,9 @@ void fn_1_114A0(void)
     }
     CharModelKill(-1);
     MGSeqKillAll();
+#ifdef TARGET_PC
+    LegacyMenuKill();
+#endif
     HuAudFadeOut(1);
     omOvlReturnEx(1, 1);
     while (1) {
@@ -3622,6 +3687,99 @@ void fn_1_14148(void)
     sp8.zoom = 1600.0f;
     fn_1_4138(var_r31, &sp8, var_r31->unk_40++, 10.0f, 5.0f);
 }
+
+#ifdef TARGET_PC
+// The boards from the Nintendo 64 games, left of the hosts
+static void LegacyCamera(void)
+{
+    MentDllUnkBss64Struct to;
+
+    memset(&to, 0, sizeof(to));
+    to.center.x = -1200.0f;
+    to.center.y = 215.0f;
+    to.zoom = 1600.0f;
+    fn_1_4138(&lbl_1_bss_64, &to, lbl_1_bss_64.unk_40++, 10.0f, 5.0f);
+}
+
+// Returns 0 to go back to the hosts, 2 if a board was chosen
+static s32 LegacySelect(s32 win)
+{
+    const s32 pad = lbl_1_bss_3114->unk_6C;
+    s32 wait = 0;
+    s32 told = -1;
+    s32 i;
+
+    fn_1_18DCC(); // the picture above the hosts
+    for (i = 0; i < 6; i++) {
+        lbl_1_bss_33AC[i].unk_08 = 0;
+    }
+    LegacyMenuOpen(TRUE);
+    fn_1_2808(LegacyCamera);
+    HuAudFXPlay(0);
+    fn_1_2318(0);
+    fn_1_2154(0x1A0000 | LEGACY_TEXT_HINT);
+    while (1) {
+        const s32 at = LegacyMenuGet();
+        s32 to = at;
+
+        fn_1_4D8();
+        if (told != at && wait <= 8) {
+            told = at;
+            fn_1_1968(win, 0x1B0000 | (partyboard_legacy_ready(at) ? LEGACY_TEXT_LINE + at : LEGACY_TEXT_MISSING + partyboard_legacy_rom(at)), -1, -999);
+        }
+        if (wait > 0) {
+            wait--;
+            if (wait > 0) {
+                continue;
+            }
+        }
+        if (HuPadBtnDown[pad] & 0x200) {
+            HuAudFXPlay(3);
+            break;
+        }
+        if (HuPadBtnDown[pad] & 0x100) {
+            if (partyboard_legacy_ready(at)) {
+                HuAudFXPlay(2);
+                legacyChosen = at;
+                fn_1_2318(0);
+                return 2;
+            }
+            HuAudFXPlay(4);
+            wait = 10;
+            continue;
+        }
+        if (HuPadStkX[pad] <= -50 || (HuPadBtn[pad] & 1)) {
+            to = at + 1 < LEGACY_BOARD_NUM ? at + 1 : at;
+        }
+        else if (HuPadStkX[pad] >= 50 || (HuPadBtn[pad] & 2)) {
+            if (at == 0) {
+                break;
+            }
+            to = at - 1;
+        }
+        else if (HuPadStkY[pad] <= -50 || (HuPadBtn[pad] & 4)) {
+            to = LegacyMenuGameGet(1);
+        }
+        else if (HuPadStkY[pad] >= 50 || (HuPadBtn[pad] & 8)) {
+            to = LegacyMenuGameGet(-1);
+        }
+        if (to != at) {
+            HuAudFXPlay(0);
+            LegacyMenuSet(to);
+            wait = 14;
+        }
+    }
+    fn_1_2318(0);
+    fn_1_2154(0x1A0020U);
+    fn_1_2808(fn_1_14058);
+    return 0;
+}
+
+static void LegacyUpdate(omObjData *obj)
+{
+    LegacyMenuUpdate();
+}
+#endif
 
 void fn_1_14238(void)
 {
@@ -4975,6 +5133,48 @@ void fn_1_18F74(omObjData *arg0, MentDllUnkBss35BCStruct *arg1)
 
 #endif
 
+#ifdef TARGET_PC
+#define LEGACY_PLATE 0x5B // one more in the settings' group
+
+// The sign of a board from the old games in the place of the name of one of this game
+static void LegacyPlateSet(s16 group)
+{
+    static s32 plate = -1; // whose sign it is
+    HUSPRGRP *grp = &HuSprGrpData[group];
+    const void *file;
+    void *copy;
+    u32 size;
+
+    if (grp->members[LEGACY_PLATE] == HUSPR_NONE) {
+        plate = -1;
+    }
+    else {
+        HuSprAttrSet(group, LEGACY_PLATE, HUSPR_ATTR_DISPOFF);
+    }
+    if (legacyChosen < 0) {
+        return;
+    }
+    if (plate != legacyChosen) {
+        file = partyboard_legacy_plate(legacyChosen, &size);
+        if (file == NULL) {
+            return;
+        }
+        if (grp->members[LEGACY_PLATE] != HUSPR_NONE) {
+            HuSprGrpMemberKill(group, LEGACY_PLATE);
+        }
+        copy = HuMemDirectMalloc(HEAP_DATA, size);
+        memcpy(copy, file, size);
+        HuSprGrpMemberSet(group, LEGACY_PLATE, HuSprCreate(HuSprAnimRead(copy), 0x7C0, 0));
+        plate = legacyChosen;
+    }
+    HuSprPosSet(group, LEGACY_PLATE, 288.0f, 44.0f);
+    HuSprScaleSet(group, LEGACY_PLATE, 0.45f, 0.5f);
+    HuSprAttrReset(group, LEGACY_PLATE, HUSPR_ATTR_DISPOFF);
+    HuSprAttrSet(group, 0, HUSPR_ATTR_DISPOFF);
+    HuSprAttrSet(group, 1, HUSPR_ATTR_DISPOFF);
+}
+#endif
+
 void fn_1_190E8(void)
 {
     s32 var_r31;
@@ -4991,6 +5191,9 @@ void fn_1_190E8(void)
     else {
         HuSprAttrReset(var_r30, 1, HUSPR_ATTR_DISPOFF);
     }
+#ifdef TARGET_PC
+    LegacyPlateSet(var_r30);
+#endif
     HuSprAttrReset(var_r30, 2, HUSPR_ATTR_DISPOFF);
     HuSprPosSet(var_r30, 2, 288.0f, lbl_1_data_5DC[0][1]);
     HuSprScaleSet(var_r30, 2, 1.0f, lbl_1_data_5DC[0][2]);
@@ -5471,7 +5674,7 @@ void fn_1_1BB2C(MentDllUnkBss35BCStruct *arg0, s32 arg1, s32 arg2, s32 arg3)
         { 0x00000070, 0x0000012D },
         { 0x000001D2, 0x0000012D },
     };
-    var_r29 = HuSprGrpCreate(0x5B);
+    var_r29 = HuSprGrpCreate(0x5B + 1);
     arg0->unk_3C = var_r29;
     var_r30 = HuSprCreate(HuSprAnimReadFile(DATA_MAKE_NUM(DATADIR_MENT, 0x3D)), 0x7C6, 0);
     HuSprGrpMemberSet(var_r29, 0, var_r30);

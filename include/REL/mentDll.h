@@ -23,6 +23,15 @@ float fn_1_234(float arg8, float arg9, float argA);
 float fn_1_254(float arg8, float arg9, float argA, float argB);
 float fn_1_32C(float arg8, float arg9, float argA, float argB);
 float fn_1_3F4(float arg8, float arg9, float argA, float argB);
+// legacy.c
+void LegacyMenuInit(void);
+void LegacyMenuKill(void);
+void LegacyMenuUpdate(void);
+void LegacyMenuOpen(BOOL open);
+s32 LegacyMenuGet(void);
+void LegacyMenuSet(s32 legacy);
+s32 LegacyMenuGameGet(s32 way);
+
 void fn_1_4B0(s32 arg0);
 void fn_1_4D8(void);
 void fn_1_50C(void);

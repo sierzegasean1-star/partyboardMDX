@@ -1,4 +1,5 @@
 #include "port/netplay.h"
+#include "port/n64.h"
 #include "online.hpp"
 #include "port/imgui.h"
 #include "port/main.h"
@@ -82,6 +83,8 @@ Input local_input() {
 }
 
 // Someone left. The computer decides for them from now on, and until it does the host's buttons count.
+std::array<u8, partyboard::net::kMaxPlayers> sGames{}; // a bit for every Nintendo 64 game
+
 void take_over(int slot) {
     sTakenOver[slot] = true;
     for (int i = 0; i < 4; ++i) {
@@ -92,9 +95,26 @@ void take_over(int slot) {
     }
 }
 
+// The boards of the Nintendo 64 games need the player's own files of these. Everyone's input says in turn which ones that
+// player has, so all PCs know at the same moment what everyone can play.
+uint16_t input_games() {
+    static const u8 mine = [] {
+        u8 games = 0;
+        for (int game = 1; game <= 3; ++game) {
+            games |= partyboard_n64_game(game) ? 1 << game : 0;
+        }
+        return games;
+    }();
+    static int turn = 0;
+    turn = turn % 3 + 1;
+    return mine >> turn & 1 ? static_cast<uint16_t>(turn << 13) : 0;
+}
+
 void session_pads(PADStatus *status) {
     using namespace std::chrono_literals;
-    sSession->submit(sFrame, local_input());
+    Input mine = local_input();
+    mine.button = static_cast<uint16_t>((mine.button & partyboard::net::kInputButtons) | input_games());
+    sSession->submit(sFrame, mine);
     std::array<Input, partyboard::net::kMaxPlayers> inputs{};
     Session::Wait result;
     // Usually nothing to wait for, partyboard_net_frame_ready() has waited already.
@@ -108,6 +128,7 @@ void session_pads(PADStatus *status) {
             continue;
         }
         const Input &input = inputs[i];
+        sGames[i] |= static_cast<u8>(1 << ((input.button & partyboard::net::kInputGames) >> 13) & 0xE);
         pad.button = input.button & partyboard::net::kInputButtons;
         pad.stickX = input.stickX;
         pad.stickY = input.stickY;
@@ -145,6 +166,15 @@ u64 state_hash(u64 *models) {
 extern "C" {
 
 BOOL partyboard_net_active(void) { return sActive; }
+
+BOOL partyboard_net_game(int game) {
+    for (int i = 0; sSession != nullptr && i < sSession->count(); ++i) {
+        if ((sGames[i] >> game & 1) == 0) {
+            return FALSE;
+        }
+    }
+    return sSession != nullptr;
+}
 
 u32 partyboard_net_pad_read(PADStatus *status) {
     if (!sActive) {

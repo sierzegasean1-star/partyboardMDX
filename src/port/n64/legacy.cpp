@@ -3,18 +3,25 @@
 
 #include "legacy_art.hpp"
 #include "library.hpp"
+#include "port/art.h"
+#include "port/netplay.h"
 
 #include <aurora/lib/logging.hpp>
 
 #include <algorithm>
+#include <array>
+#include <atomic>
 #include <cmath>
 #include <map>
 #include <string>
+#include <thread>
 
 extern "C" {
 #include "datadir_enum.h"
 #include "game/gamework_data.h"
 }
+
+bool partyboard_art_rgba(const char *file, GeniePicture &out); // art.cpp
 
 using namespace partyboard;
 
@@ -37,6 +44,7 @@ struct Row {
 
 struct Board {
     const char *name;
+    const char *line; // for the board select
     const char *about; // what the host says about it
     u8 game, picture; // the directory with the picture
     u16 file; // with the spaces
@@ -47,26 +55,26 @@ struct Board {
 
 #define ROWS(x) x, (int)(sizeof(x) / sizeof(x[0]))
 const Board kBoards[LEGACY_BOARD_NUM] = {
-    { "DK's Jungle Adventure", "It's the jungle from the very first party. Two bridges lead over the canyon. Try not to look down!", 1, 0, 69, 2, ROWS(dkRows) },
-    { "Peach's Birthday Cake", "Somebody baked a cake as big as a town. Walk all over it, but please don't eat the path!", 1, 7, 70, 1, ROWS(peachRows) },
-    { "Yoshi's Tropical Island", "Two islands, two bridges, and fruit wherever you look. Which side has the Star?", 1, 18, 71, 4, ROWS(yoshiRows) },
-    { "Wario's Battle Canyon", "Cannons are the only way from one hill to the next. Hold on to your hats!", 1, 27, 72, 1, ROWS(warioRows) },
-    { "Luigi's Engine Room", "Pipes, doors and engines everywhere. Nobody knows what half of them are for!", 1, 39, 73, 3, ROWS(luigiRows) },
-    { "Mario's Rainbow Castle", "This castle floats on the clouds. Just follow the road, and don't step off it!", 1, 47, 74, 0, ROWS(marioRows) },
-    { "Bowser's Magma Mountain", "It's hot, and there is lava on all sides. Take a shortcut if you dare!", 1, 56, 75, 1, ROWS(bowserRows) },
-    { "Eternal Star", "These are the pieces of a star, far out in space. Warp from one to the next, and see where you end up!", 1, 68, 76, 0, ROWS(eternalRows) },
-    { "Pirate Land", "Ahoy! Three islands, and long bridges between them. The pirates are away today!", 2, 10, 65, 4, ROWS(pirateRows) },
-    { "Western Land", "A town in the canyon, with a railway all around it. No trains today, so walk along the tracks!", 2, 2, 64, 1, ROWS(westernRows) },
-    { "Space Land", "A station among the stars, with roads like the spokes of a wheel. Choose the right one in the middle!", 2, 24, 67, 0, ROWS(spaceRows) },
-    { "Mystery Land", "Four strange places in the fog. They say that something carries people off to the next one!", 2, 30, 68, 2, ROWS(mysteryRows) },
-    { "Horror Land", "It's always night here, and you are never alone. Be careful on the crooked paths!", 2, 21, 66, 3, ROWS(horrorRows) },
-    { "Bowser Land", "Bowser built an amusement park, and all of it is about himself. Mind the pipes!", 2, 37, 69, 3, ROWS(bowserlandRows) },
-    { "Chilly Waters", "Snow, penguins and a frozen lake. Let's hope that the ice is thick enough!", 3, 3, 570, 0, ROWS(chillyRows) },
-    { "Deep Bloober Sea", "This board is at the bottom of the sea. Hold your breath, and keep away from the big fish!", 3, 6, 571, 4, ROWS(blooberRows) },
-    { "Spiny Desert", "Sand as far as you can see. Is that path really there, or is it only a mirage?", 3, 9, 572, 2, ROWS(spinyRows) },
-    { "Woody Woods", "Trees with faces, and some of them look back. Pick your way through the woods!", 3, 12, 573, 2, ROWS(woodyRows) },
-    { "Creepy Cavern", "A mine full of crystals, with old rails from one end to the other. Bring a light!", 3, 15, 574, 3, ROWS(cavernRows) },
-    { "Waluigi's Island", "Waluigi made this island himself, so don't trust anything on it. Good luck!", 3, 18, 575, 4, ROWS(waluigiRows) },
+    { "DK's Jungle Adventure", "Jungle paths over a canyon.", "It's the jungle from the very first party. Two bridges lead over the canyon. Try not to look down!", 1, 0, 69, 2, ROWS(dkRows) },
+    { "Peach's Birthday Cake", "A stroll over a huge cake.", "Somebody baked a cake as big as a town. Walk all over it, but please don't eat the path!", 1, 7, 70, 1, ROWS(peachRows) },
+    { "Yoshi's Tropical Island", "Two islands and two bridges.", "Two islands, two bridges, and fruit wherever you look. Which side has the Star?", 1, 18, 71, 4, ROWS(yoshiRows) },
+    { "Wario's Battle Canyon", "Five hills, joined by cannons.", "Cannons are the only way from one hill to the next. Hold on to your hats!", 1, 27, 72, 1, ROWS(warioRows) },
+    { "Luigi's Engine Room", "A maze of pipes and engines.", "Pipes, doors and engines everywhere. Nobody knows what half of them are for!", 1, 39, 73, 3, ROWS(luigiRows) },
+    { "Mario's Rainbow Castle", "A castle high above the clouds.", "This castle floats on the clouds. Just follow the road, and don't step off it!", 1, 47, 74, 0, ROWS(marioRows) },
+    { "Bowser's Magma Mountain", "A climb with lava on all sides.", "It's hot, and there is lava on all sides. Take a shortcut if you dare!", 1, 56, 75, 1, ROWS(bowserRows) },
+    { "Eternal Star", "Pieces of a star, joined by warps.", "These are the pieces of a star, far out in space. Warp from one to the next, and see where you end up!", 1, 68, 76, 0, ROWS(eternalRows) },
+    { "Pirate Land", "Three islands and long bridges.", "Ahoy! Three islands, and long bridges between them. The pirates are away today!", 2, 10, 65, 4, ROWS(pirateRows) },
+    { "Western Land", "A town with a railway around it.", "A town in the canyon, with a railway all around it. No trains today, so walk along the tracks!", 2, 2, 64, 1, ROWS(westernRows) },
+    { "Space Land", "A station with roads like a wheel.", "A station among the stars, with roads like the spokes of a wheel. Choose the right one in the middle!", 2, 24, 67, 0, ROWS(spaceRows) },
+    { "Mystery Land", "Strange places, hidden in the fog.", "Four strange places in the fog. They say that something carries people off to the next one!", 2, 30, 68, 2, ROWS(mysteryRows) },
+    { "Horror Land", "A haunted village at night.", "It's always night here, and you are never alone. Be careful on the crooked paths!", 2, 21, 66, 3, ROWS(horrorRows) },
+    { "Bowser Land", "An amusement park all about Bowser.", "Bowser built an amusement park, and all of it is about himself. Mind the pipes!", 2, 37, 69, 3, ROWS(bowserlandRows) },
+    { "Chilly Waters", "Snow, and a big frozen lake.", "Snow, penguins and a frozen lake. Let's hope that the ice is thick enough!", 3, 3, 570, 0, ROWS(chillyRows) },
+    { "Deep Bloober Sea", "Two roads at the bottom of the sea.", "This board is at the bottom of the sea. Hold your breath, and keep away from the big fish!", 3, 6, 571, 4, ROWS(blooberRows) },
+    { "Spiny Desert", "Endless sand, and a mirage.", "Sand as far as you can see. Is that path really there, or is it only a mirage?", 3, 9, 572, 2, ROWS(spinyRows) },
+    { "Woody Woods", "Crossroads among living trees.", "Trees with faces, and some of them look back. Pick your way through the woods!", 3, 12, 573, 2, ROWS(woodyRows) },
+    { "Creepy Cavern", "An old mine full of crystals.", "A mine full of crystals, with old rails from one end to the other. Bring a light!", 3, 15, 574, 3, ROWS(cavernRows) },
+    { "Waluigi's Island", "An island with a trap everywhere.", "Waluigi made this island himself, so don't trust anything on it. Good luck!", 3, 18, 575, 4, ROWS(waluigiRows) },
 };
 
 // One unit there: the paths get as long as those of this game
@@ -203,6 +211,103 @@ GeniePicture sign(s32 legacy)
     return out;
 }
 
+const char *kGameNames[4] = { "", "Mario Party", "Mario Party 2", "Mario Party 3" };
+
+std::string letters(const std::string &text) // without lines
+{
+    return say(text, 999).substr(4);
+}
+
+// The texts of the board select, see port/legacy.h
+const char *menu_text(int index)
+{
+    static std::map<int, std::string> texts;
+    auto &t = texts[index];
+    if (!t.empty()) {
+        return t.c_str();
+    }
+    if (index < LEGACY_TEXT_LINE) {
+        t = "\x0b" + letters(partyboard_legacy_name(index - LEGACY_TEXT_NAME));
+    }
+    else if (index < LEGACY_TEXT_MISSING) { // like the ones of the game's own boards: the name, where it is from, a line about it
+        const s32 i = index - LEGACY_TEXT_LINE;
+        if (i < LEGACY_BOARD_NUM) {
+            t = "\x0b\x1e\x07\x1d" + letters(kBoards[i].name) + "\x1d\x1e\x08 \x1e\x03" + letters(kGameNames[kBoards[i].game]) + "\x1e\x08\n" + letters(kBoards[i].line);
+        }
+    }
+    else if (index < LEGACY_TEXT_HINT) {
+        const std::string game = letters(kGameNames[std::clamp(index - LEGACY_TEXT_MISSING, 1, 3)]);
+        t = partyboard_net_active() ? "\x0b" + letters("Not everyone has the file of") + "\n\x1e\x03" + game + "\x1e\x08\x85"
+                                    : "\x0b" + letters("This needs your ") + "\x1e\x03" + game + "\x1e\x08" + letters(" file.") + "\n" + letters("Press F1, then Settings, N64.");
+    }
+    else {
+        t = "\x0b\x0e\x01\x1d\x10" "Select\x1d \x0e\x03\x1d\x10" "Choose\x1d \x0e\x04\x1d\x10" "Return\x1d";
+    }
+    return t.c_str();
+}
+
+// The boards as a whole, for the board select. Each takes a while, so another thread does that.
+class Views {
+public:
+    void start(s32 first)
+    {
+        m_wanted = first;
+        if (m_thread.joinable()) {
+            if (!m_ended && !m_stop) {
+                return;
+            }
+            m_thread.join();
+        }
+        m_ended = m_stop = false;
+        std::array<std::shared_ptr<const n64::Rom>, 4> roms;
+        for (int game = 1; game <= 3; game++) {
+            roms[game] = n64::rom(game);
+        }
+        m_thread = std::thread([this, roms] { run(roms); });
+    }
+    void want(s32 legacy) { m_wanted = legacy; }
+    void stop() { m_stop = true; } // after the board that it is at
+    const GeniePicture *get(s32 legacy) const { return m_done[legacy] ? &m_views[legacy] : nullptr; }
+    ~Views()
+    {
+        stop();
+        if (m_thread.joinable()) {
+            m_thread.join();
+        }
+    }
+
+private:
+    void run(const std::array<std::shared_ptr<const n64::Rom>, 4> &roms)
+    {
+        while (!m_stop) {
+            int next = -1;
+            for (int i = 0; i < LEGACY_BOARD_NUM; i++) { // the nearest one first
+                if (!m_done[i] && roms[kBoards[i].game] != nullptr && (next < 0 || std::abs(i - m_wanted) < std::abs(next - m_wanted))) {
+                    next = i;
+                }
+            }
+            if (next < 0) {
+                break;
+            }
+            n64::Picture p = n64::picture(*roms[kBoards[next].game], kBoards[next].picture);
+            GeniePicture whole;
+            whole.width = p.width;
+            whole.height = p.height;
+            whole.rgba = std::move(p.rgba);
+            m_views[next] = n64::fit(whole, 512, 384);
+            m_done[next] = true;
+        }
+        m_ended = true;
+    }
+
+    std::thread m_thread;
+    std::atomic<bool> m_stop = false, m_ended = true;
+    std::atomic<int> m_wanted = 0;
+    std::array<std::atomic<bool>, LEGACY_BOARD_NUM> m_done{};
+    std::array<GeniePicture, LEGACY_BOARD_NUM> m_views;
+};
+Views g_views;
+
 std::map<s32, std::vector<u8>> g_files;
 std::string g_text[2];
 
@@ -236,7 +341,10 @@ const char *partyboard_legacy_name(s32 legacy)
 
 BOOL partyboard_legacy_ready(s32 legacy)
 {
-    return legacy >= 0 && legacy < LEGACY_BOARD_NUM && n64::rom(kBoards[legacy].game) != nullptr;
+    if (legacy < 0 || legacy >= LEGACY_BOARD_NUM) {
+        return FALSE;
+    }
+    return partyboard_net_active() ? partyboard_net_game(kBoards[legacy].game) : n64::rom(kBoards[legacy].game) != nullptr;
 }
 
 BOOL partyboard_legacy_open(s32 legacy)
@@ -373,11 +481,14 @@ void partyboard_legacy_view(const Vec *target, f32 zoom, f32 fov, f32 aspect, f3
     const auto inside = [](float v, float h, float size) { return h * 2 >= size ? size / 2 : std::clamp(v, h, size - h); };
     at = place(o, inside(x, half * aspect, (float)o.picture.width), inside(y, half, (float)o.picture.height), at.y);
 
-    const V line = at - o.eye;
+    // One game has its pictures from so far away that places in front of the camera would lose their decimals. Nearer on
+    // the same line, everything on the ground still is where it is in the picture.
+    const V eye = o.eye * std::min(1.f, 23000 / length(o.eye));
+    const V line = at - eye;
     const float distance = length(line);
     const float far = distance / zoom;
     g_depth = far;
-    view->pos = out(o.eye);
+    view->pos = out(eye);
     view->up = out(o.up);
     view->target = out(at);
     view->fov = 2 * std::atan(tall / distance) / kDegree;
@@ -394,6 +505,54 @@ f32 partyboard_legacy_depth(void)
 void partyboard_legacy_depth_reset(void)
 {
     g_depth = 1;
+}
+
+void partyboard_legacy_menu(BOOL open)
+{
+    if (open) {
+        g_views.start(0);
+    }
+    else {
+        g_views.stop();
+    }
+}
+
+const u8 *partyboard_legacy_picture(s32 legacy, LegacyPicture kind, s32 *width, s32 *height)
+{
+    static std::map<int, GeniePicture> signs;
+    const GeniePicture *p = nullptr;
+    if (kind == LEGACY_PICTURE_LOGO) {
+        static const GeniePicture logo = [] {
+            GeniePicture l;
+            partyboard_art_rgba("n64-logo.png", l);
+            return l;
+        }();
+        p = &logo;
+    }
+    else if (legacy < 0 || legacy >= LEGACY_BOARD_NUM) {
+        return nullptr;
+    }
+    else if (kind == LEGACY_PICTURE_BOARD) {
+        g_views.want(legacy);
+        p = g_views.get(legacy);
+    }
+    else {
+        auto it = signs.find(legacy);
+        if (it == signs.end()) {
+            GeniePicture s = sign(legacy);
+            if (s.width == 0) {
+                return nullptr; // its ROM may still come
+            }
+            it = signs.emplace(legacy, n64::fit(s, 512, 256, 4)).first;
+        }
+        p = &it->second;
+    }
+    if (p == nullptr || p->rgba.empty()) {
+        return nullptr;
+    }
+    *width = p->width;
+    *height = p->height;
+    return p->rgba.data();
 }
 
 BOOL partyboard_legacy_file(s32 dataNum, void **data, u32 *size)
@@ -414,8 +573,26 @@ BOOL partyboard_legacy_file(s32 dataNum, void **data, u32 *size)
     return TRUE;
 }
 
+// A sprite's file with the board's sign on it, for the panel with the settings
+const void *partyboard_legacy_plate(s32 legacy, u32 *size)
+{
+    static std::map<int, std::vector<uint8_t>> plates;
+    if (legacy < 0 || legacy >= LEGACY_BOARD_NUM) {
+        return nullptr;
+    }
+    auto &file = plates[legacy];
+    if (file.empty()) {
+        file = n64::picture_file(n64::fit(sign(legacy), 336, 176, 2));
+    }
+    *size = (u32)file.size();
+    return file.data();
+}
+
 const char *partyboard_legacy_message(u32 id)
 {
+    if ((id & 0xFFFF) >= LEGACY_TEXT_NAME && (id & 0xFFFF) <= LEGACY_TEXT_HINT) {
+        return menu_text(id & 0xFFFF);
+    }
     const s32 legacy = GWLegacyGet();
     if (id >> 16 != 0x15 || legacy < 0 || g_open.board != legacy) {
         return nullptr;

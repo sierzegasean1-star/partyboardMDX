@@ -28,6 +28,7 @@ struct Input {
 static_assert(sizeof(Input) == 8);
 
 constexpr uint16_t kInputButtons = 0x1FFF;  // the real buttons
+constexpr uint16_t kInputGames = 0x6000;    // 1 to 3: this player has that Nintendo 64 game, see input_games()
 constexpr uint16_t kInputTakenOver = 0x8000; // the player left, these are the host's buttons
 
 struct SessionInfo {

@@ -1135,6 +1135,8 @@ EXPORTS
     partyboard_legacy_ground
     partyboard_legacy_depth_reset
     partyboard_legacy_menu
+    partyboard_legacy_picture
+    partyboard_legacy_plate
     BoardLegacyJumpExec
     BoardLegacyCarryExec
     partyboard_skins
