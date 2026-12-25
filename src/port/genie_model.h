@@ -29,6 +29,10 @@ struct GenieShape {
     std::vector<GeniePicture> pictures;
     std::vector<GenieTriangle> triangles;
 };
+// His look from Mario Party 3 (n64/skins.cpp). Without that game's file there is none.
+const GenieShape *genie_old_shape();
+bool genie_old_model(const std::vector<uint8_t> &base, std::vector<uint8_t> &out);
+void genie_look_changed(); // his files have to be made again
 // kind: how HSF files number their formats, 8 and 9 are pictures with a palette of 16 and 256 colors
 bool genie_texture_decode(int kind, int width, int height, const uint8_t *data, size_t size, const uint8_t *pal, size_t palNum, bool pal5a3, GeniePicture &out);
 bool genie_shape_read(const uint8_t *genie, size_t genieSize, GenieShape &out);

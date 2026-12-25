@@ -75,9 +75,9 @@ void BoardLast5Exec(void);
 void BoardDXTestTurnStart(s32 player)
 {
     if (getenv("PARTYBOARD_DX_TEST")) {
-        OSReport("DX mem: turn %d player %d data %dK in %d blocks, system %dK, dvd %dK\n", GWSystem.turn, player,
+        OSReport("DX mem: turn %d player %d data %dK in %d blocks, system %dK, dvd %dK, on %d with %d stars and %d coins\n", GWSystem.turn, player,
             (int)(HuMemUsedMallocSizeGet(HEAP_DATA) / 1024), (int)HuMemUsedMallocBlockGet(HEAP_DATA), (int)(HuMemUsedMallocSizeGet(HEAP_SYSTEM) / 1024),
-            (int)(HuMemUsedMallocSizeGet(HEAP_DVD) / 1024));
+            (int)(HuMemUsedMallocSizeGet(HEAP_DVD) / 1024), GWPlayer[player].space_curr, GWPlayer[player].stars, GWPlayer[player].coins);
     }
     const char *env = getenv("PARTYBOARD_DX_TEST");
     s32 board, item;

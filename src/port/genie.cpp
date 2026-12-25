@@ -123,6 +123,9 @@ std::vector<u8> make_model(s32 dataNum)
     const std::vector<u8> &genie = genie_on_disc();
     const std::vector<u8> base = disc_file(dataNum);
     std::vector<u8> out;
+    if (partyboard_skin_is(GENIE_CHARNO) && !base.empty() && genie_old_model(base, out)) {
+        return out;
+    }
     if (genie.empty() || base.empty() || !genie_model_build(base.data(), base.size(), genie.data(), genie.size(), out)) {
         Log.error("Cannot make the genie's model from {:#x}", dataNum);
         out.clear();
@@ -184,6 +187,9 @@ namespace {
 const GenieShape *genie_shape()
 {
     static GenieShape shape;
+    if (partyboard_skin_is(GENIE_CHARNO) && genie_old_shape() != nullptr) {
+        return genie_old_shape();
+    }
     if (shape.triangles.empty() && (genie_on_disc().empty() || !genie_shape_read(genie_on_disc().data(), genie_on_disc().size(), shape))) {
         shape = {};
         return nullptr;
@@ -303,6 +309,11 @@ std::vector<u8> make_art(s32 dataNum, const CharacterArt &art, s32 which)
 }
 
 } // namespace
+
+void genie_look_changed()
+{
+    sFiles.clear();
+}
 
 extern "C" {
 

@@ -17,13 +17,15 @@ namespace {
 
 aurora::Module Log("partyboard::skins");
 
-u8 sSkins = 0;
+u16 sSkins = 0;
 std::map<s32, std::vector<u8>> sFiles;
+
+constexpr s16 kGenie = 8;
 
 const GenieShape *shape(s16 charNo)
 {
-    static GenieShape shapes[8];
-    static bool tried[8];
+    static GenieShape shapes[9];
+    static bool tried[9];
     const auto rom = n64::rom(3);
     if (rom == nullptr) {
         return nullptr;
@@ -38,6 +40,21 @@ const GenieShape *shape(s16 charNo)
     return shapes[charNo].triangles.empty() ? nullptr : &shapes[charNo];
 }
 
+} // namespace
+
+const GenieShape *genie_old_shape()
+{
+    return shape(kGenie);
+}
+
+bool genie_old_model(const std::vector<u8> &base, std::vector<u8> &out)
+{
+    const auto rom = n64::rom(3);
+    return rom != nullptr && n64::skin_build(*rom, kGenie, base.data(), base.size(), out);
+}
+
+namespace {
+
 bool drawn(GenieArt art) // the others are names, hands and colors, which stay
 {
     switch (art) {
@@ -51,7 +68,7 @@ bool make(s32 dataNum, std::vector<u8> &out)
 {
     bool changed = false;
     for (s16 c = 0; c < 8; c++) {
-        if (!partyboard_skin_is(c) || partyboard_genie_is(c)) {
+        if (!partyboard_skin_is(c) || partyboard_genie_is(c)) { // his files are made in genie.cpp
             continue;
         }
         if (character_is_model(dataNum, c)) {
@@ -93,14 +110,17 @@ bool make(s32 dataNum, std::vector<u8> &out)
 
 extern "C" {
 
-u8 partyboard_skins(void)
+u16 partyboard_skins(void)
 {
     return sSkins;
 }
 
-void partyboard_skins_set(u8 characters)
+void partyboard_skins_set(u16 characters)
 {
     if (characters != sSkins) {
+        if ((characters ^ sSkins) & N64_SKIN_GENIE) {
+            genie_look_changed();
+        }
         sSkins = characters;
         sFiles.clear();
         Log.info("Old looks: {:#x}", characters);
@@ -109,14 +129,20 @@ void partyboard_skins_set(u8 characters)
 
 void partyboard_skin_toggle(s16 charNo)
 {
-    if (charNo >= 0 && charNo < 8) {
-        partyboard_skins_set(static_cast<u8>(sSkins ^ 1 << charNo));
+    if (charNo == GENIE_CHARNO) {
+        charNo = kGenie;
+    }
+    if (charNo >= 0 && charNo <= kGenie) {
+        partyboard_skins_set(static_cast<u16>(sSkins ^ 1 << charNo));
     }
 }
 
 BOOL partyboard_skin_is(s16 charNo)
 {
-    return charNo >= 0 && charNo < 8 && (sSkins & 1 << charNo) != 0;
+    if (charNo == GENIE_CHARNO || partyboard_genie_is(charNo)) {
+        charNo = kGenie;
+    }
+    return charNo >= 0 && charNo <= kGenie && (sSkins & 1 << charNo) != 0;
 }
 
 BOOL partyboard_skin_file(s32 dataNum, void **data, u32 *size)

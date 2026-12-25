@@ -27,7 +27,7 @@ struct Look {
     double fist; // how long forearm and fist are, next to the distance from the elbow to the wrist
     double wide; // how wide the body stays
 };
-constexpr Look kLooks[8] = {
+constexpr Look kLooks[9] = {
     { 2, 160, 1, { 4, 5 }, { 10, 7 }, { 2, 3 }, { 20, 15 }, { 22, 17 }, -1, -1, { -1, -1 }, 2.75, 0.84 }, // Mario
     { 3, 160, 1, { 4, 5 }, { 10, 7 }, { 2, 3 }, { 20, 15 }, { 22, 17 }, -1, -1, { -1, -1 }, 2.5, 0.88 }, // Luigi
     { 7, 160, 1, { 2, 3 }, { 22, 19 }, { 4, 5 }, { 14, 9 }, { 16, 11 }, -1, 6, { -1, -1 }, 1.75, 1.0 }, // Peach
@@ -36,7 +36,13 @@ constexpr Look kLooks[8] = {
     { 6, 160, 1, { 3, 4 }, { 21, 18 }, { 5, 6 }, { 13, 8 }, { 15, 10 }, -1, -1, { 2, 26 }, 2.4, 0.95 }, // Donkey Kong
     { 9, 0, 1, { 2, 3 }, { 22, 19 }, { 4, 5 }, { 14, 9 }, { 16, 11 }, -1, 6, { -1, -1 }, 1.75, 1.0 }, // Daisy
     { 8, 160, 1, { 4, 5 }, { 10, 7 }, { 2, 3 }, { 20, 15 }, { 22, 17 }, -1, -1, { -1, -1 }, 2.2, 0.9 }, // Waluigi
+    // The genie of the old Magic Lamp. He is one piece there: genie_form() gives his pieces these numbers. He has no legs.
+    { 19, 500, 1, { 2, 3 }, { 4, 5 }, { -1, -1 }, { -1, -1 }, { -1, -1 }, -1, -1, { -1, -1 }, 2.3, 1.22 },
 };
+constexpr int kGenie = 8;
+constexpr double kGenieSize = 1.15; // next to the character whose skeleton he has
+constexpr double kGenieHead = 1.2; // the skeletons have short necks, and a body as wide as his is lower
+constexpr double kGenieHip = 18, kGenieTip = -195; // where his body becomes a tail, and where that ends
 
 double length(const Vec3 &v) { return std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z); }
 Vec3 minus(const Vec3 &a, const Vec3 &b) { return { a.x - b.x, a.y - b.y, a.z - b.z }; }
@@ -53,6 +59,188 @@ Mat turn(const Vec3 &a, const Vec3 &b)
     const double c = a.x * b.x + a.y * b.y + a.z * b.z, k = 1 / (1 + std::max(c, -0.999));
     return { { { v.x * v.x * k + c, v.x * v.y * k - v.z, v.x * v.z * k + v.y, 0 }, { v.y * v.x * k + v.z, v.y * v.y * k + c, v.y * v.z * k - v.x, 0 },
         { v.z * v.x * k - v.y, v.z * v.y * k + v.x, v.z * v.z * k + c, 0 } } };
+}
+
+// ---- The genie: his arms are crossed and belong to the same piece as everything else. For the pictures that is right.
+// For a player they go, and he gets arms that can move, of as few faces as the others have.
+
+struct GenieForm {
+    const Form &from;
+    Form &to;
+
+    int vertex(const Vec3 &p, const Vec3 &n)
+    {
+        const double l = std::max(length(n), 1e-6);
+        to.vertices.push_back({ { (float)p.x, (float)p.y, (float)p.z }, { (float)(n.x / l), (float)(n.y / l), (float)(n.z / l) } });
+        return (int)to.vertices.size() - 1;
+    }
+    int color(const std::array<int, 3> &c)
+    {
+        to.colors.push_back({ (uint8_t)c[0], (uint8_t)c[1], (uint8_t)c[2] });
+        return (int)to.colors.size() - 1;
+    }
+    void add(std::initializer_list<int> v, int material)
+    {
+        Form::Face f;
+        for (int i : v) f.corner[f.count++] = { i, material, 0, 0 };
+        f.material = material;
+        to.faces.push_back(f);
+    }
+    // Rings around a line that goes down from at. With no radius at an end it is closed there.
+    struct Ring { double down, radius; int material; }; // the color from here to the next one
+    void tube(const Vec3 &at, const std::vector<Ring> &rings, int corners, double flat = 1)
+    {
+        std::vector<int> before;
+        for (size_t r = 0; r < rings.size(); r++) {
+            const Ring &a = rings[r > 0 ? r - 1 : r], &b = rings[r + 1 < rings.size() ? r + 1 : r];
+            const double slope = (b.radius - a.radius) / std::max(b.down - a.down, 1.0);
+            std::vector<int> ring;
+            for (int i = 0; i < corners; i++) {
+                const double w = 2 * 3.14159265 * (i + 0.5) / corners, x = std::cos(w), z = std::sin(w);
+                ring.push_back(vertex({ at.x + rings[r].radius * x, at.y - rings[r].down, at.z + rings[r].radius * flat * z }, { x, slope, z / flat }));
+            }
+            for (int i = 0; i < corners && r > 0; i++) {
+                const int j = (i + 1) % corners, m = rings[r - 1].material;
+                if (rings[r - 1].radius < 0.5) add({ before[i], ring[i], ring[j] }, m);
+                else if (rings[r].radius < 0.5) add({ before[i], ring[i], before[j] }, m);
+                else add({ before[i], ring[i], ring[j], before[j] }, m);
+            }
+            before = ring;
+        }
+    }
+    // The color in the middle of a face
+    std::array<int, 3> sample(const Form::Face &f) const
+    {
+        if (f.picture < 0) {
+            return f.material >= 0 ? std::array<int, 3> { from.colors[f.material][0], from.colors[f.material][1], from.colors[f.material][2] } : std::array<int, 3> {};
+        }
+        const Form::Image &im = from.images[f.picture];
+        double u = 0, v = 0;
+        for (int k = 0; k < f.count; k++) {
+            u += f.corner[k].u / f.count;
+            v += f.corner[k].v / f.count;
+        }
+        const int x = std::clamp((int)(u * im.width), 0, im.width - 1), y = std::clamp((int)(v * im.height), 0, im.height - 1);
+        const uint8_t *q = &im.rgba[4 * ((size_t)y * im.width + x)];
+        return { q[0], q[1], q[2] };
+    }
+
+    bool build(bool crossed)
+    {
+        to = {};
+        to.vertices = from.vertices;
+        to.colors = from.colors;
+        to.images = from.images;
+        std::vector<Form::Face> head, body, band;
+        std::array<int, 3> skin = {}, yellow = {}, red = {};
+        for (const Form::Node &n : from.nodes) {
+            for (int f = 0; f < n.faces; f++) {
+                const Form::Face &face = from.faces[n.firstFace + f];
+                if (!face.count) continue;
+                double low = 1e9, wide = 0, middle = 0, front = -1e9;
+                for (int k = 0; k < face.count; k++) {
+                    const float *p = from.vertices[face.corner[k].vertex].p;
+                    low = std::min<double>(low, p[1]);
+                    wide = std::max<double>(wide, std::fabs(p[0]));
+                    middle += p[1] / face.count;
+                    front = std::max<double>(front, p[2]);
+                }
+                const auto c = sample(face);
+                const bool isSkin = c[0] > 180 && c[1] > 100 && c[1] < 190 && c[2] < 150;
+                const bool isBand = n.faces < 100 && !n.group;
+                if (isBand) {
+                    if (c[1] > 150 && c[2] < 90) yellow = c;
+                    if (c[1] < 100) red = c;
+                }
+                if (middle > 112 || low > 105) head.push_back(face);
+                else if (isBand) band.push_back(face);
+                else if (isSkin && !(wide < 62 && middle > 78 && front < 135)) {
+                    if (middle < 60) skin = c;
+                    if (crossed) body.push_back(face);
+                }
+                else body.push_back(face);
+            }
+        }
+        if (head.size() < 40 || body.size() < 80 || band.empty()) return false;
+        const auto group = [&](int id, std::vector<int> children, const Vec3 &at) {
+            Form::Node n;
+            n.id = id;
+            n.group = true;
+            n.children = std::move(children);
+            n.place[0] = (float)at.x; n.place[1] = (float)at.y; n.place[2] = (float)at.z;
+            n.place[6] = n.place[7] = n.place[8] = 1;
+            to.nodes.push_back(n);
+            return (int)to.nodes.size() - 1;
+        };
+        const auto piece = [&](size_t first) {
+            Form::Node n;
+            n.id = 100 + (int)to.nodes.size();
+            n.firstFace = (int)first;
+            n.faces = (int)(to.faces.size() - first);
+            n.place[6] = n.place[7] = n.place[8] = 1;
+            to.nodes.push_back(n);
+            return (int)to.nodes.size() - 1;
+        };
+        const Vec3 neck = { 0, 116, 34 };
+        group(0, {}, { 0, 0, 0 });
+        size_t first = to.faces.size();
+        for (auto f : body) {
+            for (int k = 0; k < f.count && !crossed; k++) { // the front of his vest lay on his arms
+                const Form::Vertex v = from.vertices[f.corner[k].vertex];
+                if (v.p[1] > 60 && v.p[2] > 112) f.corner[k].vertex = vertex({ v.p[0], v.p[1], 112 }, { v.n[0], v.n[1], v.n[2] });
+            }
+            to.faces.push_back(f);
+        }
+        if (crossed) {
+            for (const auto &f : band) to.faces.push_back(f);
+        }
+        const int tan = color(skin), gold = color(yellow), rim = color(red);
+        if (!crossed) { // what was behind the arms
+            tube({ 0, 108, 66 }, { { 0, 0, tan }, { 4, 56, tan }, { 34, 80, tan }, { 62, 86, tan }, { 92, 80, tan }, { 98, 0, tan } }, 10, 0.52);
+        }
+        std::vector<int> all { piece(first) };
+        first = to.faces.size();
+        for (auto f : head) { // where the joint is becomes the middle
+            for (int k = 0; k < f.count; k++) {
+                const Form::Vertex v = from.vertices[f.corner[k].vertex];
+                f.corner[k].vertex = vertex({ v.p[0] - neck.x, v.p[1] - neck.y, v.p[2] - neck.z }, { v.n[0], v.n[1], v.n[2] });
+            }
+            to.faces.push_back(f);
+        }
+        const int face = piece(first);
+        all.push_back(group(1, { face }, neck));
+        for (int s = 0; s < 2 && !crossed; s++) {
+            const double side = s ? 1 : -1;
+            first = to.faces.size();
+            tube({ 0, 0, 0 }, { { -78, 0, tan }, { -70, 24, tan }, { -14, 39, tan }, { 34, 40, tan }, { 78, 31, tan }, { 104, 28, tan }, { 112, 0, tan } }, 7);
+            const int upper = piece(first);
+            first = to.faces.size();
+            if (s == 0) { // one of them with the band
+                tube({ 0, 0, 0 }, { { -16, 0, tan }, { -10, 24, tan }, { 14, 32, tan }, { 58, 24, rim }, { 58, 29, rim }, { 63, 29, gold }, { 77, 28, rim }, { 82, 28, rim }, { 82, 20, tan },
+                    { 86, 22, tan }, { 104, 30, tan }, { 124, 25, tan }, { 134, 0, tan } }, 7);
+            }
+            else {
+                tube({ 0, 0, 0 }, { { -16, 0, tan }, { -10, 24, tan }, { 14, 32, tan }, { 58, 24, tan }, { 82, 20, tan }, { 104, 30, tan }, { 124, 25, tan }, { 134, 0, tan } }, 7);
+            }
+            const int lower = piece(first);
+            const int elbow = group(4 + s, { lower }, { 0, -100, 0 });
+            all.push_back(group(2 + s, { upper, elbow }, { side * 92, 78, 34 }));
+        }
+        to.nodes[0].children = all;
+        return true;
+    }
+};
+
+// A character's old model, in pieces
+bool look_form(const Rom &mp3, int charNo, bool pose, Form &form)
+{
+    if (mp3.game() != 3 || charNo < 0 || charNo > kGenie || !form.load(mp3.file(kLooks[charNo].directory, kLooks[charNo].file))) return false;
+    if (charNo == kGenie) {
+        Form pieces;
+        if (!GenieForm { form, pieces }.build(pose)) return false;
+        form = std::move(pieces);
+    }
+    return true;
 }
 
 struct Bones {
@@ -242,11 +430,11 @@ Bytes paint(const Form &form, const std::vector<std::array<int, 4>> &materials)
 
 bool skin_build(const Rom &mp3, int charNo, const uint8_t *base, size_t baseSize, n64::Bytes &out)
 {
-    if (mp3.game() != 3 || charNo < 0 || charNo >= 8) return false;
-    const Look &look = kLooks[charNo];
     Form form;
     Model c;
-    if (!form.load(mp3.file(look.directory, look.file)) || !c.load(base, baseSize)) return false;
+    if (!look_form(mp3, charNo, false, form) || !c.load(base, baseSize)) return false;
+    const Look &look = kLooks[charNo];
+    const bool genie = charNo == kGenie;
     const Bones bone(c);
     const int root = root_joint(c);
     if (!bone.ok || root < 0) return false;
@@ -256,7 +444,7 @@ bool skin_build(const Rom &mp3, int charNo, const uint8_t *base, size_t baseSize
         return j < 0 ? Vec3 {} : old.of[j].at;
     };
     for (Role r : { ARM, FOREARM, THIGH, SHIN, FOOT }) {
-        if (old.joint(r, 0) < 0 || old.joint(r, 1) < 0) return false;
+        if ((old.joint(r, 0) < 0 || old.joint(r, 1) < 0) && (r <= FOREARM || !genie)) return false;
     }
     if (old.joint(HEAD) < 0) return false;
 
@@ -269,6 +457,7 @@ bool skin_build(const Rom &mp3, int charNo, const uint8_t *base, size_t baseSize
             for (int k = 0; k < face.count; k++) sole = std::min(sole, old.place((int)i, face.corner[k].vertex).y);
         }
     }
+    if (genie) sole = kGenieTip - 8; // he floats
     const Vec3 oldHead = joint(HEAD), newHead = c.at(bone.head);
     const double size = newHead.y / (oldHead.y - sole);
 
@@ -325,16 +514,18 @@ bool skin_build(const Rom &mp3, int charNo, const uint8_t *base, size_t baseSize
         for (int i = 0; i < 3; i++) even.m[i][i] = size;
         move[s][FOOT] = { foot, ankle, even };
         move[s][HEAD] = { oldHead, newHead, even };
+        for (int i = 0; i < 3 && genie; i++) move[s][HEAD].m.m[i][i] *= kGenieHead;
         move[s][TAIL] = { joint(TAIL), c.at(bone.tail), even };
         for (int k = 0; k < 2; k++) move[s][k ? TIE2 : TIE1] = { joint(k ? TIE2 : TIE1), c.at(bone.tie[k]), even };
     }
 
     // The body between the legs, the shoulders and the neck
     const Vec3 oldRoot = old.of[0].at, waist = c.at(bone.hip);
-    const double oldY[3] = { joint(THIGH).y, joint(ARM).y, oldHead.y }, newY[3] = { c.at(bone.leg1[0]).y, c.at(bone.arm1[0]).y, newHead.y };
+    const double oldY[3] = { genie ? kGenieHip : joint(THIGH).y, joint(ARM).y, oldHead.y }, hipY = c.at(bone.leg1[0]).y, shoulderY = c.at(bone.arm1[0]).y;
+    const double newY[3] = { genie ? hipY + 0.28 * (shoulderY - hipY) : hipY, shoulderY, newHead.y };
     const auto trunk = [&](const Vec3 &p) -> Vec3 {
         double y;
-        if (p.y < oldY[0]) y = newY[0] + (p.y - oldY[0]) * size;
+        if (p.y < oldY[0]) y = newY[0] + (p.y - oldY[0]) * (genie ? (newY[0] - 8 * size) / (kGenieHip - kGenieTip) : size); // his tail ends above the floor
         else if (p.y < oldY[1]) y = newY[0] + (p.y - oldY[0]) * (newY[1] - newY[0]) / (oldY[1] - oldY[0]);
         else if (p.y < oldY[2]) y = newY[1] + (p.y - oldY[1]) * (newY[2] - newY[1]) / (oldY[2] - oldY[1]);
         else y = newY[2] + (p.y - oldY[2]) * size;
@@ -417,14 +608,13 @@ bool skin_build(const Rom &mp3, int charNo, const uint8_t *base, size_t baseSize
     }
     const n64::Bytes painted = paint(form, materials);
     Model g;
-    return g.load(painted.data(), painted.size()) && assemble(c, g, root, mesh, 0, "n64", out);
+    return g.load(painted.data(), painted.size()) && assemble(c, g, root, mesh, genie ? kGenieSize : 0, "n64", out);
 }
 
 bool skin_shape(const Rom &mp3, int charNo, GenieShape &out)
 {
-    if (mp3.game() != 3 || charNo < 0 || charNo >= 8) return false;
     Form form;
-    if (!form.load(mp3.file(kLooks[charNo].directory, kLooks[charNo].file))) return false;
+    if (!look_form(mp3, charNo, true, form)) return false;
     const Pieces pieces(form, kLooks[charNo]);
     std::vector<Mat> world(form.nodes.size(), identity());
     const auto place = [&](auto &&self, int i, const Mat &up, int depth) -> void {

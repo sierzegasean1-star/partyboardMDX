@@ -32,7 +32,9 @@ s32 partyboard_legacy_event(s32 space); // where a Happening Space takes a playe
 typedef struct {
     const u8 *rgba;
     s32 width, height;
-    s32 columns, rows; // of the ground below: (columns + 1) * (rows + 1) points
+    s32 columns, rows; // of the picture's ground
+    s32 side, over; // columns to the left and to the right of the picture, and rows above and below it
+    // (columns + 2 * side + 1) * (rows + 2 * over + 1)
     const Vec *points;
     GXColor edge;
 } LegacyGround;

@@ -382,8 +382,10 @@ BOOL partyboard_legacy_open(s32 legacy)
     }
     o.ground.columns = o.picture.width / (kCell * kDetail);
     o.ground.rows = o.picture.height / (kCell * kDetail);
-    for (int y = 0; y <= o.ground.rows; y++) {
-        for (int x = 0; x <= o.ground.columns; x++) {
+    o.ground.side = o.ground.columns * 3 / 10 + 1; // a wide window shows more than the old games' screen
+    o.ground.over = o.ground.rows / 5 + 1;
+    for (int y = -o.ground.over; y <= o.ground.rows + o.ground.over; y++) {
+        for (int x = -o.ground.side; x <= o.ground.columns + o.ground.side; x++) {
             o.points.push_back(out(place(o, (float)x * o.picture.width / o.ground.columns, (float)y * o.picture.height / o.ground.rows, lowest - 1)));
         }
     }

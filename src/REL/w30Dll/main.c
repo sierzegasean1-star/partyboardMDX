@@ -78,32 +78,47 @@ static void DrawSetup(GXTexObj *tex, Mtx matrix)
     GXSetCurrentMtx(GX_PNMTX0);
 }
 
+static f32 BeyondGet(s32 i, s32 count, s32 more) // 0 in the picture, 1 where the ground ends
+{
+    return i < 0 ? (f32)-i / more : i > count ? (f32)(i - count) / more : 0;
+}
+
+static void GroundPoint(const LegacyGround *ground, s32 x, s32 y)
+{
+    const Vec *p = ground->points + (y + ground->over) * (ground->columns + 2 * ground->side + 1) + x + ground->side;
+    const f32 h = BeyondGet(x, ground->columns, ground->side);
+    const f32 v = BeyondGet(y, ground->rows, ground->over);
+    const f32 far = h > v ? h : v;
+
+    GXPosition3f32(p->x, p->y, p->z);
+    GXColor4u8(255, 255, 255, (u8)(255 * (1.0f - (far > 0 ? powf(far, 0.6f) : 0))));
+    GXTexCoord2f32((f32)x / ground->columns, (f32)y / ground->rows);
+}
+
+// The picture, and around it the picture again as in a mirror, which gets lost in the color of the background
 static void DrawGround(HU3DMODEL *model, Mtx matrix)
 {
     const LegacyGround *ground = partyboard_legacy_ground();
-    const Vec *p;
     s32 x, y;
 
     if (!ground) {
         return;
     }
     DrawSetup(&groundTex, matrix);
-    GXSetBlendMode(GX_BM_NONE, GX_BL_ONE, GX_BL_ZERO, GX_LO_NOOP);
+    GXSetVtxDesc(GX_VA_CLR0, GX_DIRECT);
+    GXSetVtxAttrFmt(GX_VTXFMT0, GX_VA_CLR0, GX_CLR_RGBA, GX_RGBA8, 0);
+    GXSetNumChans(1);
+    GXSetChanCtrl(GX_COLOR0A0, GX_FALSE, GX_SRC_REG, GX_SRC_VTX, GX_LIGHT_NULL, GX_DF_NONE, GX_AF_NONE);
+    GXSetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR0A0);
+    GXSetTevOp(GX_TEVSTAGE0, GX_MODULATE);
+    GXSetBlendMode(GX_BM_BLEND, GX_BL_SRCALPHA, GX_BL_INVSRCALPHA, GX_LO_NOOP);
     GXSetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
     GXSetZMode(GX_TRUE, GX_LEQUAL, GX_TRUE);
-    for (y = 0; y < ground->rows; y++) {
-        const f32 top = (f32)y / ground->rows;
-        const f32 bottom = (f32)(y + 1) / ground->rows;
-
-        p = ground->points + y * (ground->columns + 1);
-        GXBegin(GX_TRIANGLESTRIP, GX_VTXFMT0, 2 * (ground->columns + 1));
-        for (x = 0; x <= ground->columns; x++, p++) {
-            const f32 s = (f32)x / ground->columns;
-
-            GXPosition3f32(p->x, p->y, p->z);
-            GXTexCoord2f32(s, top);
-            GXPosition3f32(p[ground->columns + 1].x, p[ground->columns + 1].y, p[ground->columns + 1].z);
-            GXTexCoord2f32(s, bottom);
+    for (y = -ground->over; y < ground->rows + ground->over; y++) {
+        GXBegin(GX_TRIANGLESTRIP, GX_VTXFMT0, 2 * (ground->columns + 2 * ground->side + 1));
+        for (x = -ground->side; x <= ground->columns + ground->side; x++) {
+            GroundPoint(ground, x, y);
+            GroundPoint(ground, x, y + 1);
         }
         GXEnd();
     }
@@ -172,7 +187,7 @@ static void TexturesInit(void)
     s32 x, y;
 
     if (ground) {
-        GXInitTexObj(&groundTex, (void *)ground->rgba, ground->width, ground->height, GX_TF_RGBA8_PC, GX_CLAMP, GX_CLAMP, GX_FALSE);
+        GXInitTexObj(&groundTex, (void *)ground->rgba, ground->width, ground->height, GX_TF_RGBA8_PC, GX_MIRROR, GX_MIRROR, GX_FALSE);
         GXInitTexObjLOD(&groundTex, GX_LINEAR, GX_LINEAR, 0, 0, 0, GX_FALSE, GX_FALSE, GX_ANISO_1);
     }
     shadowData = HuMemDirectMallocNum(HEAP_SYSTEM, SHADOW_SIZE * SHADOW_SIZE * 4, MEMORY_DEFAULT_NUM);

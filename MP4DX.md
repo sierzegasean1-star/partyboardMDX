@@ -45,6 +45,34 @@ The genie from the Magic Lamp has a place of his own next to the eight character
 
 `PARTYBOARD_GENIE_TEST=n` makes the first player of a test game (`PARTYBOARD_DX_TEST`) the genie in the place of character n. `PARTYBOARD_DX_TEST_SOLO=n` says who is alone in 1 vs. 3 minigames.
 
+## The Nintendo 64 games: looks and boards
+
+Both need the player's own ROM files of Mario Party, Mario Party 2 and Mario Party 3 (North American, `.z64`, `.n64` or `.v64`). Party Board looks for them next to the disc image and next to the program, and in folders called `n64` or `roms` there; **F1 → Settings → N64** shows what it found and takes other files. Nothing of these games is in this repository, except the picture on the arrow sign (`res/art/n64-logo.png`), which can be replaced.
+
+### Looks
+
+X on the character select screens of Party Mode and Mini-Game Mode changes the character under the cursor to the one from Mario Party 3, and back.
+
+- `src/port/n64/rom.cpp` reads the games' file systems and unpacks their formats, `form.cpp` reads their models: stiff pieces that hang on each other.
+- `src/port/n64/skin_model.cpp` puts every piece on the bone of this game's skeleton that it belongs to. That is why all animations work. The genie of the old Magic Lamp is a single piece with crossed arms. In the pictures he stays like that; to play he gets arms that move.
+- Pictures of the character (status bar, results and so on) are drawn from the old model as well (`skins.cpp`).
+- Only what is drawn changes. Online, everybody sees the looks for which they have the file.
+
+`PARTYBOARD_SKIN_TEST=n` sets the looks for a test game, one bit for each character (256: the genie).
+
+### Legacy Boards
+
+The arrow with the N64 logo, left of the hosts on the board select, leads to the 20 boards: 8 from Mario Party, 6 from Mario Party 2 and 6 from Mario Party 3. Left and right change the board, up and down the game.
+
+- They are played with this game's rules, including everything from DX: items, shops, hidden blocks, the lottery, Boo, the last five turns and all options from the Mods tab.
+- **Board numbers.** `GWSystem.board` 9 to 28 are these boards. `GWBoardGet()` answers with one of the five normal boards for them (the one that lends its host and music), so that every table of the game fits. `GWLegacyGet()` says which one it really is (-1: none). All of them are one overlay, `src/REL/w30Dll`.
+- **Ground and spaces.** The boards of the old games are pictures, painted for one camera. `src/port/n64/legacy.cpp` lays the picture on the ground as seen from that camera, and the camera of the board always looks from there. The positions of the spaces come from the ROM, so they are where the old game has them. `legacy_data.inc` says which space leads where, what kind it is, and where shops, lottery, Boo and stars are.
+- **Paths.** Forks, one-way paths and connections that change during a game in the old games are all open here. Characters jump over gaps where the old games carry them.
+- **Happening Spaces** don't have the events of the old boards yet. They carry a player to another place of the board, or give him a few coins.
+- **Online**, every PC tells the others which ROM files it has, and only boards that everybody has can be chosen.
+
+`PARTYBOARD_DX_TEST=9` to `28` starts a test game on one of them, `PARTYBOARD_DX_TEST_LEGACY=0` to `19` chooses one in the menu instead of the host's board.
+
 ## Multiplayer tab
 
 Up to four people play together online, each on their own PC. **F1 → Settings → Multiplayer** has everything:

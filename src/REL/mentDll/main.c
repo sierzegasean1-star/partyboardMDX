@@ -833,14 +833,14 @@ void fn_1_85C8(void)
                     continue;
                 }
                 // Only here: the file select loads every party too, to tell about it
-                u8 skins = 0;
+                u16 skins = 0;
                 partyboard_genie_slot_set(GENIE_SLOT_NONE);
                 for (var_r30 = 0; var_r30 < 4; var_r30++) {
                     if (GWPlayer[var_r30].genie) {
                         partyboard_genie_slot_set(GWPlayer[var_r30].character);
                     }
                     if (GWPlayer[var_r30].skin) {
-                        skins |= 1 << GWPlayer[var_r30].character;
+                        skins |= GWPlayer[var_r30].genie ? N64_SKIN_GENIE : 1 << GWPlayer[var_r30].character;
                     }
                 }
                 partyboard_skins_set(skins);
@@ -4006,7 +4006,7 @@ static s32 CellMove(MentDllUnkBss3114Struct *player, s32 dx, s32 dy, BOOL decide
 
 // The looks from Mario Party 3: X changes the one of the character under the cursor, and with it the pictures of that
 // character here and in the following screens
-static ANIMDATA *skinAnim[8][3][2];
+static ANIMDATA *skinAnim[9][3][2]; // the last one is the genie
 
 static void SkinPicturesSet(s32 charNo)
 {
@@ -4019,14 +4019,17 @@ static void SkinPicturesSet(s32 charNo)
 
     for (i = 0; i < 5; i++) {
         s16 grp = place[i].grp == 0 ? lbl_1_bss_35BC[0].unk_30 : place[i].grp == 1 ? lbl_1_bss_35BC[0].unk_34 : lbl_1_bss_35BC[0].unk_3C;
-        ANIMDATA **anim = skinAnim[charNo][place[i].anim];
+        ANIMDATA **anim = skinAnim[charNo == GENIE_CELL ? 8 : charNo][place[i].anim];
         HUSPRITE *sprite;
         if (place[i].grp != 0 && lbl_1_bss_A8[0] != 0) {
             continue; // those screens are only in Party Mode
         }
-        sprite = &HuSprData[HuSprGrpData[grp].members[place[i].member + charNo]];
+        if (charNo == GENIE_CELL && place[i].grp != 0) {
+            break; // he gets the pictures there once it is known whose place he has
+        }
+        sprite = &HuSprData[HuSprGrpData[grp].members[charNo == GENIE_CELL ? CELL_SPR(GENIE_CELL) : place[i].member + charNo]];
         if (anim[old] == NULL) {
-            anim[old] = HuSprAnimReadFile(file[place[i].anim] + charNo); // the one of the look he has now
+            anim[old] = HuSprAnimReadFile(charNo == GENIE_CELL ? GENIE_DATANUM(file[place[i].anim]) : file[place[i].anim] + charNo); // the one of the look he has now
             HuSprAnimLock(anim[old]);
         }
         sprite->data = anim[old];
@@ -4035,10 +4038,6 @@ static void SkinPicturesSet(s32 charNo)
 
 static void SkinToggle(s32 cell)
 {
-    if (cell == GENIE_CELL) {
-        HuAudFXPlay(4); // he wasn't there yet
-        return;
-    }
     partyboard_skin_toggle(cell);
     SkinPicturesSet(cell);
     HuAudFXPlay(2);
@@ -4047,15 +4046,17 @@ static void SkinToggle(s32 cell)
 // Only those who play keep it
 static void SkinsChosen(void)
 {
-    u8 mask = 0;
+    u16 mask = 0;
     s32 i;
 
     for (i = 0; i < 4; i++) {
-        if (lbl_1_bss_3114[i].unk_68 != GENIE_CELL) {
-            mask |= 1 << lbl_1_bss_3114[i].unk_68;
-        }
+        mask |= lbl_1_bss_3114[i].unk_68 == GENIE_CELL ? N64_SKIN_GENIE : 1 << lbl_1_bss_3114[i].unk_68;
     }
     mask = partyboard_skins() & ~mask;
+    if (mask & N64_SKIN_GENIE) {
+        partyboard_skin_toggle(GENIE_CELL);
+        SkinPicturesSet(GENIE_CELL);
+    }
     for (i = 0; i < 8; i++) {
         if (mask & 1 << i) {
             partyboard_skin_toggle(i);

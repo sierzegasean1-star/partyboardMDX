@@ -183,7 +183,7 @@ static s32 CellMove(StructBss8_24 *player, s32 dx, s32 dy, BOOL decided)
 }
 
 // The looks from Mario Party 3: X changes the one of the character under the cursor, and with it his two pictures
-static ANIMDATA *skinAnim[8][2][2];
+static ANIMDATA *skinAnim[9][2][2]; // the last one is the genie
 
 static void SkinPicturesSet(s32 charNo)
 {
@@ -193,21 +193,20 @@ static void SkinPicturesSet(s32 charNo)
     s32 i;
 
     for (i = 0; i < 2; i++) {
-        ANIMDATA **anim = skinAnim[charNo][i];
+        ANIMDATA **anim = skinAnim[charNo == GENIE_CELL ? 8 : charNo][i];
+        if (charNo == GENIE_CELL && i > 0) {
+            break; // he gets that one once it is known whose place he has
+        }
         if (anim[old] == NULL) {
-            anim[old] = HuSprAnimReadFile(file[i] + charNo); // the one of the look he has now
+            anim[old] = HuSprAnimReadFile(charNo == GENIE_CELL ? GENIE_DATANUM(file[i]) : file[i] + charNo); // the one of the look he has now
             HuSprAnimLock(anim[old]);
         }
-        HuSprData[HuSprGrpData[lbl_1_bss_2050.unk30].members[member[i] + charNo]].data = anim[old];
+        HuSprData[HuSprGrpData[lbl_1_bss_2050.unk30].members[charNo == GENIE_CELL ? CELL_SPR(charNo) : member[i] + charNo]].data = anim[old];
     }
 }
 
 static void SkinToggle(s32 cell)
 {
-    if (cell == GENIE_CELL) {
-        HuAudFXPlay(4); // he wasn't there yet
-        return;
-    }
     partyboard_skin_toggle(cell);
     SkinPicturesSet(cell);
     HuAudFXPlay(2);
@@ -216,15 +215,17 @@ static void SkinToggle(s32 cell)
 // Only those who play keep it
 static void SkinsChosen(void)
 {
-    u8 mask = 0;
+    u16 mask = 0;
     s32 i;
 
     for (i = 0; i < 4; i++) {
-        if (lbl_1_bss_1E10[i].unk68 != GENIE_CELL) {
-            mask |= 1 << lbl_1_bss_1E10[i].unk68;
-        }
+        mask |= lbl_1_bss_1E10[i].unk68 == GENIE_CELL ? N64_SKIN_GENIE : 1 << lbl_1_bss_1E10[i].unk68;
     }
     mask = partyboard_skins() & ~mask;
+    if (mask & N64_SKIN_GENIE) {
+        partyboard_skin_toggle(GENIE_CELL);
+        SkinPicturesSet(GENIE_CELL);
+    }
     for (i = 0; i < 8; i++) {
         if (mask & 1 << i) {
             partyboard_skin_toggle(i);
