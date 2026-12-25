@@ -1,0 +1,427 @@
+// The boards of the three Nintendo 64 games: where their spaces are, their pictures, and the camera for these.
+#include "port/legacy.h"
+
+#include "legacy_art.hpp"
+#include "library.hpp"
+
+#include <aurora/lib/logging.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <map>
+#include <string>
+
+extern "C" {
+#include "datadir_enum.h"
+#include "game/gamework_data.h"
+}
+
+using namespace partyboard;
+
+namespace {
+
+aurora::Module Log("partyboard::legacy");
+
+// What the game should know about a space
+struct Row {
+    s16 a, b; // the spaces in the ROM that it is on, or in the middle of
+    s16 x, z; // to add to that
+    u8 type;
+    u32 flag;
+    u8 jumps; // a bit for every link: players jump there
+    u8 event; // where a Happening Space takes a player
+    u8 links[4];
+};
+
+#include "legacy_data.inc"
+
+struct Board {
+    const char *name;
+    const char *about; // what the host says about it
+    u8 game, picture; // the directory with the picture
+    u16 file; // with the spaces
+    u8 theme; // whose host, music and texts: 0 Toad, 1 Goomba, 2 Shy Guy, 3 Boo, 4 Koopa Troopa
+    const Row *rows;
+    int count;
+};
+
+#define ROWS(x) x, (int)(sizeof(x) / sizeof(x[0]))
+const Board kBoards[LEGACY_BOARD_NUM] = {
+    { "DK's Jungle Adventure", "It's the jungle from the very first party. Two bridges lead over the canyon. Try not to look down!", 1, 0, 69, 2, ROWS(dkRows) },
+    { "Peach's Birthday Cake", "Somebody baked a cake as big as a town. Walk all over it, but please don't eat the path!", 1, 7, 70, 1, ROWS(peachRows) },
+    { "Yoshi's Tropical Island", "Two islands, two bridges, and fruit wherever you look. Which side has the Star?", 1, 18, 71, 4, ROWS(yoshiRows) },
+    { "Wario's Battle Canyon", "Cannons are the only way from one hill to the next. Hold on to your hats!", 1, 27, 72, 1, ROWS(warioRows) },
+    { "Luigi's Engine Room", "Pipes, doors and engines everywhere. Nobody knows what half of them are for!", 1, 39, 73, 3, ROWS(luigiRows) },
+    { "Mario's Rainbow Castle", "This castle floats on the clouds. Just follow the road, and don't step off it!", 1, 47, 74, 0, ROWS(marioRows) },
+    { "Bowser's Magma Mountain", "It's hot, and there is lava on all sides. Take a shortcut if you dare!", 1, 56, 75, 1, ROWS(bowserRows) },
+    { "Eternal Star", "These are the pieces of a star, far out in space. Warp from one to the next, and see where you end up!", 1, 68, 76, 0, ROWS(eternalRows) },
+    { "Pirate Land", "Ahoy! Three islands, and long bridges between them. The pirates are away today!", 2, 10, 65, 4, ROWS(pirateRows) },
+    { "Western Land", "A town in the canyon, with a railway all around it. No trains today, so walk along the tracks!", 2, 2, 64, 1, ROWS(westernRows) },
+    { "Space Land", "A station among the stars, with roads like the spokes of a wheel. Choose the right one in the middle!", 2, 24, 67, 0, ROWS(spaceRows) },
+    { "Mystery Land", "Four strange places in the fog. They say that something carries people off to the next one!", 2, 30, 68, 2, ROWS(mysteryRows) },
+    { "Horror Land", "It's always night here, and you are never alone. Be careful on the crooked paths!", 2, 21, 66, 3, ROWS(horrorRows) },
+    { "Bowser Land", "Bowser built an amusement park, and all of it is about himself. Mind the pipes!", 2, 37, 69, 3, ROWS(bowserlandRows) },
+    { "Chilly Waters", "Snow, penguins and a frozen lake. Let's hope that the ice is thick enough!", 3, 3, 570, 0, ROWS(chillyRows) },
+    { "Deep Bloober Sea", "This board is at the bottom of the sea. Hold your breath, and keep away from the big fish!", 3, 6, 571, 4, ROWS(blooberRows) },
+    { "Spiny Desert", "Sand as far as you can see. Is that path really there, or is it only a mirage?", 3, 9, 572, 2, ROWS(spinyRows) },
+    { "Woody Woods", "Trees with faces, and some of them look back. Pick your way through the woods!", 3, 12, 573, 2, ROWS(woodyRows) },
+    { "Creepy Cavern", "A mine full of crystals, with old rails from one end to the other. Bring a light!", 3, 15, 574, 3, ROWS(cavernRows) },
+    { "Waluigi's Island", "Waluigi made this island himself, so don't trust anything on it. Good luck!", 3, 18, 575, 4, ROWS(waluigiRows) },
+};
+
+// One unit there: the paths get as long as those of this game
+float board_scale(const Board &b) { return b.game == 1 ? 8.5f : 5.3f; }
+int space_directory(const Board &b) { return b.game == 3 ? 19 : 10; }
+
+struct V { float x = 0, y = 0, z = 0; };
+V operator+(V a, V b) { return { a.x + b.x, a.y + b.y, a.z + b.z }; }
+V operator-(V a, V b) { return { a.x - b.x, a.y - b.y, a.z - b.z }; }
+V operator*(V a, float s) { return { a.x * s, a.y * s, a.z * s }; }
+float dot(V a, V b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+V cross(V a, V b) { return { a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x }; }
+float length(V a) { return std::sqrt(dot(a, a)); }
+V unit(V a) { return a * (1 / length(a)); }
+Vec out(V a) { return { a.x, a.y, a.z }; }
+
+constexpr float kDegree = 3.14159265f / 180;
+constexpr int kDetail = 2; // the picture gets this many times as many dots
+constexpr int kCell = 32; // dots of the picture between two points of the ground
+
+struct Open {
+    int board = -1;
+    std::vector<V> places; // of the spaces in the ROM
+    n64::Picture picture; // larger than in the ROM
+    // the camera of the picture: right, up and back
+    V eye, right, up, back;
+    float focal = 0; // in dots
+    std::vector<Vec> points;
+    LegacyGround ground{};
+};
+Open g_open;
+float g_depth = 1;
+
+// Dots of the picture
+void project(const Open &o, V p, float &x, float &y)
+{
+    const V v = p - o.eye;
+    const float depth = -dot(v, o.back);
+    x = o.picture.width * 0.5f + o.focal * dot(v, o.right) / depth;
+    y = o.picture.height * 0.5f - o.focal * dot(v, o.up) / depth;
+}
+// The place at a height that is on a dot
+V place(const Open &o, float x, float y, float height)
+{
+    const V ray = o.right * ((x - o.picture.width * 0.5f) / o.focal) + o.up * ((o.picture.height * 0.5f - y) / o.focal) - o.back;
+    return o.eye + ray * ((height - o.eye.y) / ray.y);
+}
+
+bool read_places(const Board &board, const n64::Rom &rom, std::vector<V> &places)
+{
+    const n64::Bytes d = rom.file(space_directory(board), board.file);
+    if (d.size() < 12) {
+        return false;
+    }
+    const size_t count = n64::be16(&d[0]), at = n64::be16(&d[board.game == 1 ? 6 : 4]);
+    if (count == 0 || at + 16 * count > d.size()) {
+        return false;
+    }
+    const float scale = board_scale(board);
+    for (size_t i = 0; i < count; i++) {
+        const uint8_t *p = &d[at + 16 * i];
+        places.push_back(V { n64::befloat(p + 4), n64::befloat(p + 8), n64::befloat(p + 12) } * scale);
+    }
+    for (int i = 0; i < board.count; i++) {
+        if ((size_t)board.rows[i].a >= count || (size_t)board.rows[i].b >= count) {
+            return false;
+        }
+    }
+    return true;
+}
+
+V row_place(const Open &o, const Row &r)
+{
+    V p = (o.places[r.a] + o.places[r.b]) * 0.5f;
+    p.x += r.x;
+    p.z += r.z;
+    return p;
+}
+
+// The game's letters, in lines and pages that fit its windows
+std::string say(const std::string &text, size_t wide = 29)
+{
+    static const std::map<char, char> kSigns = { { ' ', '\x10' }, { ',', '\x82' }, { '.', '\x85' }, { '!', '\xc2' }, { '?', '\xc3' }, { '\'', '\\' }, { '-', '=' } };
+    std::string out = "    ";
+    size_t line = 0;
+    int lines = 0;
+    for (size_t at = 0; at < text.size();) {
+        const size_t end = std::min(text.find(' ', at), text.size());
+        if (line > 0 && line + 1 + end - at > wide) {
+            lines++;
+            // a new page after three lines
+            out += lines % 3 == 0 ? "\xff    " : "\n    ";
+            line = 0;
+        }
+        else if (line > 0) {
+            out += '\x10';
+            line++;
+        }
+        for (; at < end; at++, line++) {
+            const auto sign = kSigns.find(text[at]);
+            out += sign != kSigns.end() ? sign->second : text[at];
+        }
+        at++;
+    }
+    return out;
+}
+
+// The sign with the name of a board, as its own game shows it
+GeniePicture sign(s32 legacy)
+{
+    const Board &board = kBoards[legacy];
+    const auto rom = n64::rom(board.game);
+    if (rom == nullptr) {
+        return {};
+    }
+    const auto first = [&](u32 directory, u32 file) {
+        auto all = n64::small_pictures(rom->file(directory, file));
+        return all.empty() ? GeniePicture {} : std::move(all[0]);
+    };
+    if (board.game == 1) {
+        return first(10, 276 + legacy);
+    }
+    if (board.game == 2) {
+        static const u16 kFiles[] = { 422, 406, 500, 502, 581, 547 };
+        return first(10, kFiles[legacy - 8]);
+    }
+    const GeniePicture back = first(19, 22 + legacy - 14), name = first(19, 28 + legacy - 14);
+    GeniePicture out;
+    out.width = back.width;
+    out.height = back.height + 16;
+    out.rgba.resize(4 * (size_t)out.width * out.height);
+    n64::put(out, back, 0, 0);
+    n64::put(out, name, 0, out.height - name.height - 4);
+    return out;
+}
+
+std::map<s32, std::vector<u8>> g_files;
+std::string g_text[2];
+
+const Row *row(s32 space)
+{
+    if (g_open.board < 0 || space < 1 || space > kBoards[g_open.board].count) {
+        return nullptr;
+    }
+    return &kBoards[g_open.board].rows[space - 1];
+}
+
+} // namespace
+
+extern "C" {
+
+s32 partyboard_legacy_theme(s32 board)
+{
+    const s32 i = board - BOARD_ID_LEGACY;
+    return i >= 0 && i < LEGACY_BOARD_NUM ? kBoards[i].theme : 0;
+}
+
+s32 partyboard_legacy_rom(s32 legacy)
+{
+    return legacy >= 0 && legacy < LEGACY_BOARD_NUM ? kBoards[legacy].game : 0;
+}
+
+const char *partyboard_legacy_name(s32 legacy)
+{
+    return legacy >= 0 && legacy < LEGACY_BOARD_NUM ? kBoards[legacy].name : "";
+}
+
+BOOL partyboard_legacy_ready(s32 legacy)
+{
+    return legacy >= 0 && legacy < LEGACY_BOARD_NUM && n64::rom(kBoards[legacy].game) != nullptr;
+}
+
+BOOL partyboard_legacy_open(s32 legacy)
+{
+    if (legacy < 0 || legacy >= LEGACY_BOARD_NUM) {
+        return FALSE;
+    }
+    if (g_open.board == legacy) { // back from a minigame
+        return TRUE;
+    }
+    const Board &board = kBoards[legacy];
+    const auto rom = n64::rom(board.game);
+    Open o;
+    if (rom == nullptr || !read_places(board, *rom, o.places)) {
+        Log.error("Cannot read the spaces of {}", board.name);
+        return FALSE;
+    }
+    o.picture = n64::picture(*rom, board.picture);
+    if (o.picture.empty()) {
+        Log.error("Cannot read the picture of {}", board.name);
+        return FALSE;
+    }
+    const float scale = board_scale(board);
+    const auto &e = o.picture.eye, &t = o.picture.target, &u = o.picture.up;
+    o.eye = V { e[0], e[1], e[2] } * scale;
+    o.back = unit(V { e[0], e[1], e[2] } - V { t[0], t[1], t[2] });
+    o.right = unit(cross({ u[0], u[1], u[2] }, o.back));
+    o.up = cross(o.back, o.right);
+    legacy_enlarge(o.picture, kDetail);
+    o.focal = o.picture.height * 0.5f / std::tan(o.picture.fov * kDegree / 2);
+
+    float lowest = 0;
+    for (int i = 0; i < board.count; i++) {
+        lowest = std::min(lowest, row_place(o, board.rows[i]).y);
+    }
+    o.ground.columns = o.picture.width / (kCell * kDetail);
+    o.ground.rows = o.picture.height / (kCell * kDetail);
+    for (int y = 0; y <= o.ground.rows; y++) {
+        for (int x = 0; x <= o.ground.columns; x++) {
+            o.points.push_back(out(place(o, (float)x * o.picture.width / o.ground.columns, (float)y * o.picture.height / o.ground.rows, lowest - 1)));
+        }
+    }
+    u32 sum[3] = {}, n = 0;
+    for (int x = 0; x < o.picture.width; x += 7) {
+        for (const int y : { 0, o.picture.height - 1 }) {
+            const u8 *p = &o.picture.rgba[4 * ((size_t)y * o.picture.width + x)];
+            for (int c = 0; c < 3; c++) {
+                sum[c] += p[c];
+            }
+            n++;
+        }
+    }
+    o.ground.edge = { (u8)(sum[0] / n / 2), (u8)(sum[1] / n / 2), (u8)(sum[2] / n / 2), 255 };
+    o.board = legacy;
+    g_open = std::move(o);
+    g_open.ground.rgba = g_open.picture.rgba.data();
+    g_open.ground.width = g_open.picture.width;
+    g_open.ground.height = g_open.picture.height;
+    g_open.ground.points = g_open.points.data();
+    g_files.clear();
+    // the first words of the host: his voice, and a page or two
+    const std::string voice = { '\x0b', '\x1c', (char)(2 + 3 * board.theme) };
+    g_text[0] = voice + say("Welcome to " + std::string(board.name) + "!") + "\xff";
+    g_text[1] = "\x0b" + say(board.about) + "\xff" + say("Now, let's decide the order of play!") + "\xff";
+    Log.info("{}: {} spaces, picture {}x{}", board.name, board.count, g_open.picture.width, g_open.picture.height);
+    return TRUE;
+}
+
+s32 partyboard_legacy_spaces(BoardSpace *spaces, s32 max, s16 star[8])
+{
+    if (g_open.board < 0) {
+        return 0;
+    }
+    const Board &board = kBoards[g_open.board];
+    const int count = std::min<int>(board.count, max);
+    for (int i = 0; i < count; i++) {
+        const Row &r = board.rows[i];
+        BoardSpace &s = spaces[i];
+        s = {};
+        s.pos = out(row_place(g_open, r));
+        s.scale = { 1, 1, 1 };
+        s.type = r.type;
+        s.flag = r.flag;
+        for (const u8 l : r.links) {
+            if (l != 0) {
+                s.link[s.link_cnt++] = l;
+            }
+        }
+        if (s.type == 8) {
+            s.type = 1;
+            star[s.flag >> 16 & 7] = (s16)(i + 1);
+            s.flag &= ~0x70000u;
+        }
+    }
+    return count;
+}
+
+BOOL partyboard_legacy_jump(s32 from, s32 to)
+{
+    for (const auto [a, b] : { std::pair(from, to), std::pair(to, from) }) { // also when walking backwards
+        const Row *r = row(a);
+        for (int i = 0; r != nullptr && i < 4; i++) {
+            if (r->links[i] == b && (r->jumps >> i & 1)) {
+                return TRUE;
+            }
+        }
+    }
+    return FALSE;
+}
+
+s32 partyboard_legacy_event(s32 space)
+{
+    const Row *r = row(space);
+    return r != nullptr ? r->event : 0;
+}
+
+const LegacyGround *partyboard_legacy_ground(void)
+{
+    return g_open.board >= 0 ? &g_open.ground : nullptr;
+}
+
+void partyboard_legacy_view(const Vec *target, f32 zoom, f32 fov, f32 aspect, f32 nnear, f32 ffar, LegacyView *view)
+{
+    const Open &o = g_open;
+    if (zoom < 3200) { // the pictures are not made for being looked at as closely as this game's boards
+        zoom = 3200 - (3200 - zoom) * 0.6f;
+    }
+    // how much of the picture is in view, and not beyond its edges
+    const float tall = std::tan(fov * kDegree / 2) * zoom; // from the middle to the top
+    V at { target->x, target->y, target->z };
+    float x, y;
+    project(o, at, x, y);
+    const float half = o.focal * tall / -dot(at - o.eye, o.back);
+    const auto inside = [](float v, float h, float size) { return h * 2 >= size ? size / 2 : std::clamp(v, h, size - h); };
+    at = place(o, inside(x, half * aspect, (float)o.picture.width), inside(y, half, (float)o.picture.height), at.y);
+
+    const V line = at - o.eye;
+    const float distance = length(line);
+    const float far = distance / zoom;
+    g_depth = far;
+    view->pos = out(o.eye);
+    view->up = out(o.up);
+    view->target = out(at);
+    view->fov = 2 * std::atan(tall / distance) / kDegree;
+    view->nnear = nnear * far;
+    view->ffar = ffar * far;
+    view->rot = { std::asin(line.y / distance) / kDegree, std::atan2(-line.x, -line.z) / kDegree, 0 };
+}
+
+f32 partyboard_legacy_depth(void)
+{
+    return g_depth;
+}
+
+void partyboard_legacy_depth_reset(void)
+{
+    g_depth = 1;
+}
+
+BOOL partyboard_legacy_file(s32 dataNum, void **data, u32 *size)
+{
+    const s32 legacy = GWLegacyGet();
+    if (legacy < 0 || g_open.board != legacy) {
+        return FALSE;
+    }
+    if (dataNum != (s32)(DATADIR_BOARD | (0x57 + kBoards[legacy].theme))) { // the sign of the board that lends its host
+        return FALSE;
+    }
+    auto &file = g_files[dataNum];
+    if (file.empty()) {
+        file = n64::picture_file(n64::fit(sign(legacy), 256, 192, 2));
+    }
+    *data = file.data();
+    *size = (u32)file.size();
+    return TRUE;
+}
+
+const char *partyboard_legacy_message(u32 id)
+{
+    const s32 legacy = GWLegacyGet();
+    if (id >> 16 != 0x15 || legacy < 0 || g_open.board != legacy) {
+        return nullptr;
+    }
+    const s32 theme = kBoards[legacy].theme;
+    return id == 0x150001u + theme ? g_text[0].c_str() : id == 0x150007u + theme ? g_text[1].c_str() : nullptr;
+}
+
+} // extern "C"

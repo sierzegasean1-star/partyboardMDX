@@ -52,6 +52,15 @@ void BoardDXFlyGuyExec(s32 target) {
     flyGuyTarget = -1;
 }
 
+static s16 warpSpaceFixed = -1;
+
+// The same spring, but to a space that is already known.
+void BoardLegacyCarryExec(s32 player, s32 space) {
+    warpSpaceFixed = space;
+    BoardWarpExec(player, space);
+    warpSpaceFixed = -1;
+}
+
 void BoardWarpExec(s32 player, s32 space) {
     omVibrate(player, 12, 4, 2);
     warpProcess = HuPrcChildCreate(WarpProcess, 8195, 14336, 0, boardMainProc);
@@ -86,7 +95,7 @@ void WarpProcess(void) {
         BoardTutorialHookExec(18, 0);
         boardTutorialData[0] = 0;
     }
-    if (flyGuyTarget != -1) {
+    if (flyGuyTarget != -1 || warpSpaceFixed != -1) {
         warpTarget = GWSystem.player_curr;
     } else {
         BoardCharWheelInit(curr_player, 3);
@@ -186,7 +195,7 @@ static void WarpLaunch(s32 player) {
 static void WarpStartImpact(s32 player) {
     s32 i;
 
-    warpSpace = GWPlayer[warpTarget].space_curr;
+    warpSpace = warpSpaceFixed != -1 ? warpSpaceFixed : GWPlayer[warpTarget].space_curr;
     GWPlayer[player].space_curr = warpSpace;
     BoardSpacePosGet(0, warpSpace, &warpPos);
     warpYFloor = warpPos.y;

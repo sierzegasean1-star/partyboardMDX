@@ -1126,6 +1126,17 @@ EXPORTS
     partyboard_genie_place
     partyboard_genie_color
     partyboard_n64_game
+    partyboard_legacy_theme
+    partyboard_legacy_rom
+    partyboard_legacy_name
+    partyboard_legacy_ready
+    partyboard_legacy_open
+    partyboard_legacy_event
+    partyboard_legacy_ground
+    partyboard_legacy_depth_reset
+    partyboard_legacy_menu
+    BoardLegacyJumpExec
+    BoardLegacyCarryExec
     partyboard_skins
     partyboard_skins_set
     partyboard_skin_toggle

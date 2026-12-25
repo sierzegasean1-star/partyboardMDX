@@ -145,6 +145,9 @@ void fn_1_159A4(void) {
         }
         GWTotalStarsAdd(var_r29);
     }
+    if (GWLegacyGet() >= 0) { // the records only have the game's own boards
+        return;
+    }
     GWBoardPlayCountAdd(lbl_1_bss_1A0C.unk00, 1);
     if (lbl_1_bss_1A0C.unk2CC == 1) {
         if (lbl_1_bss_1A0C.unk38[0].unk08 == 0) {

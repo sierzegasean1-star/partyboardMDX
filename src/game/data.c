@@ -2,6 +2,7 @@
 #ifdef TARGET_PC
 #include "port/art.h"
 #include "port/genie.h"
+#include "port/legacy.h"
 #include "port/n64.h"
 #endif
 #ifdef TARGET_PC
@@ -330,7 +331,8 @@ static void GetFileInfo(HUDATASTAT *readStat, s32 fileNum)
         u32 size;
         if (partyboard_skin_file((readStat->dirId << 16) | wanted, &data, &size)
             || partyboard_genie_file((readStat->dirId << 16) | wanted, &data, &size)
-            || partyboard_ticket_file((readStat->dirId << 16) | wanted, &data, &size)) {
+            || partyboard_ticket_file((readStat->dirId << 16) | wanted, &data, &size)
+            || partyboard_legacy_file((readStat->dirId << 16) | wanted, &data, &size)) {
             readStat->fileDataP = data;
             readStat->rawLen = size;
             readStat->decodeType = 0;

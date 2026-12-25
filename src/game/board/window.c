@@ -402,12 +402,12 @@ s16 BoardWinChoiceNowGet2(void) {
 }
 
 s32 BoardWinPortraitGet(void) {
-    s32 temp = GWSystem.board;
+    s32 temp = GWBoardGet();
     return PortraitTbl[temp];
 }
 
 s32 BoardWinPortraitGetStar(void) {
-    s32 temp = GWSystem.board;
+    s32 temp = GWBoardGet();
     return StarPortraitTbl[temp];
 }
 

@@ -1,6 +1,7 @@
 #include "game/board/com_path.h"
 #include "game/board/space.h"
 #include "game/flag.h"
+#include "game/gamework_data.h"
 
 #include <string.h>
 
@@ -301,6 +302,72 @@ static inline void PopulateCandidates(s16 start, s16 len) {
     }
 }
 
+#ifdef TARGET_PC
+// The boards from other games have more loops than the search below can take: the steps from a space to every other one.
+static void StepsCount(s32 from, s16 steps[BOARD_SPACE_MAX + 1])
+{
+    s16 list[2 * BOARD_SPACE_MAX + 2];
+    s32 head = BOARD_SPACE_MAX;
+    s32 tail = head;
+    s32 i;
+
+    for (i = 0; i <= BOARD_SPACE_MAX; i++) {
+        steps[i] = -1;
+    }
+    steps[from] = 0;
+    list[tail++] = from;
+    while (head < tail) { // the nearest one first: spaces that are not counted go to the front
+        const s32 at = list[head++];
+        BoardSpace *space = BoardSpaceGet(0, at);
+
+        for (i = 0; i < space->link_cnt; i++) {
+            const s32 to = space->link[i];
+            const s32 type = BoardSpaceTypeGet(0, to);
+
+            if (steps[to] >= 0 || (BoardSpaceFlagGet(0, to) & 0x06000000)) {
+                continue;
+            }
+            if (type == 0 || type == 8) {
+                steps[to] = steps[at];
+                list[--head] = to;
+            }
+            else {
+                steps[to] = steps[at] + 1;
+                list[tail++] = to;
+            }
+        }
+    }
+}
+
+// The way that is the shortest to a space with one of the flags, or to the star. -1 if there is no choice.
+static s16 StepsBestLinkGet(s16 from, u32 flag)
+{
+    s16 steps[BOARD_SPACE_MAX + 1];
+    BoardSpace *space = BoardSpaceGet(0, from);
+    s32 least = 9999;
+    s32 choices = 0;
+    s16 best = -1;
+    s32 i, j;
+
+    for (i = 0; i < space->link_cnt; i++) {
+        const s32 to = space->link[i];
+
+        if (BoardSpaceFlagGet(0, to) & 0x06000000) {
+            continue;
+        }
+        choices++;
+        StepsCount(to, steps);
+        for (j = 1; j <= BoardSpaceCountGet(0); j++) {
+            if (steps[j] >= 0 && steps[j] < least && (flag ? (BoardSpaceFlagGet(0, j) & flag) != 0 : BoardSpaceTypeGet(0, j) == 8)) {
+                least = steps[j];
+                best = to;
+            }
+        }
+    }
+    return choices > 1 ? best : -1;
+}
+#endif
+
 s16 BoardComPathShortcutLenGet(s16 space, u32 type, s32 block_pipe) {
     s16 len_tbl[10];
     s16 node_tbl[10];
@@ -317,6 +384,20 @@ s16 BoardComPathShortcutLenGet(s16 space, u32 type, s32 block_pipe) {
     if (_CheckFlag(FLAG_ID_MAKE(1, 11))) {
         return 0;
     }
+#ifdef TARGET_PC
+    if (GWLegacyGet() >= 0) {
+        s16 steps[BOARD_SPACE_MAX + 1];
+
+        StepsCount(space, steps);
+        len = 0;
+        for (i = 1; i <= BoardSpaceCountGet(0); i++) {
+            if (steps[i] > 0 && steps[i] <= 30 && BoardSpaceTypeGet(0, i) == type && (len == 0 || steps[i] < len)) {
+                len = steps[i];
+            }
+        }
+        return len;
+    }
+#endif
     PopulateCandidates(space, 30);
     memset(startPathSpaceSearch, 0, sizeof(startPathSpaceSearch));
     memset(len_tbl, 0, sizeof(len_tbl));
@@ -387,6 +468,11 @@ s16 BoardComPathBestGet(s16 space) {
     PathNode *node;
     s32 i;
 
+#ifdef TARGET_PC
+    if (GWLegacyGet() >= 0) {
+        return StepsBestLinkGet(space, 0);
+    }
+#endif
     PopulateCandidates(space, 30);
     node = SearchPathNodeSpace(space);
     if (node->star != 0) {
@@ -415,6 +501,14 @@ s16 BoardComPathLenGet(s16 space, s16 space_other) {
     s32 search_child;
     PathNode *link_node;
 
+#ifdef TARGET_PC
+    if (GWLegacyGet() >= 0) {
+        s16 steps[BOARD_SPACE_MAX + 1];
+
+        StepsCount(space, steps);
+        return steps[space_other] > 0 && steps[space_other] <= 30 ? steps[space_other] : 0;
+    }
+#endif
     PopulateCandidates(space, 30);
     memset(startPathSpace, 0, sizeof(startPathSpace));
     memset(candidateNodes, 0, sizeof(candidateNodes));
@@ -490,6 +584,11 @@ s16 BoardComPathBestGetFlag(s16 space, u32 flag, s16 len) {
     PathNode *node_link;
     s32 i;
 
+#ifdef TARGET_PC
+    if (GWLegacyGet() >= 0) {
+        return StepsBestLinkGet(space, flag);
+    }
+#endif
     PopulateCandidates(space, len);
     node = SearchPathNodeSpace(space);
     if (flag & 0x180000) {

@@ -120,7 +120,7 @@ void ObjectSetup(void)
     cameraPos[0].z = -18.0f;
     cameraZoom[0] = 2885.0f;
     instFov = 20.0f;
-    instHostNo = GWSystem.board;
+    instHostNo = GWBoardGet();
     if (mgBoardHostEnableF) {
         instHostNo = 1;
     }

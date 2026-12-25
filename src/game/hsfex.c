@@ -4,6 +4,9 @@
 #include "game/process.h"
 
 #include "ext_math.h"
+#ifdef TARGET_PC
+#include "port/legacy.h"
+#endif
 
 
 #define DISP_HALF_W (HU_DISP_WIDTH/2.0f)
@@ -434,13 +437,18 @@ void Hu3D2Dto3D(Vec *arg0, s16 arg1, Vec *arg2) {
     }
     temp_r31 = &Hu3DCamera[i];
     temp_f30 = sind(temp_r31->fov / 2) / cosd(temp_r31->fov / 2);
-    temp_f31 = temp_f30 * arg0->z * 2.0f;
+#ifdef TARGET_PC
+    const float z = i == 0 ? arg0->z * partyboard_legacy_depth() : arg0->z;
+#else
+    const float z = arg0->z;
+#endif
+    temp_f31 = temp_f30 * z * 2.0f;
     temp_f29 = temp_f31 * HU_DISP_ASPECT;
     temp_f28 = arg0->x / HU_DISP_WIDTH;
     temp_f27 = arg0->y / HU_DISP_HEIGHT;
     arg2->x = (temp_f28 - 0.5) * temp_f29;
     arg2->y = -(temp_f27 - 0.5) * temp_f31;
-    arg2->z = -arg0->z;
+    arg2->z = -z;
     C_MTXLookAt(spC, &temp_r31->pos, &temp_r31->up, &temp_r31->target);
     MTXInverse(spC, spC);
     MTXMultVec(spC, arg2, arg2);

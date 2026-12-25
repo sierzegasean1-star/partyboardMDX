@@ -136,6 +136,9 @@ void BoardAudSeqFadeOutAll(void) {
 void BoardAudFXPlay(void) {
     s32 seId;
 
+    if (GWLegacyGet() >= 0) {
+        return;
+    }
     switch (GWBoardGet()) {
         case BOARD_ID_MAIN5:
             seId = 0x48D;

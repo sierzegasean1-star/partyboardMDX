@@ -107,6 +107,8 @@ set(PORT_FILES
         src/port/hsf_picture.cpp
         src/port/hsf_build.cpp
         src/port/n64/form.cpp
+        src/port/n64/legacy.cpp
+        src/port/n64/legacy_art.cpp
         src/port/n64/library.cpp
         src/port/n64/mips.cpp
         src/port/n64/rom.cpp
@@ -521,6 +523,7 @@ set(REL_FILES
         src/REL/w20Dll/main.c
 
         src/REL/w21Dll/main.c
+        src/REL/w30Dll/main.c
 
         src/REL/ztardll/font.c
         src/REL/ztardll/main.c

@@ -1092,7 +1092,7 @@ s32 BoardDXComItemWeightGet(s32 player, s32 item)
                 return 0;
             }
             star = BoardSpaceStarGetCurr();
-            if (board >= 0 && board < 6 && star != 0 && (gateStar[board][0] == star || gateStar[board][1] == star)) {
+            if (GWLegacyGet() < 0 && board >= 0 && board < 6 && star != 0 && (gateStar[board][0] == star || gateStar[board][1] == star)) {
                 return 53;
             }
             return weight;
@@ -1363,7 +1363,7 @@ static BOOL KeyPromptExec(s32 player, s32 messAsk, s32 messYes, s32 messNo)
 
 static BOOL KeyUsableCheck(s32 player)
 {
-    if (GWPlayer[player].com && GWBoardGet() == BOARD_ID_MAIN6 && GWPlayer[player].space_curr == 0x66 && BoardSpaceStarGetCurr() == 0x60) {
+    if (GWPlayer[player].com && GWLegacyGet() < 0 && GWBoardGet() == BOARD_ID_MAIN6 && GWPlayer[player].space_curr == 0x66 && BoardSpaceStarGetCurr() == 0x60) {
         return FALSE; // this pipe leads away from the Star
     }
     return BoardDXCheck() && !dxStatus[player].skeleton && !dxStatus[player].reverse && BoardPlayerSizeGet(player) == 0
@@ -1393,7 +1393,7 @@ BOOL BoardDXMinigameKeyExec(s32 player, s32 space)
     static const s16 itemGameSpace[6] = { 0x05, 0x71, 0x13, 0x63, 0x5E, 0x65 };
     s32 board = GWBoardGet();
 
-    if (board < 0 || board >= 6 || itemGameSpace[board] != space || !KeyUsableCheck(player)) {
+    if (GWLegacyGet() >= 0 || board < 0 || board >= 6 || itemGameSpace[board] != space || !KeyUsableCheck(player)) {
         return FALSE;
     }
     return KeyPromptExec(player, 0x7E, 0x7F, 0x81);
@@ -1438,7 +1438,7 @@ static s32 ReverseLinksGet(s32 space, s16 *links)
     s32 count = 0;
     s32 i;
 
-    for (i = 0; i < ARRAY_COUNT(reverseFixTbl); i++) {
+    for (i = 0; i < ARRAY_COUNT(reverseFixTbl) && GWLegacyGet() < 0; i++) {
         const ReverseFix *fix = &reverseFixTbl[i];
 
         if (fix->board != GWBoardGet() || fix->space != space || (GWSystem.board_data[0] & fix->mask) != fix->value) {
@@ -1455,6 +1455,16 @@ static s32 ReverseLinksGet(s32 space, s16 *links)
 
         if (other->link_cnt > 0 && other->link[0] == space) {
             links[count++] = i;
+        }
+        else if (GWLegacyGet() >= 0) { // forks count there
+            s32 j;
+
+            for (j = 1; j < other->link_cnt; j++) {
+                if (other->link[j] == space) {
+                    links[count++] = i;
+                    break;
+                }
+            }
         }
     }
     return count;
@@ -1988,7 +1998,7 @@ s32 BoardDXComJunctionGet(s32 player, s32 next)
     s32 board = GWBoardGet();
     s32 i;
 
-    for (i = 0; i < ARRAY_COUNT(junctionRules); i++) {
+    for (i = 0; i < ARRAY_COUNT(junctionRules) && GWLegacyGet() < 0; i++) {
         const JunctionRule *rule = &junctionRules[i];
         s32 way = rule->usual;
 

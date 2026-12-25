@@ -65,6 +65,7 @@ typedef struct board_camera_data {
 } BoardCameraData;
 
 extern BoardCameraData boardCamera;
+void BoardCameraPerspectiveGet(Mtx44 proj);
 SHARED_SYM extern Process *boardObjMan;
 SHARED_SYM extern Process *boardMainProc;
 SHARED_SYM extern u32 boardRandSeed;

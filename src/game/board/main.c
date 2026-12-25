@@ -1,4 +1,5 @@
 #include "port/mods.h"
+#include "port/legacy.h"
 #ifdef TARGET_PC
 #include "port/netplay.h"
 #endif
@@ -67,6 +68,9 @@ Process *boardMainProc;
 
 BoardCameraData boardCamera;
 static BoardCameraData cameraBackup;
+#ifdef TARGET_PC
+static LegacyView legacyView;
+#endif
 
 static OMOVL nextOvl = DLL_NONE;
 static BOOL boardReloadF = FALSE;
@@ -888,6 +892,11 @@ s32 BoardCameraRotGet(Vec *dst)
     }
     camera = &boardCamera;
     *dst = camera->rot;
+#ifdef TARGET_PC
+    if(GWLegacyGet() >= 0) {
+        *dst = legacyView.rot;
+    }
+#endif
     return 0;
 }
 
@@ -1147,6 +1156,11 @@ s32 BoardCameraCullCheck(Vec *point, float radius)
     if(!camera->hide_all) {
         return 0;
     }
+#ifdef TARGET_PC
+    if(GWLegacyGet() >= 0) { // from far away the whole board is nearly in view
+        return 1;
+    }
+#endif
     BoardCameraDirGet(&dir);
     VECSubtract(point, &camera->pos, &pos);
     dist = sqrtf((pos.x*pos.x)+(pos.y*pos.y)+(pos.z*pos.z));
@@ -1222,6 +1236,43 @@ static inline void CalcCameraView(void)
     CalcCameraPos(camera);
 }
 
+#ifdef TARGET_PC
+// The boards from other games are pictures: the camera always looks from where these were taken.
+static void LegacyCameraSet(BoardCameraData *camera)
+{
+    f32 fov = camera->fov;
+    f32 zoom = camera->zoom;
+
+    partyboard_legacy_view(&camera->target, zoom, fov, camera->aspect, camera->nnear, camera->ffar, &legacyView);
+    if(camera->quaking) {
+        legacyView.target.x += (BoardRandFloat()-0.5f)*camera->quake_strength;
+        legacyView.target.z += (BoardRandFloat()-0.5f)*camera->quake_strength;
+        if(--camera->quake_timer <= 0) {
+            camera->quaking = 0;
+            camera->quake_timer = 0;
+            camera->quake_strength = 0;
+        }
+    }
+    camera->pos = legacyView.pos;
+    camera->up = legacyView.up;
+    camera->target = legacyView.target;
+    Hu3DCameraPerspectiveSet(camera->mask, legacyView.fov, legacyView.nnear, legacyView.ffar, camera->aspect);
+}
+#endif
+
+void BoardCameraPerspectiveGet(Mtx44 proj)
+{
+    BoardCameraData *camera = &boardCamera;
+
+#ifdef TARGET_PC
+    if(GWLegacyGet() >= 0) {
+        MTXPerspective(proj, legacyView.fov, camera->aspect, legacyView.nnear, legacyView.ffar);
+        return;
+    }
+#endif
+    MTXPerspective(proj, camera->fov, camera->aspect, camera->nnear, camera->ffar);
+}
+
 static void UpdateCamera(omObjData *object)
 {
     BoardCameraData *camera;
@@ -1236,6 +1287,14 @@ static void UpdateCamera(omObjData *object)
     Hu3DCameraPerspectiveSet(camera->mask, camera->fov, camera->nnear, camera->ffar, camera->aspect);
     Hu3DCameraViewportSet(camera->mask, camera->viewport_x, camera->viewport_y, camera->viewport_w, camera->viewport_h, camera->viewport_near, camera->viewport_far);
     target = &camera->target;
+#ifdef TARGET_PC
+    if(GWLegacyGet() >= 0) {
+        if(camera->pos_calc) {
+            camera->pos_calc(camera);
+        }
+        LegacyCameraSet(camera);
+    } else
+#endif
     if(camera->pos_calc) {
         camera->pos_calc(camera);
     } else {

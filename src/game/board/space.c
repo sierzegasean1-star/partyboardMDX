@@ -1,4 +1,5 @@
 #include "port/mods.h"
+#include "port/legacy.h"
 #include "game/board/space.h"
 #include "game/board/battle.h"
 #include "game/board/lottery.h"
@@ -34,7 +35,7 @@ extern void BoardMushroomExec(s32 player, s32 space); // wrong
 extern void BoardBooHouseExec(s32 player, s32 space); // wrong
 extern void BoardBlockHouseExec(s32 player, s32 space); // wrong
 
-static BoardSpace spaceData[2][256];
+static BoardSpace spaceData[2][BOARD_SPACE_MAX];
 s16 boardSpaceStarTbl[8];
 static GXTexObj spaceHiliteTex;
 static GXTexObj spaceTex;
@@ -60,6 +61,9 @@ static s16 spaceDrawMdl = -1;
 static s16 starPlatMdl = -1;
 
 static s32 ExecPipeSpace(s32 player, s32 space);
+
+// Half of a space's edge. The paths in the pictures of the boards from other games are a little narrower.
+#define SPACE_SIZE (GWLegacyGet() >= 0 ? 84 : 100)
 
 void BoardSpaceWalkEventFuncSet(BoardSpaceEventFunc func)
 {
@@ -170,9 +174,9 @@ void BoardSpaceCornerPosGet(s32 index, s32 corner, Vec *pos)
     s8 corner_pos[4][2] = { { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 } };
     BoardSpaceRotGet(0, index, &rot);
     BoardSpacePosGet(0, index, pos);
-    corner_ofs.x = corner_pos[corner][0] * 80.0f;
+    corner_ofs.x = corner_pos[corner][0] * 0.8f * SPACE_SIZE;
     corner_ofs.y = 0;
-    corner_ofs.z = corner_pos[corner][1] * 80.0f;
+    corner_ofs.z = corner_pos[corner][1] * 0.8f * SPACE_SIZE;
     corner_ofs.x = (cosd(rot.z) * corner_ofs.x) + (sind(rot.z) * corner_ofs.y);
     corner_ofs.y = (cosd(rot.x) * cosd(rot.z) * corner_ofs.y) + (sind(rot.z) * corner_ofs.x)
         + (sind(-rot.x) * corner_ofs.z);
@@ -839,7 +843,7 @@ static void DrawSpaces(HU3DMODEL *model, Mtx matrix)
     camera = &boardCamera;
     BoardCameraPosGet(&pos);
     BoardCameraTargetGet(&target);
-    MTXPerspective(proj, camera->fov, camera->aspect, camera->nnear, camera->ffar);
+    BoardCameraPerspectiveGet(proj);
     GXSetProjection(proj, GX_PERSPECTIVE);
     MTXLookAt(lookat, &pos, &camera->up, &target);
     GXSetViewport(camera->viewport_x, camera->viewport_y, camera->viewport_w, camera->viewport_h, camera->viewport_near, camera->viewport_far);
@@ -897,13 +901,13 @@ static void DrawSpaces(HU3DMODEL *model, Mtx matrix)
             MTXConcat(lookat, final, final);
             GXLoadPosMtxImm(final, GX_PNMTX0);
             GXBegin(GX_QUADS, GX_VTXFMT0, 4);
-            GXPosition3f32(-100, -100, 0);
+            GXPosition3f32(-SPACE_SIZE, -SPACE_SIZE, 0);
             GXTexCoord2f32(uv_x, uv_y);
-            GXPosition3f32(100, -100, 0);
+            GXPosition3f32(SPACE_SIZE, -SPACE_SIZE, 0);
             GXTexCoord2f32(uv_x + uv_size, uv_y);
-            GXPosition3f32(100, 100, 0);
+            GXPosition3f32(SPACE_SIZE, SPACE_SIZE, 0);
             GXTexCoord2f32(uv_x + uv_size, uv_y + uv_size + (1.5f / 256.0f));
-            GXPosition3f32(-100, 100, 0);
+            GXPosition3f32(-SPACE_SIZE, SPACE_SIZE, 0);
             GXTexCoord2f32(uv_x, uv_y + uv_size + (1.5f / 256.0f));
             GXEnd();
             spaceDrawCnt++;
@@ -930,13 +934,13 @@ static void DrawSpaces(HU3DMODEL *model, Mtx matrix)
                 MTXConcat(lookat, final, final);
                 GXLoadPosMtxImm(final, GX_PNMTX0);
                 GXBegin(GX_QUADS, GX_VTXFMT0, 4);
-                GXPosition3f32(-100, -100, 0);
+                GXPosition3f32(-SPACE_SIZE, -SPACE_SIZE, 0);
                 GXTexCoord2f32(uv_x, uv_y);
-                GXPosition3f32(100, -100, 0);
+                GXPosition3f32(SPACE_SIZE, -SPACE_SIZE, 0);
                 GXTexCoord2f32(uv_x + uv_size, uv_y);
-                GXPosition3f32(100, 100, 0);
+                GXPosition3f32(SPACE_SIZE, SPACE_SIZE, 0);
                 GXTexCoord2f32(uv_x + uv_size, uv_y + uv_size);
-                GXPosition3f32(-100, 100, 0);
+                GXPosition3f32(-SPACE_SIZE, SPACE_SIZE, 0);
                 GXTexCoord2f32(uv_x, uv_y + uv_size);
                 GXEnd();
                 spaceDrawCnt++;
@@ -957,6 +961,12 @@ s32 BoardSpaceRead(s32 layer, s32 data_num)
     u8 *data;
     s32 star_idx;
     u8 *data_base;
+#ifdef TARGET_PC
+    if (GWLegacyGet() >= 0) {
+        spaceCnt[layer] = partyboard_legacy_spaces(spaceData[layer], ARRAY_COUNT(spaceData[layer]), boardSpaceStarTbl);
+        return 0;
+    }
+#endif
     data_base = data = HuDataSelHeapReadNum(data_num, MEMORY_DEFAULT_NUM, HEAP_DATA);
 #if TARGET_PC
     byteswap_u32((u32 *)data);

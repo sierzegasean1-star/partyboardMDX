@@ -246,7 +246,11 @@ void ObjectSetup(void)
              omOvlCallEx(menu == 9 ? DLL_mgmodedll : DLL_mentdll, 1, menu == 9 ? 0 : menu, 0);
          }
          else {
-             omOvlCallEx(DLL_w01dll + board, 1, 0, 0);
+             if (getenv("PARTYBOARD_DX_TEST_START")) { // with the opening
+                 _ClearFlag(FLAG_ID_MAKE(1, 1));
+                 GWSystem.player_curr = -1;
+             }
+             omOvlCallEx(board >= GW_BOARD_LEGACY ? DLL_w30dll : DLL_w01dll + board, 1, 0, 0);
          }
          HuPrcEnd();
          do {

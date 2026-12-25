@@ -23,7 +23,7 @@ void BoardModsSpacesInit(void)
     if (_CheckFlag(FLAG_ID_MAKE(1, 11)) || GWBoardGet() > BOARD_ID_MAIN6) {
         return;
     }
-    if (GWBoardGet() == BOARD_ID_MAIN1 && partyboard_mod(MOD_TOAD_CUPS)) { // the Happening Spaces that called the teacups
+    if (GWLegacyGet() < 0 && GWBoardGet() == BOARD_ID_MAIN1 && partyboard_mod(MOD_TOAD_CUPS)) { // the Happening Spaces that called the teacups
         BoardSpaceTypeSet(0, 53, 1);
         if (partyboard_mod(MOD_TOAD_CUPS) == 1) {
             BoardSpaceTypeSet(0, 119, 1);

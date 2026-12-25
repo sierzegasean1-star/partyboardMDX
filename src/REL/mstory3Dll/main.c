@@ -140,10 +140,10 @@ void fn_1_40C(void) {
     omGameSysInit(lbl_1_bss_0);
     switch (omovlevtno) {
         case 0:
-            fn_1_6E34(lbl_1_bss_0, GWSystem.board, GWSystem.bonus_star, GWSystem.party, 0);
+            fn_1_6E34(lbl_1_bss_0, GWBoardGet(), GWSystem.bonus_star, GWSystem.party, 0);
             break;
         case 1:
-            fn_1_157F0(lbl_1_bss_0, GWSystem.board, GWSystem.party, 0);
+            fn_1_157F0(lbl_1_bss_0, GWBoardGet(), GWSystem.party, 0);
             break;
     }
 }

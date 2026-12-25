@@ -470,6 +470,9 @@ static void ExecLottery(void)
     while (GWPlayer[temp_r31].moving) {
         HuPrcVSleep();
     }
+    if (GWLegacyGet() >= 0) {
+        BoardPlayerRotYSet(temp_r31, 180.0f); // toward the machine, wherever the path is
+    }
     if (BoardPlayerSizeGet(temp_r31) == 1) {
         DoMiniJumpUp(temp_r31);
     }

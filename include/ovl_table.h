@@ -173,6 +173,7 @@ DLL(w10Dll)
 DLL(w20Dll)
 DLL(w21Dll)
 DLL(ztardll)
+DLL(w30Dll)
 #define DLL_modeltestdll DLL_modeltestDll
 #define DLL_messdll DLL_messDll
 #define DLL_mpexdll DLL_mpexDll
@@ -196,6 +197,7 @@ DLL(ztardll)
 #define DLL_w10dll DLL_w10Dll
 #define DLL_w20dll DLL_w20Dll
 #define DLL_w21dll DLL_w21Dll
+#define DLL_w30dll DLL_w30Dll
 #else
 DLL(_minigameDLL)
 DLL(bootdll)
@@ -303,4 +305,5 @@ DLL(w10dll)
 DLL(w20dll)
 DLL(w21dll)
 DLL(ztardll)
+DLL(w30dll)
 #endif

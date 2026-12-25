@@ -1,5 +1,6 @@
 #ifdef TARGET_PC
 #include "port/genie.h"
+#include "port/legacy.h"
 #include "port/n64.h"
 #endif
 #include "port/mods.h"
@@ -1702,11 +1703,80 @@ static s32 ExecJunction(s32 arg0, s16 *arg1)
     return sp8C;
 }
 
+#ifdef TARGET_PC
+// Where the boards from other games have pipes, cannons and the like: in a high arc to another space.
+void BoardLegacyJumpExec(s32 player, s32 space)
+{
+    Vec from, to, pos;
+    f32 dist, height, t;
+    s32 time;
+    s32 i;
+
+    BoardPlayerPosGet(player, &from);
+    BoardSpacePosGet(0, space, &to);
+    dist = BoardVecDistXZCalc(&to, &from);
+    time = 32 + dist / 75;
+    if (time > 80) {
+        time = 80;
+    }
+    height = 300 + dist * 0.12f;
+    if (height > 800) {
+        height = 800;
+    }
+    BoardPlayerRotYSet(player, 90 - atan2d(to.z - from.z, to.x - from.x));
+    BoardPlayerMotionStart(player, 4, 0);
+    HuAudFXPlay(dist > 1200 ? 0x123 + (GWPlayer[player].character << 6) : 0x33D);
+    for (i = 1; i < time; i++) {
+        t = (f32)i / time;
+        pos.x = from.x + (to.x - from.x) * t;
+        pos.y = from.y + (to.y - from.y) * t + height * 4 * t * (1 - t);
+        pos.z = from.z + (to.z - from.z) * t;
+        BoardPlayerPosSetV(player, &pos);
+        HuPrcVSleep();
+    }
+    BoardPlayerPosSetV(player, &to);
+    HuAudFXPlay(0x33D);
+    omVibrate(player, 12, 4, 2);
+    BoardPlayerIdleSet(player);
+}
+
+// Steps on those boards are not all of the same length. Returns FALSE for an ordinary one.
+static BOOL LegacyMoveExec(s32 player, s32 space)
+{
+    Vec from, to;
+    f32 dist;
+
+    if (GWLegacyGet() < 0) {
+        return FALSE;
+    }
+    if (partyboard_legacy_jump(GWPlayer[player].space_curr, space)) {
+        BoardLegacyJumpExec(player, space);
+        return TRUE;
+    }
+    BoardPlayerPosGet(player, &from);
+    BoardSpacePosGet(0, space, &to);
+    dist = BoardVecDistXZCalc(&to, &from);
+    if (dist < 420 && dist > 200) {
+        return FALSE;
+    }
+    BoardPlayerPosLerpStart(player, &from, &to, dist < 200 ? WALK_TIME * 2 / 3 : (s32)(WALK_TIME * dist / 320));
+    while (GWPlayer[player].moving != 0) {
+        HuPrcVSleep();
+    }
+    return TRUE;
+}
+#endif
+
 void BoardPlayerMoveTo(s32 arg0, s32 arg1)
 {
     Vec sp18;
     Vec spC;
 
+#ifdef TARGET_PC
+    if (LegacyMoveExec(arg0, arg1)) {
+        return;
+    }
+#endif
     BoardModelPosGet(BoardPlayerModelGet(arg0), &sp18);
     BoardSpacePosGet(0, arg1, &spC);
     BoardPlayerPosLerpStart(arg0, &sp18, &spC, WALK_TIME);
@@ -1726,6 +1796,12 @@ void BoardPlayerMoveBetween(s32 arg0, s32 arg1, s32 arg2)
     while (GWPlayer[arg0].moving != 0) {
         HuPrcVSleep();
     }
+#ifdef TARGET_PC
+    if (GWLegacyGet() >= 0 && (BoardSpaceFlagGet(0, arg2) & 0x02000000)) { // in front of a shop: look at it
+        BoardSpacePosGet(0, BoardSpaceGet(0, arg2)->link[0], &sp1C);
+        BoardPlayerRotYSet(arg0, 90 - atan2d(sp1C.z - sp10.z, sp1C.x - sp10.x));
+    }
+#endif
 }
 
 void BoardPlayerMoveToAsync(s32 arg0, s32 arg1)

@@ -880,7 +880,7 @@ void ResultBoardDataRead(void)
         }
     }
     HuDataDirClose(DATADIR_BOARD);
-    statId = HuDataDirReadAsync(resultBoardDirTbl[GWSystem.board]);
+    statId = HuDataDirReadAsync(resultBoardDirTbl[GWBoardGet()]);
     if (statId != -1) {
         while (!HuDataGetAsyncStat(statId)) {
             HuPrcVSleep();

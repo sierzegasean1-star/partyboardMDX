@@ -383,9 +383,30 @@ static inline s32 GWSaveModeGet(void)
     return GWSystem.save_mode;
 }
 
+#ifdef TARGET_PC
+#define GW_BOARD_LEGACY 9 // from here on the boards in port/legacy.h
+SHARED_SYM s32 partyboard_legacy_theme(s32 board);
+#endif
+
+// On a board from another game: the board of this game that lends its host, music and texts.
 static inline s32 GWBoardGet(void)
 {
+#ifdef TARGET_PC
+    if (GWSystem.board >= GW_BOARD_LEGACY) {
+        return partyboard_legacy_theme(GWSystem.board);
+    }
+#endif
     return GWSystem.board;
+}
+
+// Which board from another game, or -1
+static inline s32 GWLegacyGet(void)
+{
+#ifdef TARGET_PC
+    return GWSystem.board >= GW_BOARD_LEGACY ? GWSystem.board - GW_BOARD_LEGACY : -1;
+#else
+    return -1;
+#endif
 }
 
 static inline s32 GWPlayerCurrGet(void)

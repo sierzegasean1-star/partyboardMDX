@@ -451,6 +451,9 @@ SNDGRPTBL sndGrpTable[] = {
     { DLL_w10dll, MSM_GRPSET_BD10, MSM_AUXA_DEFAULT, MSM_AUXB_DEFAULT, -1, -1 },
     { DLL_w20dll, MSM_GRPSET_BD20, MSM_AUXA_DEFAULT, MSM_AUXB_DEFAULT, -1, -1 },
     { DLL_w21dll, MSM_GRPSET_BD21, MSM_AUXA_DEFAULT, MSM_AUXB_DEFAULT, -1, -1 },
+#ifdef TARGET_PC
+    { DLL_w30dll, MSM_GRPSET_BD1, MSM_AUXA_DEFAULT, MSM_AUXB_DEFAULT, -1, -1 }, // see HuAudDllSndGrpSet
+#endif
     { DLL_mpexdll, 4, MSM_AUXA_DEFAULT, MSM_AUXB_DEFAULT, -1, -1 },
     { DLL_ztardll, MSM_GRPSET_NONE, MSM_AUXA_DEFAULT, MSM_AUXB_DEFAULT, -1, -1 },
     { DLL_e3setupDLL, MSM_GRPSET_INIT, MSM_AUXA_DEFAULT, MSM_AUXB_DEFAULT, -1, -1 },
@@ -466,6 +469,11 @@ void HuAudDllSndGrpSet(u16 ovl) {
     while (1) {
         if (sndGrpP->ovl == ovl) {
             grpSet = sndGrpP->grpSet;
+#ifdef TARGET_PC
+            if (ovl == DLL_w30dll) { // the sounds of the board that lends its host
+                grpSet = MSM_GRPSET_BD1 + GWBoardGet() * (MSM_GRPSET_BD2 - MSM_GRPSET_BD1);
+            }
+#endif
             break;
         }
         if (sndGrpP->ovl == DLL_NONE) {
