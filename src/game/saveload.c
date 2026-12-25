@@ -1,6 +1,3 @@
-#ifdef TARGET_PC
-#include "port/genie.h"
-#endif
 #include "game/saveload.h"
 #ifdef TARGET_PC
 #include "port/netplay.h"
@@ -603,14 +600,6 @@ void SLLoadBoard(void)
         GWPlayerCfg[i].iscom = GWPlayer[i].com;
         GWPlayerCfg[i].group = GWPlayer[i].team;
     }
-#ifdef TARGET_PC
-    partyboard_genie_slot_set(GENIE_SLOT_NONE);
-    for (i = 0; i < 4; i++) {
-        if (GWPlayer[i].genie) {
-            partyboard_genie_slot_set(GWPlayer[i].character);
-        }
-    }
-#endif
 }
 
 void SLLoadBoardStory(void)

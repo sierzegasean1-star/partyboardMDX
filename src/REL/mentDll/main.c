@@ -96,6 +96,7 @@ typedef struct MentDllUnkBss35BCStruct {
 #ifdef TARGET_PC
 static void GenieChosen(void);
 static void GenieChosenUndo(void);
+static BOOL genieSpritesF;
 #endif
 void fn_1_116F4(void);
 void fn_1_1184C(omObjData *arg0, MentDllUnkBss35BCStruct *arg1);
@@ -207,6 +208,9 @@ void fn_1_658C(Process *arg0)
 {
     s32 var_r31;
 
+#ifdef TARGET_PC
+    genieSpritesF = FALSE;
+#endif
     lbl_1_bss_C8 = arg0;
     fn_1_6D0();
     fn_1_50C();
@@ -804,6 +808,16 @@ void fn_1_85C8(void)
                 HuAudFXPlay(lbl_1_data_0[0][3]);
                 saveExecF = 1;
                 SLLoadBoard();
+#ifdef TARGET_PC
+                // Only here: the file select loads every party too, to tell about it
+                partyboard_genie_slot_set(GENIE_SLOT_NONE);
+                for (var_r30 = 0; var_r30 < 4; var_r30++) {
+                    if (GWPlayer[var_r30].genie) {
+                        partyboard_genie_slot_set(GWPlayer[var_r30].character);
+                    }
+                }
+                var_r30 = 0;
+#endif
                 HuDataDirClose(DATADIR_MENT);
                 HuPrcChildCreate(fn_1_7218, 0x64, 0x3000, 0, lbl_1_bss_C8);
                 fn_1_16AC(var_r31);
@@ -3819,12 +3833,15 @@ static s32 CellMove(MentDllUnkBss3114Struct *player, s32 dx, s32 dy, BOOL decide
 
 // Once all four are chosen the genie takes somebody's place, and with it that one's two small pictures in the
 // following screens
+static BOOL genieSpritesF;
+
 static void GenieSpritesSet(s16 slot, BOOL genie)
 {
     static ANIMDATA *before[4];
     static ANIMDATA *his[2];
     s32 i;
 
+    genieSpritesF = genie;
     for (i = 0; i < 4; i++) {
         s16 grp = i == 0 ? lbl_1_bss_35BC[0].unk_34 : lbl_1_bss_35BC[0].unk_3C;
         s16 member = slot + (i == 0 ? 0 : i == 1 ? 7 : i == 2 ? 0x1F : 0x37);
@@ -3867,6 +3884,10 @@ static void GenieChosenUndo(void)
     s32 i;
 
     if (partyboard_genie_slot() == GENIE_SLOT_NONE) {
+        return;
+    }
+    if (!genieSpritesF) { // left over from another party
+        partyboard_genie_slot_set(GENIE_SLOT_NONE);
         return;
     }
     GenieSpritesSet(partyboard_genie_slot(), FALSE);
