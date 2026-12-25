@@ -4570,7 +4570,7 @@ void fn_1_EF44(HU3DMODEL *arg0, Mtx arg1)
     GXLoadTexObj(&sp14, GX_TEXMAP0);
     HuSprTexLoad(temp_r30->unk200, 0, 1, GX_REPEAT, GX_REPEAT, GX_LINEAR);
     GXSetNumTexGens(2);
-    C_MTXLightPerspective(sp94, 41.5f, 1.2f, 0.5555555f, -0.5f, 0.5555555f, 0.5f);
+    C_MTXLightPerspective(sp94, 41.5f, HU_WIDE(1.2f), 0.5555555f, -0.5f, 0.5555555f, 0.5f);
     MTXConcat(sp94, Hu3DCameraMtx, sp94);
     MTXInverse(Hu3DCameraMtx, sp34);
     MTXConcat(sp34, sp64, sp124);
@@ -4863,6 +4863,9 @@ void fn_1_100DC(void)
     Hu3DCameraPerspectiveSet(1, 45.0f, 50.0f, 50000.0f, 1.2f);
     Hu3DCameraViewportSet(1, 0.0f, 0.0f, 320.0f, 240.0f, 0.0f, 1.0f);
     Hu3DCameraScissorSet(1, 0, 0, 320, 240);
+#ifdef TARGET_PC
+    partyboard_camera_raw_set(1, TRUE); // a picture for a texture
+#endif
     Hu3DCameraCreate(2);
     Hu3DCameraPerspectiveSet(2, 45.0f, 50.0f, 50000.0f, 1.2f);
     Hu3DCameraViewportSet(2, 0.0f, 0.0f, HU_FB_WIDTHF, HU_FB_HEIGHTF, 0.0f, 1.0f);
@@ -5005,7 +5008,11 @@ void fn_1_10BC8(void)
         return;
     }
     C_MTXPerspective(sp64, var_r31->fov, var_r31->aspect, var_r31->nnear, var_r31->ffar);
+#ifdef TARGET_PC
+    partyboard_set_projection_raw(sp64, GX_PERSPECTIVE); // covers the picture
+#else
     GXSetProjection(sp64, GX_PERSPECTIVE);
+#endif
     GXSetViewport(0.0f, 0.0f, HU_FB_WIDTHF, HU_FB_HEIGHTF, 0.0f, 1.0f);
     GXSetScissor(0, 0, HU_FB_WIDTH, HU_FB_HEIGHT);
     GXClearVtxDesc();

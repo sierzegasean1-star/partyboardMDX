@@ -205,7 +205,7 @@ BOOL partyboard_net_frame_ready(void) {
             aurora_end_frame();
         }
         if (result == Session::Wait::Ended) {
-            frame_limiter();
+            frame_limiter_plain(1.0);
         }
     }
     return FALSE;

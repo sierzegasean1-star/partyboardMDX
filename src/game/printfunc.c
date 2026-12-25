@@ -138,7 +138,11 @@ void pfDrawFonts(void)
         WireDraw();
     }
     MTXOrtho(proj, 0, HU_FB_HEIGHT, 0, HU_FB_WIDTH, 0, 10);
+#ifdef TARGET_PC
+    partyboard_set_projection_2d(proj, FALSE);
+#else
     GXSetProjection(proj, GX_ORTHOGRAPHIC);
+#endif
     MTXIdentity(modelview);
     GXLoadPosMtxImm(modelview, GX_PNMTX0);
     GXSetCurrentMtx(GX_PNMTX0);
@@ -320,7 +324,11 @@ static void WireDraw(void)
     Mtx44 proj;
     Mtx modelview;
     MTXOrtho(proj, 0, HU_DISP_HEIGHT, 0, HU_DISP_WIDTH, 0, 10);
+#ifdef TARGET_PC
+    partyboard_set_projection_2d(proj, FALSE);
+#else
     GXSetProjection(proj, GX_ORTHOGRAPHIC);
+#endif
     if (RenderMode->field_rendering) {
         GXSetViewportJitter(0, 0, HU_FB_WIDTH, HU_FB_HEIGHT, 0, 1, VIGetNextField());
     }

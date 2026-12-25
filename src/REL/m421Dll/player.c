@@ -1774,7 +1774,7 @@ void fn_1_ABDC(HU3DMODEL *model, Mtx matrix)
     GXInitTexObjLOD(&sp8, GX_LINEAR, GX_LINEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
     GXLoadTexObj(&sp8, GX_TEXMAP0);
     GXSetNumTexGens(1);
-    C_MTXLightPerspective(spB8, 41.5f, 1.2f, 0.5f, -0.5f, 0.5f, 0.5f);
+    C_MTXLightPerspective(spB8, 41.5f, HU_WIDE(1.2f), 0.5f, -0.5f, 0.5f, 0.5f);
     MTXConcat(spB8, Hu3DCameraMtx, spB8);
     MTXInverse(Hu3DCameraMtx, sp58);
     MTXConcat(sp58, sp88, sp118);

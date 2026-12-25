@@ -587,6 +587,9 @@ static void CreateBallView(void) {
     Hu3DCameraPerspectiveSet(temp_r30->unk02, 25.0f, 10.0f, 2000.0f, 1.2f);
     Hu3DCameraScissorSet(temp_r30->unk02, 0, 0, 0xA0, 0xA0);
     Hu3DCameraViewportSet(temp_r30->unk02, 0.0f, 0.0f, 160.0f, 160.0f, 0.0f, 1.0f);
+#ifdef TARGET_PC
+    partyboard_camera_raw_set(temp_r30->unk02, TRUE); // a picture for a texture
+#endif
 }
 
 static void SetBallView(s32 arg0) {
@@ -693,7 +696,11 @@ static void BallRenderHook(void) {
     DCFlushRange(temp_r31->unk08->bmp->data, 12800);
     GXPixModeSync();
     C_MTXPerspective(sp68, 25.0f, 1.2f, 100.0f, 13000.0f);
+#ifdef TARGET_PC
+    partyboard_set_projection_raw(sp68, GX_PERSPECTIVE); // covers the picture
+#else
     GXSetProjection(sp68, GX_PERSPECTIVE);
+#endif
     GXSetViewport(0.0f, 0.0f, 160.0f, 160.0f, 0.0f, 1.0f);
     GXSetScissor(0, 0, 160, 160);
     GXClearVtxDesc();

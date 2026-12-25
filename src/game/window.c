@@ -407,7 +407,11 @@ static void MesDispFunc(HUSPRITE *sprite)
         group = &HuSprGrpData[window->group];
         GXInvalidateTexAll();
         C_MTXOrtho(proj, 0.0f, HU_DISP_HEIGHTF, 0.0f, HU_DISP_WIDTHF, 0.0f, 10.0f);
+#ifdef TARGET_PC
+        partyboard_set_projection_2d(proj, FALSE);
+#else
         GXSetProjection(proj, GX_ORTHOGRAPHIC);
+#endif
         GXClearVtxDesc();
         GXSetVtxDesc(GX_VA_POS, GX_DIRECT);
         GXSetVtxDesc(GX_VA_TEX0, GX_DIRECT);

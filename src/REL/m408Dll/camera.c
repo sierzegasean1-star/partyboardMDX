@@ -3,6 +3,7 @@
 #include "game/object.h"
 #include "game/objsub.h"
 #include "game/wipe.h"
+#include "game/disp.h"
 #include "game/hu3d.h"
 #include "game/sprite.h"
 
@@ -557,7 +558,11 @@ void fn_1_A894(HU3DMODEL *model, HU3DPARTICLE *particle, Mtx matrix)
     float sp14[][6] = {
         { 600, 1, 0.95, 0.8, 1, 0 },
         { 600, 1, 0.6, 0.9, 0.3, 0 },
+#ifdef TARGET_PC
+        { 13 * partyboard_wide(), 1, 1, 1, 0.5, 0 }, // covers the picture
+#else
         { 13, 1, 1, 1, 0.5, 0 },
+#endif
     };
     if (particle->dataCnt == 0) {
         particle->dataCnt++;

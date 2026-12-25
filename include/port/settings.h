@@ -55,7 +55,9 @@ struct UserSettings {
         // Video
         ConfigVar<bool> enableFullscreen;
         ConfigVar<bool> enableVsync;
-        ConfigVar<bool> lockAspectRatio;
+        ConfigVar<bool> lockAspectRatio; // before there was pictureShape
+        ConfigVar<int> pictureShape; // widescreen::Shape
+        ConfigVar<int> refreshRate; // pictures per second: 0 is the original 60, -1 the monitor's
         ConfigVar<bool> enableFpsOverlay;
         ConfigVar<int> fpsOverlayCorner;
     } video;

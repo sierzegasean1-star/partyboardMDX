@@ -26,6 +26,7 @@ void TestKeysInit(void); // board/dx.c
 #ifdef TARGET_PC
 #include "game/disp.h"
 #include "port/settings.h"
+#include "port/frame_rate.h"
 #include "port/imgui.h"
 #include "port/main.h"
 #include "port/dolassets.h"
@@ -214,7 +215,7 @@ void main(void)
 
 #ifdef TARGET_PC
         ui_update();
-        aurora_end_frame();
+        partyboard_frame_end();
         partyboard_net_frame_end();
         if (!partyboard_net_frame_limiter() && !disableFrameLimiter) {
             frame_limiter();

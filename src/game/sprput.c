@@ -5,6 +5,7 @@
 #include "game/hu3d.h"
 #include "game/init.h"
 #include "game/sprite.h"
+#include "ext_math.h"
 
 #ifdef TARGET_PC
 #include <assert.h>
@@ -19,17 +20,84 @@ void mtxTransCat(Mtx matrix, float x, float y, float z);
 
 static void HuSprLayerHook(short layer);
 
-void HuSprDispInit(void)
+#ifdef TARGET_PC
+static BOOL sprFullF; // whether the projection is the one over the whole width
+
+static void SprProjectionSet(BOOL full)
 {
     Mtx44 proj;
+    MTXOrtho(proj, 0, HU_DISP_HEIGHT, 0, HU_DISP_WIDTH, 0, 10);
+    partyboard_set_projection_2d(proj, full);
+    sprFullF = full;
+}
+
+// On a 16:9 picture the sprites stay in the 4:3 area in the middle, except those that are there to fill the
+// picture from the left to the right: these are drawn over the whole width.
+static BOOL SprFullCheck(HUSPRITE *sprite)
+{
+    ANIMPAT *pat = sprite->patP;
+    float left = 10000.0f;
+    float right = -10000.0f;
+    float sizeX, sizeY;
+    float cosZ, sinZ;
+    s16 i, j;
+
+    if(partyboard_wide() == 1.0f) {
+        return FALSE;
+    }
+    if(sprite->drawNo == 0x7F) { // behind everything else
+        return TRUE;
+    }
+    if((sprite->attr & HUSPR_ATTR_FUNC) || sprite->scissorX > 0 || sprite->scissorX+sprite->scissorW < HU_FB_WIDTH) {
+        return FALSE;
+    }
+    cosZ = cosd(sprite->zRot);
+    sinZ = sind(sprite->zRot);
+    for(i=0; i<pat->layerNum; i++) {
+        for(j=0; j<4; j++) {
+            float x, y, turnX, turnY;
+            sizeX = pat->layer[i].vtx[j*2]-pat->centerX;
+            sizeY = pat->layer[i].vtx[(j*2)+1]-pat->centerY;
+            if(sprite->bg) {
+                ANIMBMP *bg_bmp = &sprite->bg->bmp[sprite->bg->pat[sprite->bg->bank[sprite->bgBank].frame->pat].layer->bmpNo];
+                sizeX = bg_bmp->sizeX*((j == 0 || j == 3) ? -8 : 8);
+                sizeY = bg_bmp->sizeY*((j < 2) ? -8 : 8);
+            }
+            x = sizeX*sprite->scale.x;
+            y = sizeY*sprite->scale.y;
+            turnX = (x*cosZ)-(y*sinZ)+sprite->pos.x;
+            turnY = (x*sinZ)+(y*cosZ)+sprite->pos.y;
+            x = ((*sprite->groupMtx)[0][0]*turnX)+((*sprite->groupMtx)[0][1]*turnY)+(*sprite->groupMtx)[0][3];
+            left = (x < left) ? x : left;
+            right = (x > right) ? x : right;
+        }
+    }
+    if(left <= 4.0f && right >= HU_DISP_WIDTH-4.0f) {
+        return TRUE;
+    }
+    // The frame around one half of a split picture
+    return (fabsf(left) < 8.0f && fabsf(right-HU_DISP_CENTERX) < 8.0f)
+        || (fabsf(left-HU_DISP_CENTERX) < 8.0f && fabsf(right-HU_DISP_WIDTH) < 8.0f);
+}
+#endif
+
+void HuSprDispInit(void)
+{
+#ifndef TARGET_PC
+    Mtx44 proj;
+#endif
     short i;
     for(i=0; i<8; i++) {
         bmpNoCC[i] = NULL;
     }
     bmpCCIdx = 0;
     GXInvalidateTexAll();
+#ifdef TARGET_PC
+    SprProjectionSet(FALSE);
+#else
     MTXOrtho(proj, 0, HU_DISP_HEIGHT, 0, HU_DISP_WIDTH, 0, 10);
     GXSetProjection(proj, GX_ORTHOGRAPHIC);
+#endif
     if(RenderMode->field_rendering) {
         GXSetViewportJitter(0, 0, HU_FB_WIDTH, HU_FB_HEIGHT, 0, 1, VIGetNextField());
     } else {
@@ -55,7 +123,17 @@ void HuSprDisp(HUSPRITE *sprite)
     short color_sum;
     HUSPRFUNC func;
     
+#ifdef TARGET_PC
+    {
+        BOOL full = SprFullCheck(sprite);
+        if(full != sprFullF) {
+            SprProjectionSet(full);
+        }
+    }
+    partyboard_set_scissor_2d(sprite->scissorX, sprite->scissorY, sprite->scissorW, sprite->scissorH);
+#else
     GXSetScissor(sprite->scissorX, sprite->scissorY, sprite->scissorW, sprite->scissorH);
+#endif
     if(sprite->attr & HUSPR_ATTR_FUNC) {
         if(sprite->func) {
             func = sprite->func;

@@ -1163,6 +1163,9 @@ void Hu3DCameraCreate(s32 cam) {
             *cam_ptr = defCamera;
         }
     }
+#ifdef TARGET_PC
+    partyboard_camera_raw_set(cam, FALSE);
+#endif
 }
 
 void Hu3DCameraPerspectiveSet(s32 cam, f32 fov, f32 nnear, f32 ffar, f32 aspect) {
@@ -1293,6 +1296,11 @@ void Hu3DCameraSet(s32 arg0, Mtx arg1) {
 
     temp_r31 = &Hu3DCamera[arg0];
     C_MTXPerspective(sp10, temp_r31->fov, temp_r31->aspect, temp_r31->nnear, temp_r31->ffar);
+#ifdef TARGET_PC
+    if (partyboard_camera_raw(arg0)) {
+        partyboard_set_projection_raw(sp10, GX_PERSPECTIVE);
+    } else
+#endif
     GXSetProjection(sp10, GX_PERSPECTIVE);
     if (RenderMode->field_rendering != 0) {
         GXSetViewportJitter(temp_r31->viewportX, temp_r31->viewportY, temp_r31->viewportW, temp_r31->viewportH, temp_r31->viewportNear, temp_r31->viewportFar, VIGetNextField());
@@ -1988,7 +1996,11 @@ void Hu3DShadowExec(void) {
     Hu3DDrawPreInit();
     GXSetCopyClear(sp14, 0xFFFFFF);
     C_MTXPerspective(sp18, Hu3DShadowData.fov, HU_DISP_ASPECT, Hu3DShadowData.nnear, Hu3DShadowData.ffar);
+#ifdef TARGET_PC
+    partyboard_set_projection_raw(sp18, GX_PERSPECTIVE);
+#else
     GXSetProjection(sp18, GX_PERSPECTIVE);
+#endif
     if (Hu3DShadowData.size <= 0xF0) {
         GXSetScissor(2, 2, Hu3DShadowData.size * 2 - 4, Hu3DShadowData.size * 2 - 4);
         GXSetViewport(0.0f, 0.0f, Hu3DShadowData.size * 2, Hu3DShadowData.size * 2, 0.0f, 1.0f);

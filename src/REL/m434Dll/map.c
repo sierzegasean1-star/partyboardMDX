@@ -1,4 +1,5 @@
 #include "game/hu3d.h"
+#include "game/disp.h"
 #include "game/object.h"
 #include "game/objsub.h"
 
@@ -279,14 +280,14 @@ void fn_1_2978(HU3DMODEL *model, Mtx mtx)
     GXLoadTexObj(&spC, GX_TEXMAP0);
     GXInitTexObj(&spC, lbl_1_bss_3F0[1].bmpData, lbl_1_bss_3F0[1].sizeX, lbl_1_bss_3F0[1].sizeY, GX_TF_RGB565, GX_CLAMP, GX_CLAMP, GX_FALSE);
     GXLoadTexObj(&spC, GX_TEXMAP1);
-    MTXLightPerspective(sp1AC, 30.0f, 1.2f, 0.5f, -0.5f, 0.5f, 0.5f);
+    MTXLightPerspective(sp1AC, 30.0f, HU_WIDE(1.2f), 0.5f, -0.5f, 0.5f, 0.5f);
     MTXInverse(Hu3DCameraMtx, spBC);
     MTXConcat(spBC, mtx, spBC);
     MTXConcat(sp1AC, Hu3DCameraMtx, sp8C);
     MTXConcat(sp8C, spBC, spBC);
     GXLoadTexMtxImm(spBC, GX_TEXMTX0, GX_MTX3x4);
     GXSetTexCoordGen(GX_TEXCOORD0, GX_TG_MTX3x4, GX_TG_POS, GX_TEXMTX0);
-    MTXLightPerspective(sp1AC, 30.0f, 1.2f, 0.5f, 0.5f, 0.5f, 0.5f);
+    MTXLightPerspective(sp1AC, 30.0f, HU_WIDE(1.2f), 0.5f, 0.5f, 0.5f, 0.5f);
     MTXInverse(Hu3DCameraMtx, sp5C);
     MTXConcat(sp5C, mtx, sp5C);
     MTXConcat(sp1AC, Hu3DCameraMtx, sp2C);
@@ -422,7 +423,7 @@ void fn_1_3594(HU3DMODEL *model, Mtx mtx)
 
     fn_1_32DC(&lbl_1_bss_3F0[3], GX_FALSE);
     GXLoadPosMtxImm(mtx, GX_PNMTX0);
-    MTXLightPerspective(sp90, 30.0f, 1.2f, 0.5f, -0.5f, 0.5f, 0.5f);
+    MTXLightPerspective(sp90, 30.0f, HU_WIDE(1.2f), 0.5f, -0.5f, 0.5f, 0.5f);
     MTXInverse(Hu3DCameraMtx, sp60);
     MTXConcat(sp60, mtx, sp60);
     MTXConcat(sp90, Hu3DCameraMtx, sp30);

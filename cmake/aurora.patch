@@ -1,0 +1,1173 @@
+diff --git a/cmake/aurora_gx.cmake b/cmake/aurora_gx.cmake
+index 20511ec..eaf77af 100644
+--- a/cmake/aurora_gx.cmake
++++ b/cmake/aurora_gx.cmake
+@@ -2,6 +2,7 @@ add_library(aurora_gx STATIC
+         lib/gfx/clear.cpp
+         lib/gfx/encoding.cpp
+         lib/gfx/frame.cpp
++        lib/gfx/interpolation.cpp
+         lib/gfx/pipeline_cache.cpp
+         lib/gfx/readback/copy_pack.cpp
+         lib/gfx/readback/efb_gather.cpp
+diff --git a/include/aurora/aurora.h b/include/aurora/aurora.h
+index 92b734f..09c577c 100644
+--- a/include/aurora/aurora.h
++++ b/include/aurora/aurora.h
+@@ -132,6 +132,16 @@ const AuroraEvent* aurora_update();
+ bool aurora_begin_frame();
+ void aurora_end_frame();
+ 
++/**
++ * Pictures between two frames, for displays that are faster than the application's logic. With this enabled (it takes
++ * effect at the next aurora_begin_frame), aurora_end_frame_deferred records a frame without showing it, and
++ * aurora_present_frame shows it, as often as wanted, with everything that moved placed between the frame before
++ * (alpha 0) and this one (alpha 1). It returns false if the GPU is still busy with earlier pictures.
++ */
++void aurora_set_frame_interpolation(bool enabled);
++void aurora_end_frame_deferred();
++bool aurora_present_frame(float alpha);
++
+ void aurora_set_log_level(AuroraLogLevel level);
+ void aurora_set_pause_on_focus_lost(bool value);
+ void aurora_set_background_input(bool value);
+diff --git a/include/dolphin/gx/GXAurora.h b/include/dolphin/gx/GXAurora.h
+index 46f6ede..fa6a4d8 100644
+--- a/include/dolphin/gx/GXAurora.h
++++ b/include/dolphin/gx/GXAurora.h
+@@ -161,6 +161,11 @@ typedef enum _AuroraViewportPolicy {
+  */
+ void AuroraSetViewportPolicy(AuroraViewportPolicy policy);
+ 
++/**
++ * The shape of the content framebuffer with AURORA_VIEWPORT_FIT, if it isn't the logical one (0).
++ */
++void AuroraSetFrameBufferAspect(f32 aspect);
++
+ /**
+  * Retrieves the current content framebuffer size.
+  */
+diff --git a/lib/aurora.cpp b/lib/aurora.cpp
+index 3df2b4a..b93f434 100644
+--- a/lib/aurora.cpp
++++ b/lib/aurora.cpp
+@@ -2,6 +2,7 @@
+ #include <aurora/time.hpp>
+ 
+ #ifdef AURORA_ENABLE_GX
++#include "gfx/interpolation.hpp"
+ #include "gfx/resources.hpp"
+ #include "gfx/frame.hpp"
+ #include "gfx/recording.hpp"
+@@ -261,7 +262,7 @@ bool begin_frame() noexcept {
+   return true;
+ }
+ 
+-void end_frame() noexcept {
++void end_frame(bool deferred) noexcept {
+   ZoneScoped;
+ #ifdef AURORA_ENABLE_GX
+   gx::fifo::drain();
+@@ -285,7 +286,7 @@ void end_frame() noexcept {
+   }
+ #endif
+ 
+-  gfx::end_frame([rmlBindGroup = std::move(rmlBindGroup), rmlOverlay, viewport,
++  gfx::EndFrameCallback present = [rmlBindGroup = std::move(rmlBindGroup), rmlOverlay, viewport,
+                   imguiDrawData = std::move(imguiDrawData)](
+                      wgpu::CommandEncoder& encoder, std::vector<gfx::AfterSubmitCallback> afterSubmitCallbacks) {
+     wgpu::Texture currentTexture;
+@@ -438,7 +439,12 @@ void end_frame() noexcept {
+     TracyPlot("aurora: lastIndexSize", static_cast<int64_t>(stats.lastIndexSize));
+     TracyPlot("aurora: lastStorageSize", static_cast<int64_t>(stats.lastStorageSize));
+     TracyPlot("aurora: lastTextureUploadSize", static_cast<int64_t>(stats.lastTextureUploadSize));
+-  });
++  };
++  if (deferred) {
++    gfx::end_frame_deferred(std::move(present));
++  } else {
++    gfx::end_frame(std::move(present));
++  }
+ 
+ #endif
+ }
+@@ -452,7 +458,20 @@ AuroraInfo aurora_initialize(int argc, char* argv[], const AuroraConfig* config)
+ void aurora_shutdown() { aurora::shutdown(); }
+ const AuroraEvent* aurora_update() { return aurora::update(); }
+ bool aurora_begin_frame() { return aurora::begin_frame(); }
+-void aurora_end_frame() { aurora::end_frame(); }
++void aurora_end_frame() { aurora::end_frame(false); }
++void aurora_set_frame_interpolation(bool enabled) {
++#ifdef AURORA_ENABLE_GX
++  aurora::gfx::interpolation::set_enabled(enabled);
++#endif
++}
++void aurora_end_frame_deferred() { aurora::end_frame(true); }
++bool aurora_present_frame(float alpha) {
++#ifdef AURORA_ENABLE_GX
++  return aurora::gfx::present_frame(alpha);
++#else
++  return false;
++#endif
++}
+ SDL_Window* aurora_get_window() { return aurora::window::get_sdl_window(); }
+ AuroraWindowSize aurora_get_window_size() {
+   return aurora::window::get_sdl_window() != nullptr ? aurora::window::get_window_size() : AuroraWindowSize{};
+diff --git a/lib/dolphin/gx/GXAurora.cpp b/lib/dolphin/gx/GXAurora.cpp
+index 0d91aed..b7c1192 100644
+--- a/lib/dolphin/gx/GXAurora.cpp
++++ b/lib/dolphin/gx/GXAurora.cpp
+@@ -36,6 +36,8 @@ void GXInsertDebugMarker(const char* label) {
+ 
+ void AuroraSetViewportPolicy(AuroraViewportPolicy policy) { aurora::gx::set_viewport_policy(policy); }
+ 
++void AuroraSetFrameBufferAspect(f32 aspect) { aurora::window::set_frame_buffer_aspect(aspect); }
++
+ void AuroraGetRenderSize(u32* width, u32* height) {
+   const auto windowSize = aurora::window::get_window_size();
+   if (width != nullptr) {
+diff --git a/lib/gfx/encoding.cpp b/lib/gfx/encoding.cpp
+index ad53429..0818163 100644
+--- a/lib/gfx/encoding.cpp
++++ b/lib/gfx/encoding.cpp
+@@ -390,8 +390,9 @@ void copy_staging_to_high_water(wgpu::CommandEncoder& cmd, FramePacket& frame, c
+       };
+       cmd.CopyBufferToTexture(&buf, &item.tex, &item.size);
+     }
+-    frame.copied.textureUpload = highWater.textureUpload;
+-    frame.copied.textureUploadCount = op.textureUploads.size();
++    // A frame that is drawn again starts with all of them marked as copied
++    frame.copied.textureUpload = std::max(frame.copied.textureUpload, highWater.textureUpload);
++    frame.copied.textureUploadCount = std::max(frame.copied.textureUploadCount, op.textureUploads.size());
+   }
+ }
+ } // namespace
+diff --git a/lib/gfx/frame.cpp b/lib/gfx/frame.cpp
+index 2d6d5e2..6cbad35 100644
+--- a/lib/gfx/frame.cpp
++++ b/lib/gfx/frame.cpp
+@@ -1,5 +1,7 @@
+ #include "frame.hpp"
+ 
++#include "encoding.hpp"
++#include "interpolation.hpp"
+ #include "pipeline_cache.hpp"
+ #include "readback/readback.hpp"
+ #include "recording.hpp"
+@@ -20,6 +22,7 @@
+ #include <chrono>
+ #include <cstdint>
+ #include <deque>
++#include <memory>
+ #include <mutex>
+ #include <optional>
+ #include <string>
+@@ -41,6 +44,16 @@ constexpr Module Log{"aurora::gfx"};
+ 
+ Resources g_resources;
+ 
++// What a deferred frame needs to be drawn again
++struct DeferredFrame {
++  FramePacket packet; // only its lists: the encoder's items point to their elements
++  EndFrameCallback callback;
++};
++std::shared_ptr<DeferredFrame> g_deferred;
++size_t g_deferredFrameSlot = 0;
++uint64_t g_deferredFrameId = 0;
++bool g_deferredShown = true;
++
+ enum class BufferMapState {
+   Unmapped,
+   Mapping,
+@@ -538,6 +551,9 @@ void shutdown() {
+     std::lock_guard lock{g_presentStatsMutex};
+     g_presentTimes.clear();
+   }
++  g_deferred.reset();
++  g_deferredShown = true;
++  interpolation::shutdown();
+   shutdown_pipeline_cache();
+   readback::shutdown();
+   tex_copy_conv::shutdown();
+@@ -620,9 +636,46 @@ std::optional<size_t> acquire_mapped_staging_buffer() {
+   }
+ }
+ 
++namespace {
++void map_packet_buffers(FramePacket& frame, bool geometry, bool textures) {
++  size_t bufferOffset = 0;
++  const auto& stagingBuf = g_stagingBuffers[frame.stagingBuffer];
++  const auto mapBuffer = [&](ByteBuffer& buf, uint64_t size, bool wanted) {
++    if (size <= 0) {
++      return;
++    }
++    if (wanted) {
++      buf = ByteBuffer{static_cast<u8*>(stagingBuf.GetMappedRange(bufferOffset, size)), static_cast<size_t>(size)};
++    }
++    bufferOffset += size;
++  };
++  mapBuffer(frame.verts, VertexBufferSize, geometry);
++  mapBuffer(frame.uniforms, UniformBufferSize, geometry);
++  mapBuffer(frame.indices, IndexBufferSize, geometry);
++  mapBuffer(frame.storage, StorageBufferSize, geometry);
++  if constexpr (UseTextureBuffer) {
++    mapBuffer(frame.textureUpload, TextureUploadSize, textures);
++  }
++}
++
++void enqueue_begin(size_t frameSlot, uint64_t frameId) {
++  render_worker::enqueue_begin_frame(frameId, [frameSlot] {
++    constexpr wgpu::CommandEncoderDescriptor EncoderDescriptor{.label = "Redraw encoder"};
++    g_framePackets[frameSlot].encoder = g_device.CreateCommandEncoder(&EncoderDescriptor);
++    webgpu::gpu_prof::frame_begin(g_framePackets[frameSlot].encoder);
++  });
++}
++} // namespace
++
+ bool begin_frame() {
+   ZoneScoped;
+   // pace_frame_start();
++  if (g_deferred) {
++    if (!g_deferredShown) {
++      present_frame(1.f);
++    }
++    g_deferred.reset();
++  }
+   const size_t frameSlot = acquire_frame_slot();
+   const auto stagingSlot = acquire_mapped_staging_buffer();
+   if (!stagingSlot) {
+@@ -635,51 +688,24 @@ bool begin_frame() {
+   frame.frameId = g_nextFrameId++;
+   frame.frameIndex = g_frameIndex;
+   frame.stagingBuffer = *stagingSlot;
+-  size_t bufferOffset = 0;
+-  const auto& stagingBuf = g_stagingBuffers[*stagingSlot];
+-  const auto mapBuffer = [&](ByteBuffer& buf, uint64_t size) {
+-    if (size <= 0) {
+-      return;
+-    }
+-    buf = ByteBuffer{static_cast<u8*>(stagingBuf.GetMappedRange(bufferOffset, size)), static_cast<size_t>(size)};
+-    bufferOffset += size;
+-  };
+-  mapBuffer(frame.verts, VertexBufferSize);
+-  mapBuffer(frame.uniforms, UniformBufferSize);
+-  mapBuffer(frame.indices, IndexBufferSize);
+-  mapBuffer(frame.storage, StorageBufferSize);
+-  if constexpr (UseTextureBuffer) {
+-    mapBuffer(frame.textureUpload, TextureUploadSize);
++  const bool capture = interpolation::enabled();
++  map_packet_buffers(frame, !capture, true);
++  if (capture) {
++    interpolation::begin_capture(frame);
+   }
+ 
+   begin_recording(frame, frameSlot);
+   begin_pipeline_frame();
+-  render_worker::enqueue_begin_frame(frame.frameId, [frameSlot] {
+-    constexpr wgpu::CommandEncoderDescriptor EncoderDescriptor{.label = "Redraw encoder"};
+-    g_framePackets[frameSlot].encoder = g_device.CreateCommandEncoder(&EncoderDescriptor);
+-    webgpu::gpu_prof::frame_begin(g_framePackets[frameSlot].encoder);
+-  });
++  enqueue_begin(frameSlot, frame.frameId);
+   g_cpuFrameStart = PresentClock::now();
+   return true;
+ }
+ 
+-void end_frame(EndFrameCallback callback) {
+-  ZoneScoped;
+-  if (g_cpuFrameStart.time_since_epoch().count() != 0) {
+-    const auto cpuFrameTime = PresentClock::now() - g_cpuFrameStart;
+-    update_ema(g_cpuFrameTimeNs, duration_ns(cpuFrameTime));
+-    const double cpuFrameTimeMs = std::chrono::duration<double, std::milli>{cpuFrameTime}.count();
+-    TracyPlot("aurora: cpuFrameTimeMs", cpuFrameTimeMs);
+-  }
+-  const auto recorded = end_recording();
+-  auto& frame = *recorded.packet;
+-  const size_t frameSlot = recorded.frameSlot;
+-  const uint64_t frameId = frame.frameId;
+-  end_pipeline_frame();
+-  ++g_frameIndex;
+-
+-  const size_t stagingSlot = frame.stagingBuffer;
+-  render_worker::enqueue_end_frame(frameId, [frameSlot, stagingSlot, callback = std::move(callback)]() mutable {
++static void enqueue_end(size_t frameSlot, uint64_t frameId, EndFrameCallback callback,
++                        std::shared_ptr<DeferredFrame> deferred, bool shownBefore) {
++  const size_t stagingSlot = g_framePackets[frameSlot].stagingBuffer;
++  render_worker::enqueue_end_frame(frameId, [frameSlot, stagingSlot, callback = std::move(callback),
++                                             deferred = std::move(deferred), shownBefore]() mutable {
+     auto& packet = g_framePackets[frameSlot];
+     g_stagingBuffers[stagingSlot].Unmap();
+     g_mappingStates[stagingSlot].store(BufferMapState::Unmapped, std::memory_order_release);
+@@ -687,23 +713,127 @@ void end_frame(EndFrameCallback callback) {
+     const auto stats = packet.stats;
+     auto afterSubmitCallbacks = std::move(packet.afterSubmitCallbacks);
+     packet = {};
+-    g_resources.stats.drawCallCount = stats.drawCallCount;
+-    g_resources.stats.mergedDrawCallCount = stats.mergedDrawCallCount;
+-    g_resources.stats.lastVertSize = stats.lastVertSize;
+-    g_resources.stats.lastUniformSize = stats.lastUniformSize;
+-    g_resources.stats.lastIndexSize = stats.lastIndexSize;
+-    g_resources.stats.lastStorageSize = stats.lastStorageSize;
+-    g_resources.stats.lastTextureUploadSize = stats.lastTextureUploadSize;
++    if (!shownBefore) {
++      g_resources.stats.drawCallCount = stats.drawCallCount;
++      g_resources.stats.mergedDrawCallCount = stats.mergedDrawCallCount;
++      g_resources.stats.lastVertSize = stats.lastVertSize;
++      g_resources.stats.lastUniformSize = stats.lastUniformSize;
++      g_resources.stats.lastIndexSize = stats.lastIndexSize;
++      g_resources.stats.lastStorageSize = stats.lastStorageSize;
++      g_resources.stats.lastTextureUploadSize = stats.lastTextureUploadSize;
++    }
+     if (callback) {
+       callback(encoder, std::move(afterSubmitCallbacks));
+     }
+     g_frameSlots.release(frameSlot);
+-    expire_cached_bind_groups();
++    if (!shownBefore) {
++      expire_cached_bind_groups();
++    }
+     map_staging_buffer(stagingSlot, true);
+     process_events();
+   });
+ }
+ 
++static detail::RecordedFrame finish_frame() {
++  if (g_cpuFrameStart.time_since_epoch().count() != 0) {
++    const auto cpuFrameTime = PresentClock::now() - g_cpuFrameStart;
++    update_ema(g_cpuFrameTimeNs, duration_ns(cpuFrameTime));
++    const double cpuFrameTimeMs = std::chrono::duration<double, std::milli>{cpuFrameTime}.count();
++    TracyPlot("aurora: cpuFrameTimeMs", cpuFrameTimeMs);
++  }
++  const auto recorded = end_recording();
++  end_pipeline_frame();
++  ++g_frameIndex;
++  return recorded;
++}
++
++void end_frame(EndFrameCallback callback) {
++  ZoneScoped;
++  if (interpolation::capturing()) {
++    end_frame_deferred(std::move(callback));
++    present_frame(1.f);
++    return;
++  }
++  const auto recorded = finish_frame();
++  enqueue_end(recorded.frameSlot, recorded.packet->frameId, std::move(callback), nullptr, false);
++}
++
++void end_frame_deferred(EndFrameCallback callback) {
++  ZoneScoped;
++  if (!interpolation::capturing()) {
++    end_frame(std::move(callback));
++    return;
++  }
++  const auto recorded = finish_frame();
++  auto& frame = *recorded.packet;
++  interpolation::end_capture(frame);
++  g_deferred = std::make_shared<DeferredFrame>();
++  g_deferred->callback = std::move(callback);
++  // Moving a deque leaves its elements where they are. The worker may still be encoding them.
++  g_deferred->packet.renderPasses = std::move(frame.renderPasses);
++  g_deferred->packet.textureCopies = std::move(frame.textureCopies);
++  g_deferred->packet.encoderTasks = std::move(frame.encoderTasks);
++  g_deferred->packet.readbackTasks = std::move(frame.readbackTasks);
++  g_deferred->packet.textureUploads = std::move(frame.textureUploads);
++  g_deferred->packet.ops = std::move(frame.ops);
++  g_deferredFrameSlot = recorded.frameSlot;
++  g_deferredFrameId = frame.frameId;
++  g_deferredShown = false;
++}
++
++bool present_frame(float alpha) {
++  ZoneScoped;
++  if (!g_deferred) {
++    return false;
++  }
++  const auto fill = [alpha](FramePacket& frame) {
++    map_packet_buffers(frame, true, false);
++    interpolation::write_blended(frame.verts.data(), frame.uniforms.data(), frame.indices.data(), frame.storage.data(),
++                                 alpha);
++  };
++  if (!g_deferredShown) {
++    g_deferredShown = true;
++    fill(g_framePackets[g_deferredFrameSlot]);
++    enqueue_end(g_deferredFrameSlot, g_deferredFrameId, g_deferred->callback, g_deferred, false);
++    return true;
++  }
++
++  const auto frameSlot = g_frameSlots.try_acquire();
++  if (!frameSlot) {
++    return false;
++  }
++  const auto stagingSlot = g_stagingSlots.try_acquire();
++  if (!stagingSlot) {
++    g_frameSlots.release(*frameSlot);
++    return false;
++  }
++  if (!wait_for_staging_buffer(*stagingSlot)) {
++    g_stagingSlots.release(*stagingSlot);
++    g_frameSlots.release(*frameSlot);
++    return false;
++  }
++  auto& frame = g_framePackets[*frameSlot];
++  frame = {};
++  frame.frameId = g_nextFrameId++;
++  frame.frameIndex = g_frameIndex;
++  frame.stagingBuffer = *stagingSlot;
++  // The textures are on the GPU already
++  frame.copied.textureUpload = interpolation::captured_size().textureUpload;
++  frame.copied.textureUploadCount = interpolation::captured_size().textureUploadCount;
++  fill(frame);
++  enqueue_begin(*frameSlot, frame.frameId);
++  render_worker::enqueue_encode_pass(frame.frameId, 0, [packet = &frame, deferred = g_deferred] {
++    for (const auto& op : deferred->packet.ops) {
++      if ((op.type == FrameOpType::RenderPass && op.renderPass != nullptr) ||
++          (op.type == FrameOpType::TextureCopy && op.textureCopy != nullptr)) {
++        encode_op(packet->encoder, *packet, op);
++      }
++    }
++  });
++  enqueue_end(*frameSlot, frame.frameId, g_deferred->callback, g_deferred, true);
++  return true;
++}
++
+ uint32_t current_frame() noexcept { return g_frameIndex; }
+ 
+ void gpu_synchronize() { render_worker::synchronize(); }
+diff --git a/lib/gfx/frame.hpp b/lib/gfx/frame.hpp
+index 9e1152c..c30319d 100644
+--- a/lib/gfx/frame.hpp
++++ b/lib/gfx/frame.hpp
+@@ -35,6 +35,11 @@ void initialize();
+ void shutdown();
+ bool begin_frame();
+ void end_frame(EndFrameCallback callback);
++// With interpolation: the frame is recorded, but it takes present_frame to show it
++void end_frame_deferred(EndFrameCallback callback);
++// Shows the last deferred frame, any number of times. alpha: how far between the frame before (0) and itself (1).
++// Returns false if the GPU is still busy with the pictures before; the first one is always shown.
++bool present_frame(float alpha);
+ uint32_t current_frame() noexcept;
+ void gpu_synchronize();
+ void after_present() noexcept;
+diff --git a/lib/gfx/interpolation.cpp b/lib/gfx/interpolation.cpp
+new file mode 100644
+index 0000000..1b40b78
+--- /dev/null
++++ b/lib/gfx/interpolation.cpp
+@@ -0,0 +1,520 @@
++#include "interpolation.hpp"
++
++#include "hash.hpp"
++#include "resources.hpp"
++#include "../gx/gx.hpp"
++
++#include <algorithm>
++#include <array>
++#include <bit>
++#include <cmath>
++#include <cstring>
++#include <unordered_map>
++
++#include <tracy/Tracy.hpp>
++
++namespace aurora::gfx::interpolation {
++namespace {
++
++constexpr uint32_t kProjectionSize = 16 * sizeof(float);
++constexpr uint32_t kMatrixSize = 12 * sizeof(float);
++constexpr uint32_t kPosMatrices = kProjectionSize;
++constexpr uint32_t kTexMatrices = kPosMatrices + gx::MaxPnMtx * kMatrixSize;
++constexpr uint32_t kNrmMatrices = kTexMatrices + gx::MaxTexMtx * kMatrixSize;
++constexpr uint32_t kMatricesEnd = kNrmMatrices + gx::MaxPnMtx * kMatrixSize;
++
++// In halves of the picture per step: what moves further was put somewhere else
++constexpr float kMaxMovement = 0.5f;
++constexpr float kNearMovement = 0.15f;
++constexpr float kMaxQuadMovement = 0.12f;
++// If this part of the draws jumped, the camera did
++constexpr float kCutPart = 0.3f;
++
++struct FloatBlend {
++  uint32_t offset;     // in this frame's buffer
++  uint32_t prevOffset; // in the last one's
++  uint32_t count;      // of consecutive floats
++};
++
++struct PositionBlend {
++  uint32_t offset;
++  uint32_t prevOffset;
++  uint32_t stride;
++  uint32_t count;
++  uint8_t components;
++  bool isFloat;
++  bool littleEndian;
++};
++
++std::array<Capture, 2> g_captures;
++size_t g_current = 0;
++bool g_enabled = false;
++bool g_capturing = false;
++std::vector<FloatBlend> g_uniformBlends;
++std::vector<PositionBlend> g_vertBlends;
++std::vector<PositionBlend> g_storageBlends;
++
++Capture& current() noexcept { return g_captures[g_current]; }
++Capture& previous() noexcept { return g_captures[g_current ^ 1]; }
++
++const float* floats(const ByteBuffer& buffer, uint32_t offset) noexcept {
++  return reinterpret_cast<const float*>(buffer.data() + offset);
++}
++
++uint32_t matrices_offset(const Draw& draw) noexcept { return draw.uniform.offset + draw.uniformHeader; }
++
++bool finite(const float* m, size_t count) noexcept {
++  return std::all_of(m, m + count, [](float x) { return std::isfinite(x); });
++}
++
++float distance2(float x, float y) noexcept { return std::sqrt(x * x + y * y); }
++
++// How far something that is placed with the matrix moved on the picture, seen from the previous frame
++float movement(const float* prev, const float* cur, const float* projection) noexcept {
++  if (!finite(prev, 12) || !finite(cur, 12)) {
++    return 1e9f;
++  }
++  const bool perspective = projection[14] != 0.f;
++  const float zoom = std::max(std::fabs(projection[0]), std::fabs(projection[5]));
++  // Its origin
++  const float depth = perspective ? std::max(std::fabs(cur[11]), 1.f) : 1.f;
++  const float origin = zoom * distance2(cur[3] - prev[3], cur[7] - prev[7]) / depth;
++  if (!perspective) {
++    return origin;
++  }
++  // Large things are often placed relative to something far away: there, look at what is in the middle of the picture.
++  // p = prev^-1 * (0, 0, -distance), for a matrix with a uniform scale
++  constexpr float distance = 1500.f;
++  const float scale2 = prev[0] * prev[0] + prev[4] * prev[4] + prev[8] * prev[8];
++  if (scale2 < 1e-12f) {
++    return origin;
++  }
++  const float v[3] = {-prev[3], -prev[7], -distance - prev[11]};
++  float p[3];
++  for (int i = 0; i < 3; ++i) {
++    p[i] = (prev[i] * v[0] + prev[4 + i] * v[1] + prev[8 + i] * v[2]) / scale2;
++  }
++  const float x = cur[0] * p[0] + cur[1] * p[1] + cur[2] * p[2] + cur[3];
++  const float y = cur[4] * p[0] + cur[5] * p[1] + cur[6] * p[2] + cur[7];
++  const float z = cur[8] * p[0] + cur[9] * p[1] + cur[10] * p[2] + cur[11];
++  const float middle = z < -1.f ? zoom * distance2(x, y) / -z + std::fabs(z + distance) / distance : 1e9f;
++  return std::min(origin, middle);
++}
++
++// Whether it turned so far within a step that the way in between would look squeezed
++bool turned_far(const float* prev, const float* cur) noexcept {
++  for (int column = 0; column < 3; ++column) {
++    float dot = 0.f;
++    float a = 0.f;
++    float b = 0.f;
++    for (int row = 0; row < 3; ++row) {
++      const float x = prev[row * 4 + column];
++      const float y = cur[row * 4 + column];
++      dot += x * y;
++      a += x * x;
++      b += y * y;
++    }
++    if (a > 1e-12f && b > 1e-12f && dot < 0.5f * std::sqrt(a * b)) {
++      return true;
++    }
++  }
++  return false;
++}
++
++// For matrices of which only the numbers are known: small steps only
++bool close_enough(const float* prev, const float* cur, size_t count) noexcept {
++  for (size_t i = 0; i < count; ++i) {
++    const float step = std::fabs(cur[i] - prev[i]);
++    if (!(step <= 0.1f || step <= 0.1f * std::max(std::fabs(cur[i]), std::fabs(prev[i])))) {
++      return false;
++    }
++  }
++  return true;
++}
++
++uint64_t draw_key(const Capture& capture, const Draw& draw, int level) noexcept {
++  std::array<uint64_t, 4> key{draw.pipeline, draw.vtxSize, 0, draw.arraySize};
++  if (level <= 1) {
++    key[2] = draw.textures;
++  }
++  if (level == 0) {
++    key[1] ^= xxh3_hash_s(capture.verts.data() + draw.verts.offset, draw.verts.size) << 8;
++  } else {
++    key[1] ^= static_cast<uint64_t>(draw.vtxCount) << 8;
++  }
++  return xxh3_hash_s(key.data(), sizeof(key), static_cast<uint64_t>(level));
++}
++
++float draw_movement(const Draw& prevDraw, const Draw& draw) noexcept {
++  const uint32_t mtx = kPosMatrices + draw.currentPnMtx * kMatrixSize;
++  const uint32_t prevMtx = kPosMatrices + prevDraw.currentPnMtx * kMatrixSize;
++  return movement(floats(previous().uniforms, matrices_offset(prevDraw) + prevMtx),
++                  floats(current().uniforms, matrices_offset(draw) + mtx),
++                  floats(current().uniforms, matrices_offset(draw)));
++}
++
++// The draw of the previous frame that belongs to each draw of this one, or -1
++std::vector<int32_t> match_draws() {
++  auto& cur = current();
++  auto& prev = previous();
++  std::vector<int32_t> result(cur.draws.size(), -1);
++  std::vector<bool> taken(prev.draws.size(), false);
++  for (int level = 0; level < 3; ++level) {
++    struct Group {
++      std::vector<uint32_t> prev;
++      std::vector<uint32_t> cur;
++    };
++    std::unordered_map<uint64_t, Group> groups;
++    for (uint32_t i = 0; i < prev.draws.size(); ++i) {
++      if (!taken[i]) {
++        groups[draw_key(prev, prev.draws[i], level)].prev.push_back(i);
++      }
++    }
++    bool open = false;
++    for (uint32_t i = 0; i < cur.draws.size(); ++i) {
++      if (result[i] < 0) {
++        if (const auto it = groups.find(draw_key(cur, cur.draws[i], level)); it != groups.end()) {
++          it->second.cur.push_back(i);
++          open = true;
++        }
++      }
++    }
++    if (!open) {
++      continue;
++    }
++    for (auto& [key, group] : groups) {
++      if (group.prev.size() == group.cur.size()) {
++        for (size_t i = 0; i < group.cur.size(); ++i) {
++          result[group.cur[i]] = static_cast<int32_t>(group.prev[i]);
++          taken[group.prev[i]] = true;
++        }
++      } else if (level < 2 && group.cur.size() * group.prev.size() <= 4096) {
++        // Some came or went: the nearest one, if there is one
++        for (const uint32_t i : group.cur) {
++          float best = kNearMovement;
++          int32_t bestPrev = -1;
++          for (const uint32_t j : group.prev) {
++            if (taken[j]) {
++              continue;
++            }
++            if (const float m = draw_movement(prev.draws[j], cur.draws[i]); m < best) {
++              best = m;
++              bestPrev = static_cast<int32_t>(j);
++            }
++          }
++          if (bestPrev >= 0) {
++            result[i] = bestPrev;
++            taken[bestPrev] = true;
++          }
++        }
++      }
++    }
++  }
++  return result;
++}
++
++void add_floats(uint32_t offset, uint32_t prevOffset, uint32_t count) {
++  if (!g_uniformBlends.empty()) {
++    auto& last = g_uniformBlends.back();
++    if (last.offset + last.count * 4 == offset && last.prevOffset + last.count * 4 == prevOffset) {
++      last.count += count;
++      return;
++    }
++  }
++  g_uniformBlends.push_back({offset, prevOffset, count});
++}
++
++void blend_uniform(const Draw& prevDraw, const Draw& draw) {
++  const uint32_t base = matrices_offset(draw);
++  const uint32_t prevBase = matrices_offset(prevDraw);
++  const uint8_t* curData = current().uniforms.data() + base;
++  const uint8_t* prevData = previous().uniforms.data() + prevBase;
++  if (std::memcmp(curData, prevData, kMatricesEnd) == 0) {
++    return;
++  }
++  const auto at = [](const uint8_t* data, uint32_t offset) { return reinterpret_cast<const float*>(data + offset); };
++  const auto differs = [&](uint32_t offset, uint32_t size) {
++    return std::memcmp(curData + offset, prevData + offset, size) != 0;
++  };
++  const float* projection = at(curData, 0);
++  if (differs(0, kProjectionSize) && at(prevData, 0)[14] == projection[14] &&
++      close_enough(at(prevData, 0), projection, 16)) {
++    add_floats(base, prevBase, 16);
++  }
++  for (uint32_t i = 0; i < gx::MaxPnMtx; ++i) {
++    const uint32_t offset = kPosMatrices + i * kMatrixSize;
++    if (!differs(offset, kMatrixSize)) {
++      continue;
++    }
++    if (movement(at(prevData, offset), at(curData, offset), projection) > kMaxMovement ||
++        turned_far(at(prevData, offset), at(curData, offset))) {
++      continue;
++    }
++    add_floats(base + offset, prevBase + offset, 12);
++    const uint32_t normal = kNrmMatrices + i * kMatrixSize;
++    if (differs(normal, kMatrixSize) && finite(at(prevData, normal), 12) && finite(at(curData, normal), 12)) {
++      add_floats(base + normal, prevBase + normal, 12);
++    }
++  }
++  for (uint32_t i = 0; i < gx::MaxTexMtx; ++i) {
++    const uint32_t offset = kTexMatrices + i * kMatrixSize;
++    if (differs(offset, kMatrixSize) && close_enough(at(prevData, offset), at(curData, offset), 12)) {
++      add_floats(base + offset, prevBase + offset, 12);
++    }
++  }
++}
++
++float read_component(const uint8_t* data, bool isFloat, bool littleEndian) noexcept {
++  if (isFloat) {
++    uint32_t bits;
++    std::memcpy(&bits, data, sizeof(bits));
++    return std::bit_cast<float>(littleEndian ? bits : bswap(bits));
++  }
++  uint16_t bits;
++  std::memcpy(&bits, data, sizeof(bits));
++  return static_cast<float>(static_cast<int16_t>(littleEndian ? bits : bswap(bits)));
++}
++
++void write_component(uint8_t* data, bool isFloat, bool littleEndian, float value) noexcept {
++  if (isFloat) {
++    auto bits = std::bit_cast<uint32_t>(value);
++    bits = littleEndian ? bits : bswap(bits);
++    std::memcpy(data, &bits, sizeof(bits));
++    return;
++  }
++  auto bits = static_cast<uint16_t>(static_cast<int16_t>(std::lround(value)));
++  bits = littleEndian ? bits : bswap(bits);
++  std::memcpy(data, &bits, sizeof(bits));
++}
++
++// Positions in a buffer, of which both frames have as many. Groups of four that belong to a quad are left out when they
++// jumped, since things like the pieces of an explosion take the place of others.
++void blend_positions(const Draw& prevDraw, const Draw& draw, const ByteBuffer& prevBuffer, const ByteBuffer& buffer,
++                     uint32_t prevOffset, uint32_t offset, uint32_t count, std::vector<PositionBlend>& blends) {
++  const uint32_t componentSize = draw.isFloat ? 4 : 2;
++  const uint32_t length = componentSize * draw.components;
++  const uint8_t* cur = buffer.data() + offset;
++  const uint8_t* prev = prevBuffer.data() + prevOffset;
++  if (count == 0 || length > draw.stride) {
++    return;
++  }
++  const uint32_t base = matrices_offset(draw);
++  const float* projection = floats(current().uniforms, base);
++  const float* m = floats(current().uniforms, base + kPosMatrices + draw.currentPnMtx * kMatrixSize);
++  const bool perspective = projection[14] != 0.f;
++  const float zoom = std::max(std::fabs(projection[0]), std::fabs(projection[5]));
++  const float size = std::sqrt(m[0] * m[0] + m[4] * m[4] + m[8] * m[8]) * draw.scale * zoom;
++  const uint32_t step = draw.quads ? 4 : count;
++  const auto emit = [&](uint32_t first, uint32_t vertices) {
++    if (!blends.empty()) {
++      auto& last = blends.back();
++      const uint32_t end = last.count * draw.stride;
++      if (last.stride == draw.stride && last.offset + end == offset + first * draw.stride &&
++          last.prevOffset + end == prevOffset + first * draw.stride && last.isFloat == draw.isFloat &&
++          last.littleEndian == draw.littleEndian && last.components == draw.components) {
++        last.count += vertices;
++        return;
++      }
++    }
++    blends.push_back({offset + first * draw.stride, prevOffset + first * draw.stride, draw.stride, vertices,
++                      draw.components, draw.isFloat, draw.littleEndian});
++  };
++  for (uint32_t first = 0; first < count; first += step) {
++    const uint32_t end = std::min(first + step, count);
++    float largest = 0.f;
++    bool moved = false;
++    for (uint32_t i = first; i < end; ++i) {
++      const uint8_t* a = prev + i * draw.stride;
++      const uint8_t* b = cur + i * draw.stride;
++      if (std::memcmp(a, b, length) == 0) {
++        continue;
++      }
++      moved = true;
++      std::array<float, 3> position{};
++      float distance = 0.f;
++      for (uint32_t c = 0; c < draw.components; ++c) {
++        position[c] = read_component(b + c * componentSize, draw.isFloat, draw.littleEndian);
++        const float d = position[c] - read_component(a + c * componentSize, draw.isFloat, draw.littleEndian);
++        distance += d * d;
++      }
++      float depth = 1.f;
++      if (perspective) {
++        depth = std::max(-(m[8] * position[0] + m[9] * position[1] + m[10] * position[2]) * draw.scale - m[11], 1.f);
++      }
++      largest = std::max(largest, std::isfinite(distance) ? std::sqrt(distance) * size / depth : 1e9f);
++    }
++    if (moved && largest <= (draw.quads ? kMaxQuadMovement : kMaxMovement)) {
++      emit(first, end - first);
++    }
++  }
++}
++
++void find_blends() {
++  ZoneScoped;
++  g_uniformBlends.clear();
++  g_vertBlends.clear();
++  g_storageBlends.clear();
++  auto& cur = current();
++  auto& prev = previous();
++  if (!prev.valid || !cur.valid) {
++    return;
++  }
++  const auto matches = match_draws();
++
++  uint32_t matched = 0;
++  uint32_t jumped = 0;
++  for (size_t i = 0; i < matches.size(); ++i) {
++    if (matches[i] < 0 || floats(cur.uniforms, matrices_offset(cur.draws[i]))[14] == 0.f) {
++      continue;
++    }
++    ++matched;
++    if (draw_movement(prev.draws[matches[i]], cur.draws[i]) > kMaxMovement) {
++      ++jumped;
++    }
++  }
++  if (static_cast<float>(jumped) > static_cast<float>(matched) * kCutPart) {
++    return;
++  }
++
++  std::unordered_map<uint32_t, bool> uniforms;
++  std::unordered_map<uint32_t, bool> arrays;
++  for (size_t i = 0; i < matches.size(); ++i) {
++    if (matches[i] < 0) {
++      continue;
++    }
++    const auto& draw = cur.draws[i];
++    const auto& prevDraw = prev.draws[matches[i]];
++    if (draw.uniformHeader != prevDraw.uniformHeader) {
++      continue;
++    }
++    // Several draws can share a uniform block or an array
++    if (uniforms.emplace(draw.uniform.offset, true).second) {
++      blend_uniform(prevDraw, draw);
++    }
++    if (!draw.hasPosition || !prevDraw.hasPosition || draw.indexed != prevDraw.indexed ||
++        draw.isFloat != prevDraw.isFloat || draw.littleEndian != prevDraw.littleEndian ||
++        draw.components != prevDraw.components || draw.stride != prevDraw.stride) {
++      continue;
++    }
++    if (draw.indexed) {
++      if (draw.arraySize == prevDraw.arraySize && draw.stride != 0 &&
++          arrays.emplace(draw.positionOffset, true).second &&
++          std::memcmp(cur.storage.data() + draw.positionOffset, prev.storage.data() + prevDraw.positionOffset,
++                      draw.arraySize) != 0) {
++        blend_positions(prevDraw, draw, prev.storage, cur.storage, prevDraw.positionOffset, draw.positionOffset,
++                        draw.arraySize / draw.stride, g_storageBlends);
++      }
++    } else if (draw.vtxCount == prevDraw.vtxCount &&
++               std::memcmp(cur.verts.data() + draw.verts.offset, prev.verts.data() + prevDraw.verts.offset,
++                           draw.verts.size) != 0) {
++      blend_positions(prevDraw, draw, prev.verts, cur.verts, prevDraw.verts.offset + prevDraw.positionOffset,
++                      draw.verts.offset + draw.positionOffset, draw.vtxCount, g_vertBlends);
++    }
++  }
++}
++
++void write_positions(uint8_t* target, const ByteBuffer& prevBuffer, const ByteBuffer& buffer,
++                     const std::vector<PositionBlend>& blends, float alpha) noexcept {
++  for (const auto& blend : blends) {
++    const uint32_t size = blend.isFloat ? 4 : 2;
++    for (uint32_t i = 0; i < blend.count; ++i) {
++      for (uint32_t c = 0; c < blend.components; ++c) {
++        const uint32_t at = i * blend.stride + c * size;
++        const float a = read_component(prevBuffer.data() + blend.prevOffset + at, blend.isFloat, blend.littleEndian);
++        const float b = read_component(buffer.data() + blend.offset + at, blend.isFloat, blend.littleEndian);
++        write_component(target + blend.offset + at, blend.isFloat, blend.littleEndian, a + (b - a) * alpha);
++      }
++    }
++  }
++}
++
++} // namespace
++
++void set_enabled(bool enabled) noexcept { g_enabled = enabled; }
++bool enabled() noexcept { return g_enabled; }
++bool capturing() noexcept { return g_capturing; }
++
++void begin_capture(detail::FramePacket& frame) {
++  g_current ^= 1;
++  auto& capture = current();
++  const auto prepare = [](ByteBuffer& memory, uint64_t size) {
++    if (memory.data() == nullptr) {
++      memory = ByteBuffer{static_cast<size_t>(size)};
++    }
++    return ByteBuffer{memory.data(), static_cast<size_t>(size)};
++  };
++  frame.verts = prepare(capture.verts, VertexBufferSize);
++  frame.uniforms = prepare(capture.uniforms, UniformBufferSize);
++  frame.indices = prepare(capture.indices, IndexBufferSize);
++  frame.storage = prepare(capture.storage, StorageBufferSize);
++  capture.draws.clear();
++  capture.valid = false;
++  g_capturing = true;
++}
++
++void record_draw(const Draw& draw) { current().draws.push_back(draw); }
++
++void extend_draw(Range verts, uint32_t vtxCount, bool quads) noexcept {
++  if (g_capturing && !current().draws.empty()) {
++    auto& draw = current().draws.back();
++    draw.verts = verts;
++    draw.vtxCount = vtxCount;
++    draw.quads = draw.quads && quads;
++  }
++}
++
++namespace {
++detail::StagingHighWater g_size;
++}
++
++void end_capture(detail::FramePacket& frame) {
++  g_capturing = false;
++  g_size = {
++      .verts = static_cast<uint32_t>(frame.verts.size()),
++      .uniforms = static_cast<uint32_t>(frame.uniforms.size()),
++      .indices = static_cast<uint32_t>(frame.indices.size()),
++      .storage = static_cast<uint32_t>(frame.storage.size()),
++      .textureUpload = static_cast<uint32_t>(frame.textureUpload.size()),
++      .textureUploadCount = frame.textureUploads.size(),
++  };
++  current().valid = true;
++  find_blends();
++}
++
++detail::StagingHighWater captured_size() noexcept { return g_size; }
++
++void write_blended(uint8_t* verts, uint8_t* uniforms, uint8_t* indices, uint8_t* storage, float alpha) {
++  ZoneScoped;
++  auto& cur = current();
++  auto& prev = previous();
++  std::memcpy(verts, cur.verts.data(), g_size.verts);
++  std::memcpy(uniforms, cur.uniforms.data(), g_size.uniforms);
++  std::memcpy(indices, cur.indices.data(), g_size.indices);
++  std::memcpy(storage, cur.storage.data(), g_size.storage);
++  if (alpha >= 1.f) {
++    return;
++  }
++  alpha = std::max(alpha, 0.f);
++  for (const auto& blend : g_uniformBlends) {
++    const float* a = floats(prev.uniforms, blend.prevOffset);
++    const float* b = floats(cur.uniforms, blend.offset);
++    auto* out = reinterpret_cast<float*>(uniforms + blend.offset);
++    for (uint32_t i = 0; i < blend.count; ++i) {
++      out[i] = a[i] + (b[i] - a[i]) * alpha;
++    }
++  }
++  write_positions(verts, prev.verts, cur.verts, g_vertBlends, alpha);
++  write_positions(storage, prev.storage, cur.storage, g_storageBlends, alpha);
++}
++
++void shutdown() {
++  for (auto& capture : g_captures) {
++    capture = {};
++  }
++  g_uniformBlends.clear();
++  g_vertBlends.clear();
++  g_storageBlends.clear();
++  g_capturing = false;
++}
++
++} // namespace aurora::gfx::interpolation
+diff --git a/lib/gfx/interpolation.hpp b/lib/gfx/interpolation.hpp
+new file mode 100644
+index 0000000..c7d177d
+--- /dev/null
++++ b/lib/gfx/interpolation.hpp
+@@ -0,0 +1,65 @@
++#pragma once
++
++#include "frame_packet.hpp"
++
++#include <cstdint>
++#include <vector>
++
++// Pictures between two frames of the application. An application whose logic runs at a fixed rate records one frame per
++// step; while the next step isn't due, the last recorded frame can be drawn again with everything that moved placed
++// somewhere between the last two steps. What moved is found by matching the draws of both frames with each other: the
++// matrices in their uniforms and the positions of their vertices are blended, everything else is taken as it is.
++namespace aurora::gfx::interpolation {
++
++struct Draw {
++  uint64_t pipeline = 0;
++  uint64_t textures = 0;
++  Range uniform;
++  Range verts;
++  uint32_t vtxCount = 0;
++  uint32_t vtxSize = 0;
++  uint32_t uniformHeader = 0; // bytes in front of the projection matrix
++  uint32_t currentPnMtx = 0;
++  bool quads = false;
++  // Positions, either in the vertices (at positionOffset) or in an array in the storage buffer
++  bool hasPosition = false;
++  bool indexed = false;
++  bool isFloat = false;
++  bool littleEndian = false;
++  uint8_t components = 0;
++  float scale = 1.f; // of an integer unit
++  uint32_t positionOffset = 0;
++  uint32_t stride = 0;
++  uint32_t arraySize = 0;
++};
++
++// One recorded frame in CPU memory
++struct Capture {
++  ByteBuffer verts;
++  ByteBuffer uniforms;
++  ByteBuffer indices;
++  ByteBuffer storage;
++  std::vector<Draw> draws;
++  bool valid = false;
++};
++
++void set_enabled(bool enabled) noexcept;
++bool enabled() noexcept;
++
++// Points the packet's buffers to CPU memory that stays readable after the frame
++void begin_capture(detail::FramePacket& frame);
++bool capturing() noexcept;
++void record_draw(const Draw& draw);
++// More vertices were added to the last draw
++void extend_draw(Range verts, uint32_t vtxCount, bool quads) noexcept;
++// Finds out what moved since the frame before
++void end_capture(detail::FramePacket& frame);
++
++// The high water mark of the last captured frame
++detail::StagingHighWater captured_size() noexcept;
++// Writes the captured frame into a mapped staging buffer. alpha: 0 for the frame before, 1 for this one.
++void write_blended(uint8_t* verts, uint8_t* uniforms, uint8_t* indices, uint8_t* storage, float alpha);
++
++void shutdown();
++
++} // namespace aurora::gfx::interpolation
+diff --git a/lib/gx/command_processor.cpp b/lib/gx/command_processor.cpp
+index 2408c92..c65292c 100644
+--- a/lib/gx/command_processor.cpp
++++ b/lib/gx/command_processor.cpp
+@@ -1,5 +1,6 @@
+ #include "command_processor.hpp"
+ 
++#include "../gfx/interpolation.hpp"
+ #include "../gfx/recording.hpp"
+ #include "../internal.hpp"
+ #include "dolphin/gd/GDGeometry.h"
+@@ -379,6 +380,44 @@ static u32 calc_vtx_size(GXVtxFmt fmt) noexcept {
+   return vtxSize;
+ }
+ 
++static void record_interpolation(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, gfx::Range vertRange,
++                                 const DrawImmediateData& immediates) noexcept {
++  const auto& state = g_gxState;
++  gfx::interpolation::Draw draw{
++      .pipeline = static_cast<uint64_t>(sDrawCache.pipelineRef),
++      .textures = static_cast<uint64_t>(sDrawCache.bindGroups.textureBindGroup),
++      .uniform = sDrawCache.uniformRange,
++      .verts = vertRange,
++      .vtxCount = vtxCount,
++      .vtxSize = vtxCount != 0 ? static_cast<uint32_t>(vertRange.size) / vtxCount : 0,
++      .uniformHeader = sDrawCache.shaderInfo.lineMode != 0 ? 32u : 16u,
++      .currentPnMtx = state.currentPnMtx,
++      .quads = prim == GX_QUADS,
++  };
++  const auto& pos = state.vtxFmts[fmt].attrs[GX_VA_POS];
++  const auto type = state.vtxDesc[GX_VA_POS];
++  if (type != GX_NONE && (pos.type == GX_F32 || pos.type == GX_S16)) {
++    draw.hasPosition = true;
++    draw.isFloat = pos.type == GX_F32;
++    draw.components = comp_cnt_count(GX_VA_POS, pos.cnt);
++    draw.scale = draw.isFloat ? 1.f : 1.f / static_cast<f32>(1 << pos.frac);
++    if (type == GX_DIRECT) {
++      for (int i = GX_VA_PNMTXIDX; i < GX_VA_POS; ++i) {
++        draw.positionOffset += state.vtxDesc[i] == GX_DIRECT ? 1 : 0;
++      }
++      draw.stride = draw.vtxSize;
++    } else {
++      const auto& array = state.arrays[GX_VA_POS];
++      draw.indexed = true;
++      draw.littleEndian = array.le;
++      draw.positionOffset = immediates.arrayStart[0];
++      draw.stride = array.stride;
++      draw.arraySize = array.size;
++    }
++  }
++  gfx::interpolation::record_draw(draw);
++}
++
+ static void push_gx_draw(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, gfx::Range vertRange, gfx::Range idxRange,
+                          u32 numIndices) noexcept {
+   auto& state = g_gxState;
+@@ -458,6 +497,9 @@ static void push_gx_draw(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, gfx::Rang
+     instanceCount = vtxCount;
+   }
+   cache.lastDrawFmt = fmt;
++  if (gfx::interpolation::capturing()) {
++    record_interpolation(prim, fmt, vtxCount, vertRange, immediates);
++  }
+   gfx::push_draw_command(DrawData{
+       .pipeline = cache.pipelineRef,
+       .bindGroups = cache.bindGroups,
+@@ -540,6 +582,7 @@ static void draw_prim(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, ByteReader&
+     }
+     lastDraw->vtxCount += vtxCount;
+     lastDraw->indexCount += numIndices;
++    gfx::interpolation::extend_draw(lastDraw->vertRange, lastDraw->vtxCount, prim == GX_QUADS);
+     gfx::detail::increment_merged_draw_count();
+     return;
+   }
+diff --git a/lib/window.cpp b/lib/window.cpp
+index cf84de3..fdc0f65 100644
+--- a/lib/window.cpp
++++ b/lib/window.cpp
+@@ -47,6 +47,7 @@ SDL_Window* g_window;
+ SDL_Renderer* g_renderer;
+ float g_frameBufferScale = 0.f;
+ bool g_frameBufferAspectFit = false;
++float g_frameBufferAspect = 0.f; // 0: the one of the VI framebuffer
+ AuroraWindowSize g_windowSize;
+ std::vector<AuroraEvent> g_events;
+ std::deque<std::string> g_eventStrings;
+@@ -491,7 +492,9 @@ AuroraWindowSize get_window_size() {
+     const auto [baseW, baseH] = vi::configured_fb_size();
+     if (baseW > 0 && baseH > 0) {
+       const auto [fitW, fitH] =
+-          fit_frame_buffer_to_aspect(fb_w, fb_h, static_cast<float>(baseW) / static_cast<float>(baseH));
++          fit_frame_buffer_to_aspect(fb_w, fb_h, g_frameBufferAspect > 0.f
++                                                     ? g_frameBufferAspect
++                                                     : static_cast<float>(baseW) / static_cast<float>(baseH));
+       fb_w = fitW;
+       fb_h = fitH;
+     }
+@@ -612,6 +615,15 @@ void set_frame_buffer_aspect_fit(bool fit) {
+   request_frame_buffer_resize();
+ }
+ 
++void set_frame_buffer_aspect(float aspect) {
++  if (g_frameBufferAspect == aspect) {
++    return;
++  }
++
++  g_frameBufferAspect = aspect;
++  request_frame_buffer_resize();
++}
++
+ void set_background_input(bool value) { SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, value ? "1" : "0"); }
+ 
+ } // namespace aurora::window
+diff --git a/lib/window.hpp b/lib/window.hpp
+index 51257ea..fb4f4ed 100644
+--- a/lib/window.hpp
++++ b/lib/window.hpp
+@@ -50,5 +50,6 @@ void center_window();
+ void request_frame_buffer_resize();
+ void set_frame_buffer_scale(float scale);
+ void set_frame_buffer_aspect_fit(bool fit);
++void set_frame_buffer_aspect(float aspect);
+ void set_background_input(bool value);
+ }; // namespace aurora::window

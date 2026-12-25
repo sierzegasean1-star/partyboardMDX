@@ -1125,3 +1125,10 @@ EXPORTS
     partyboard_genie_is
     partyboard_genie_place
     partyboard_genie_color
+    partyboard_wide
+    partyboard_set_projection
+    partyboard_set_projection_raw
+    partyboard_set_projection_2d
+    partyboard_set_scissor_2d
+    partyboard_camera_raw_set
+    partyboard_camera_raw

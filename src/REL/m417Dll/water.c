@@ -775,7 +775,7 @@ void fn_1_604C(HU3DMODEL *arg0, Mtx arg1)
     HuSprTexLoad(lbl_1_bss_5C, 0, 2, GX_CLAMP, GX_CLAMP, GX_LINEAR);
     HuSprTexLoad(lbl_1_bss_60, 0, 3, GX_MIRROR, GX_MIRROR, GX_LINEAR);
     GXSetNumTexGens(5);
-    C_MTXLightPerspective(sp38, 35.0f, 1.2f, 0.5f, -0.5f, 0.5f, 0.5f);
+    C_MTXLightPerspective(sp38, 35.0f, HU_WIDE(1.2f), 0.5f, -0.5f, 0.5f, 0.5f);
     MTXInverse(Hu3DCameraMtx, sp98);
     MTXConcat(sp98, arg1, sp98);
     MTXConcat(sp38, Hu3DCameraMtx, sp68);

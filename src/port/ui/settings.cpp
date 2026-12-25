@@ -16,6 +16,8 @@
 #include "pane.hpp"
 #include "multiplayer.hpp"
 #include "port/netplay.h"
+#include "port/frame_rate.h"
+#include "port/widescreen.h"
 #include "prelaunch.hpp"
 #include "ui.hpp"
 
@@ -41,6 +43,25 @@ namespace {
         "Card Image",
         "GCI Folder",
     };
+
+    constexpr std::array kPictureShapeNames = {
+        "16:9 Widescreen",
+        "4:3 Original",
+        "Stretch to Window",
+    };
+    constexpr std::array kRefreshRates = { frame_rate::kMonitor, frame_rate::kOriginal, 75, 90, 100, 120, 144, 165, 180, 240, 360 };
+
+    Rml::String refresh_rate_name(int rate)
+    {
+        if (rate == frame_rate::kOriginal) {
+            return "60 Hz (Original)";
+        }
+        if (rate == frame_rate::kMonitor) {
+            const double monitor = frame_rate::monitor();
+            return monitor > 0.0 ? fmt::format("Match Monitor ({:.0f} Hz)", monitor) : "Match Monitor";
+        }
+        return fmt::format("{} Hz", rate);
+    }
 
     constexpr std::array kFpsOverlayCornerNames = {
         "Top Left",
@@ -423,7 +444,7 @@ SettingsWindow::SettingsWindow(bool prelaunch)
             // mDoAud_seStartMenu(kSoundItemChange); // TODO PC
             getSettings().video.enableFullscreen.setValue(false);
             VISetWindowFullscreen(false);
-            VISetWindowSize(HU_FB_WIDTH * 2, HU_FB_HEIGHT * 2);
+            VISetWindowSize(widescreen::window_width(), HU_FB_HEIGHT * 2);
             VICenterWindow();
         }),
             rightPane, [](Pane &pane) { pane.clear(); });
@@ -431,13 +452,62 @@ SettingsWindow::SettingsWindow(bool prelaunch)
             {
                 .key = "Enable VSync",
                 .helpText = "Synchronizes the frame rate to your monitor's refresh rate.",
-                .onChange = [](bool value) { aurora_enable_vsync(value); },
+                .onChange = [](bool value) {
+                    aurora_enable_vsync(value);
+                    frame_rate::apply();
+                },
             });
-        config_bool_select(leftPane, rightPane, getSettings().video.lockAspectRatio,
-            {
-                .key = "Lock 4:3 Aspect Ratio",
-                .helpText = "Lock the game's aspect ratio to the original.",
-                .onChange = [](bool value) { AuroraSetViewportPolicy(value ? AURORA_VIEWPORT_FIT : AURORA_VIEWPORT_STRETCH); },
+        leftPane.register_control(leftPane.add_select_button({
+                                      .key = "Refresh Rate",
+                                      .getValue = [] { return refresh_rate_name(getSettings().video.refreshRate.getValue()); },
+                                      .isModified =
+                                          [] {
+                                              const auto &rate = getSettings().video.refreshRate;
+                                              return rate.getValue() != rate.getDefaultValue();
+                                          },
+                                  }),
+            rightPane, [](Pane &pane) {
+                pane.clear();
+                for (const int rate : kRefreshRates) {
+                    pane.add_button({
+                                        .text = refresh_rate_name(rate),
+                                        .isSelected = [rate] { return getSettings().video.refreshRate.getValue() == rate; },
+                                    })
+                        .on_pressed([rate] {
+                            getSettings().video.refreshRate.setValue(rate);
+                            config::Save();
+                            frame_rate::apply();
+                        });
+                }
+                pane.add_rml("<br/>How many pictures per second are shown. The game itself keeps its speed: above 60 Hz the movements between its "
+                             "steps are filled in, which looks smoother and needs a faster graphics card."
+                             "<br/><br/>With VSync on it is never more than your monitor can show.");
+            });
+        leftPane.register_control(leftPane.add_select_button({
+                                      .key = "Picture Shape",
+                                      .getValue = [] { return Rml::String { kPictureShapeNames[getSettings().video.pictureShape.getValue()] }; },
+                                      .isModified =
+                                          [] {
+                                              const auto &shape = getSettings().video.pictureShape;
+                                              return shape.getValue() != shape.getDefaultValue();
+                                          },
+                                  }),
+            rightPane, [](Pane &pane) {
+                pane.clear();
+                for (int i = 0; i < static_cast<int>(kPictureShapeNames.size()); i++) {
+                    pane.add_button({
+                                        .text = kPictureShapeNames[i],
+                                        .isSelected = [i] { return getSettings().video.pictureShape.getValue() == i; },
+                                    })
+                        .on_pressed([i] {
+                            getSettings().video.pictureShape.setValue(i);
+                            config::Save();
+                            widescreen::apply();
+                        });
+                }
+                pane.add_rml("<br/>16:9 Widescreen shows more of the game to the left and the right. Texts and menus stay in the middle."
+                             "<br/><br/>4:3 Original is the picture of the GameCube, with black bars on a wide screen."
+                             "<br/><br/>Stretch pulls the original picture over the whole window.");
             });
         config_bool_select(leftPane, rightPane, getSettings().game.pauseOnFocusLost,
             {

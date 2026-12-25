@@ -1808,7 +1808,11 @@ void fn_1_77E4(s32 shadowNo)
     Hu3DDrawPreInit();
     GXSetCopyClear(clearColor, 0xFFFFFF);
     MTXPerspective(proj, Hu3DShadowData.fov, 1.2f, Hu3DShadowData.nnear, Hu3DShadowData.ffar);
+    #ifdef TARGET_PC
+    partyboard_set_projection_raw(proj, GX_PERSPECTIVE);
+#else
     GXSetProjection(proj, GX_PERSPECTIVE);
+#endif
     if (Hu3DShadowData.size <= 240) {
         GXSetScissor(2, 2, (Hu3DShadowData.size * 2) - 4, (Hu3DShadowData.size * 2) - 4);
         GXSetViewport(0, 0, Hu3DShadowData.size * 2, Hu3DShadowData.size * 2, 0, 1);

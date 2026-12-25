@@ -2442,7 +2442,7 @@ void fn_1_B3CC(HU3DMODEL *model, Mtx matrix)
     MTXScale(spF4, -0.1f, 0.1f, 1.0f);
     GXSetIndTexMtx(GX_ITM_0, (float (*)[3])spF4, 0);
     GXSetNumTexGens(3);
-    C_MTXLightPerspective(sp154, 45.0f, 0.6f, 0.5f, -0.5f, 0.5f, 0.5f);
+    C_MTXLightPerspective(sp154, 45.0f, HU_WIDE(0.6f), 0.5f, -0.5f, 0.5f, 0.5f);
     MTXCopy(matrix, sp124);
     MTXInverse(Hu3DCameraMtx, spF4);
     MTXConcat(spF4, sp124, spF4);

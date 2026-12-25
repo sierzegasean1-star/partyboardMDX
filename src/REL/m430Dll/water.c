@@ -1213,10 +1213,10 @@ void fn_1_8CE0(HU3DMODEL *model, Mtx matrix)
     HuSprTexLoad(lbl_1_bss_148, 0, 2, GX_CLAMP, GX_CLAMP, GX_LINEAR);
     GXSetNumTexGens(3);
     if (fn_1_4030() != 0) {
-        C_MTXLightPerspective(sp104, 41.5f, 0.6f, 0.5f, -0.5f, 0.5f, 0.5f);
+        C_MTXLightPerspective(sp104, 41.5f, HU_WIDE(0.6f), 0.5f, -0.5f, 0.5f, 0.5f);
     }
     else {
-        C_MTXLightPerspective(sp104, 41.5f, 1.2f, 0.5f, -0.5f, 0.5f, 0.5f);
+        C_MTXLightPerspective(sp104, 41.5f, HU_WIDE(1.2f), 0.5f, -0.5f, 0.5f, 0.5f);
     }
     MTXInverse(Hu3DCameraMtx, spD4);
     MTXConcat(spD4, sp134, spD4);

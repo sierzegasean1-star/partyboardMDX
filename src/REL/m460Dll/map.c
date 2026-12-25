@@ -376,7 +376,7 @@ void fn_1_7790(HU3DMODEL *model, Mtx mtx)
     GXInitTexObj(&spC, var_r31->bmpData, 640, 480, 5, GX_CLAMP, GX_CLAMP, 0);
     GXInitTexObjLOD(&spC, GX_LINEAR, GX_LINEAR, 0.0f, 0.0f, 0.0f, 0, 0, GX_ANISO_1);
     GXLoadTexObj(&spC, GX_TEXMAP0);
-    C_MTXLightPerspective(sp2C, 41.5f, 1.2f, 0.5f, -0.5f, 0.5f, 0.5f);
+    C_MTXLightPerspective(sp2C, 41.5f, HU_WIDE(1.2f), 0.5f, -0.5f, 0.5f, 0.5f);
     GXLoadTexMtxImm(sp2C, 0x1E, GX_MTX3x4);
     GXSetNumTexGens(1);
     GXSetTexCoordGen2(GX_TEXCOORD0, GX_TG_MTX3x4, GX_TG_POS, 0x1E, 0, 0x7D);

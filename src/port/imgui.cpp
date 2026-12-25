@@ -1,4 +1,5 @@
 #include "port/imgui.h"
+#include "port/frame_rate.h"
 
 #include <array>
 #include <atomic>
@@ -259,6 +260,16 @@ void frame_limiter()
 }
 
 void frame_limiter_paced(double pace)
+{
+    if (partyboard::frame_rate::recorded()) {
+        partyboard::frame_rate::show(1.0 / 60.0 * pace);
+        g_frameLimiter.Reset();
+        return;
+    }
+    frame_limiter_plain(pace);
+}
+
+void frame_limiter_plain(double pace)
 {
     g_frameLimiter.Sleep(std::chrono::nanoseconds(static_cast<long long>(1e9 / 60.0 * pace)));
 }

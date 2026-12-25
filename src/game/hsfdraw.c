@@ -403,7 +403,7 @@ BOOL ObjCullCheck(HSFDATA *hsf, HSFOBJECT *objPtr, Mtx mtx) {
     }
     fovTan = sind(cameraP->fov * 0.5) / cosd(cameraP->fov * 0.5);
     cameraH = fovTan * z;
-    cameraW = HU_DISP_ASPECT * cameraH;
+    cameraW = HU_WIDE(HU_DISP_ASPECT) * cameraH;
     cameraW = radius + ABS(cameraW);
     cameraH = radius + ABS(cameraH);
     if (ABS(x) < cameraW && ABS(y) < cameraH) {

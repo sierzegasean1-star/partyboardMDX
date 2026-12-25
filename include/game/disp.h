@@ -22,4 +22,12 @@
 #define HU_FB_CENTERYI (HU_FB_HEIGHT/2)
 #define HU_FB_CENTERY (HU_FB_HEIGHTF/2)
 
+#ifdef TARGET_PC
+#include "port/widescreen.h"
+// How far the camera sees to the left and the right on a 16:9 picture
+#define HU_WIDE(aspect) ((aspect)*partyboard_wide())
+#else
+#define HU_WIDE(aspect) (aspect)
+#endif
+
 #endif

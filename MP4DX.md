@@ -20,6 +20,16 @@ in `res/art`, drawn by `tools/art/make_art.py`. Replace the PNG files to change 
 
 The ticket for Party Mode has the picture `res/art/ticket-party.png` on it (`src/port/ticket.cpp`). It is printed onto the paper of the game's own ticket, which is read from the player's disc, with worn ink and creases. Any other picture of that size will do.
 
+## Picture: 16:9 and the refresh rate
+
+Both are in **F1 → Settings → Video**, and both only change what is drawn. Players in an online game can have different ones.
+
+- **Picture Shape** (`src/port/widescreen.cpp`). The game goes on believing in a 640x480 picture. For 16:9 that picture is shown on a wider area, and everything drawn into it is made narrower by the same amount: `CMakeLists.txt` renames `GXSetProjection` to `partyboard_set_projection` in the whole game. Cameras see more on both sides, sprites and texts stay in the 4:3 area in the middle, and sprites that reach from the left edge to the right one still do (`SprFullCheck` in `src/game/sprput.c`). Pictures for textures and shadows keep their shape (`partyboard_set_projection_raw`, `partyboard_camera_raw_set`). Effects that put the screen on something use `HU_WIDE(aspect)`.
+- **Refresh Rate** (`src/port/frame_rate.cpp`). The game calculates 60 steps in a second, and that stays. Above 60 Hz the last step is drawn several times, with everything that moved put between the last two steps. What moved is found in `extern/aurora/lib/gfx/interpolation.cpp` by matching the draws of both steps: matrices and the positions of vertices are blended, and what jumped too far (a new camera, a particle in the place of another) isn't. This shows a movement up to a sixtieth of a second later. If the graphics card is too slow, pictures in between are left out, never steps of the game.
+- The changes to Aurora are in `cmake/aurora.patch`, which CMake applies to the submodule.
+
+`PARTYBOARD_FRAME_RATE_TEST=n` draws n pictures per step, however long that takes.
+
 ## The Lamp Genie as a character
 
 The genie from the Magic Lamp has a place of his own next to the eight characters when a party is set up, for players and for the computer. Nothing of him is in this repository: he is made at run time from the player's own disc.

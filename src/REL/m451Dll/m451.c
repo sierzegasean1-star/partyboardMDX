@@ -261,6 +261,9 @@ void ObjectSetup(void)
     Hu3DCameraViewportSet(1, 0, 0, 320, 240, 0, 1);
     Hu3DCameraViewportSet(2, 0, 0, HU_FB_WIDTH, HU_FB_HEIGHT, 0, 1);
     Hu3DCameraScissorSet(1, 0, 0, 320, 240);
+#ifdef TARGET_PC
+    partyboard_camera_raw_set(1, TRUE); // a picture for a texture
+#endif
     Hu3DCameraScissorSet(2, 0, 0, HU_FB_WIDTH, HU_FB_HEIGHT);
     lbl_1_bss_8 = omAddObjEx(objman, 32730, 0, 0, -1, omOutViewMulti);
     lbl_1_bss_8->work[0] = 2;

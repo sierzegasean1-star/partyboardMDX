@@ -1,4 +1,5 @@
 #include "game/hu3d.h"
+#include "game/disp.h"
 #include "game/object.h"
 #include "game/objsub.h"
 #include "game/sprite.h"
@@ -490,7 +491,7 @@ void fn_1_464C(HU3DMODEL *model, Mtx matrix)
     if (fov <= 0.0f) {
         fov = 45;
     }
-    MTXLightPerspective(proj, fov, 1.2f, 0.5f, -0.5f, 0.5f, 0.5f);
+    MTXLightPerspective(proj, fov, HU_WIDE(1.2f), 0.5f, -0.5f, 0.5f, 0.5f);
     MTXInverse(Hu3DCameraMtx, texMtx);
     MTXConcat(texMtx, Hu3DCameraMtx, texMtx);
     MTXConcat(proj, Hu3DCameraMtx, projCamera);
@@ -554,7 +555,7 @@ void fn_1_4994(HU3DMODEL *model, Mtx matrix)
     if (fov <= 0.0f) {
         fov = 45;
     }
-    MTXLightPerspective(proj, fov, 1.2f, 0.5f, -0.5f, 0.5f, 0.5f);
+    MTXLightPerspective(proj, fov, HU_WIDE(1.2f), 0.5f, -0.5f, 0.5f, 0.5f);
     MTXInverse(Hu3DCameraMtx, texMtx);
     MTXConcat(texMtx, Hu3DCameraMtx, texMtx);
     MTXConcat(proj, Hu3DCameraMtx, projCamera);

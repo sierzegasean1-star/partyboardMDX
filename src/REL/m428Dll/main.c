@@ -2,6 +2,7 @@
 #include "dolphin/gx/GXVert.h"
 #include "ext_math.h"
 #include "game/audio.h"
+#include "game/disp.h"
 #include "game/chrman.h"
 #include "game/gamework_data.h"
 #include "game/hu3d.h"
@@ -824,7 +825,11 @@ void fn_1_2E2C(s32 var_r26)
     Hu3DDrawPreInit();
     GXSetCopyClear(lbl_1_data_E8, 0xFFFFFF);
     C_MTXPerspective(sp1C, Hu3DShadowData.fov, 1.2f, Hu3DShadowData.nnear, Hu3DShadowData.ffar);
+    #ifdef TARGET_PC
+    partyboard_set_projection_raw(sp1C, GX_PERSPECTIVE);
+#else
     GXSetProjection(sp1C, GX_PERSPECTIVE);
+#endif
     if (Hu3DShadowData.size <= 0xF0) {
         GXSetScissor(2, 2, (Hu3DShadowData.size * 2) - 4, (Hu3DShadowData.size * 2) - 4);
         GXSetViewport(0.0f, 0.0f, Hu3DShadowData.size * 2, Hu3DShadowData.size * 2, 0.0f, 1.0f);

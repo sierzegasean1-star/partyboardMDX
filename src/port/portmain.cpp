@@ -26,6 +26,7 @@
 #include <port/main.h>
 #include <port/settings.h>
 #include <port/port_version.h>
+#include <port/widescreen.h>
 
 #include <aurora/dvd.h>
 #include <aurora/lib/logging.hpp>
@@ -394,6 +395,7 @@ static int run(int argc, char* argv[]) {
     PartyBoard_ConfigPath = calculate_config_path();
 
     partyboard::config::LoadFromUserPreferences();
+    partyboard::widescreen::upgrade_settings();
     const bool online = partyboard::net::session_requested();
     if (online) {
         partyboard::net::apply_early_settings();
@@ -411,7 +413,7 @@ static int run(int argc, char* argv[]) {
         config.startFullscreen = partyboard::getSettings().video.enableFullscreen;
         config.windowPosX = -1;
         config.windowPosY = -1;
-        config.windowWidth = HU_FB_WIDTH * 2;
+        config.windowWidth = partyboard::widescreen::window_width();
         config.windowHeight = HU_FB_HEIGHT * 2;
         config.desiredBackend = ResolveDesiredBackend();
         config.logCallback = &aurora_log_callback;
@@ -432,11 +434,7 @@ static int run(int argc, char* argv[]) {
     snprintf(windowTitle, sizeof(windowTitle), "PartyBoard %s", PARTY_BOARD_WC_DESCRIBE);
     VISetWindowTitle(windowTitle);
 
-    if (partyboard::getSettings().video.lockAspectRatio) {
-        AuroraSetViewportPolicy(AURORA_VIEWPORT_FIT);
-    } else {
-        AuroraSetViewportPolicy(AURORA_VIEWPORT_STRETCH);
-    }
+    partyboard::widescreen::apply();
     // prevent board from going black intermittently for a few frames
     AuroraSetDrawsBlocking(true);
     VISetFrameBufferScale(partyboard::getSettings().game.internalResolutionScale.getValue());

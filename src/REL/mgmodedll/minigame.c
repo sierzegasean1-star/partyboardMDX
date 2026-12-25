@@ -62,7 +62,11 @@ void fn_1_26C54(s16 layer)
     GXColor color;
     HU3DCAMERA *camera = &Hu3DCamera[0];
     MTXPerspective(proj, camera->fov, camera->aspect, camera->nnear, camera->ffar);
+#ifdef TARGET_PC
+    partyboard_set_projection_raw(proj, GX_PERSPECTIVE); // covers the picture
+#else
     GXSetProjection(proj, GX_PERSPECTIVE);
+#endif
     GXSetViewport(0, 0, HU_FB_WIDTH, HU_FB_HEIGHT, 0, 1);
     GXSetScissor(0, 0, HU_FB_WIDTH, HU_FB_HEIGHT);
     GXClearVtxDesc();

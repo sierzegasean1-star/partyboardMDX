@@ -235,6 +235,9 @@ void ObjectSetup(void)
     Hu3DCameraViewportSet(8, 0.0f, 242.0f, 318.0f, 238.0f, 0.0f, 1.0f);
     Hu3DCameraViewportSet(0x10, 322.0f, 242.0f, 318.0f, 238.0f, 0.0f, 1.0f);
     Hu3DCameraScissorSet(1, 0, 0, 0x140, 0xF0);
+#ifdef TARGET_PC
+    partyboard_camera_raw_set(1, TRUE); // a picture for a texture
+#endif
     Hu3DCameraScissorSet(2, 0, 0, 0x13E, 0xEE);
     Hu3DCameraScissorSet(4, 0x142, 0, 0x13E, 0xEE);
     Hu3DCameraScissorSet(8, 0, 0xF2, 0x13E, 0xEE);
@@ -350,7 +353,11 @@ void fn_1_1074(void)
 
     var_r31 = &Hu3DCamera[0];
     C_MTXPerspective(sp64, var_r31->fov, var_r31->aspect, var_r31->nnear, var_r31->ffar);
+#ifdef TARGET_PC
+    partyboard_set_projection_raw(sp64, GX_PERSPECTIVE); // covers the picture
+#else
     GXSetProjection(sp64, GX_PERSPECTIVE);
+#endif
     GXSetViewport(0.0f, 0.0f, HU_FB_WIDTHF, HU_FB_HEIGHTF, 0.0f, 1.0f);
     GXSetScissor(0, 0, HU_FB_WIDTH, HU_FB_HEIGHT);
     GXClearVtxDesc();

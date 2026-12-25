@@ -4,6 +4,7 @@
 
 #include "button.hpp"
 #include "port/config.hpp"
+#include "port/widescreen.h"
 #include "port/settings.h"
 #include "ui.hpp"
 
@@ -15,12 +16,12 @@ namespace {
     void applyPresetClassic()
     {
         auto &s = getSettings();
-        s.video.lockAspectRatio.setValue(true);
+        s.video.pictureShape.setValue(static_cast<int>(widescreen::Shape::Standard));
         s.game.enableAchievementToasts.setValue(false);
         s.game.enableControllerToasts.setValue(false);
         s.game.internalResolutionScale.setValue(1);
         s.game.shadowResolutionMultiplier.setValue(1);
-        AuroraSetViewportPolicy(AURORA_VIEWPORT_FIT);
+        widescreen::apply();
     }
 
     void applyPresetPartyBoard()

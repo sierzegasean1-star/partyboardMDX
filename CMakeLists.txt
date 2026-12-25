@@ -173,6 +173,20 @@ elseif (MSVC)
     add_compile_options(/bigobj)
 endif ()
 
+# What this port adds to Aurora: the shape of the picture, and pictures between two frames
+find_package(Git REQUIRED)
+set(AURORA_PATCH ${CMAKE_CURRENT_SOURCE_DIR}/cmake/aurora.patch)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${AURORA_PATCH})
+execute_process(COMMAND ${GIT_EXECUTABLE} apply --check --reverse --ignore-whitespace ${AURORA_PATCH}
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/extern/aurora RESULT_VARIABLE AURORA_UNPATCHED OUTPUT_QUIET ERROR_QUIET)
+if (AURORA_UNPATCHED)
+    execute_process(COMMAND ${GIT_EXECUTABLE} apply --whitespace=nowarn --ignore-whitespace ${AURORA_PATCH}
+            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/extern/aurora RESULT_VARIABLE AURORA_PATCH_FAILED)
+    if (AURORA_PATCH_FAILED)
+        message(FATAL_ERROR "cmake/aurora.patch does not fit extern/aurora. Run: git -C extern/aurora checkout . && git submodule update")
+    endif ()
+endif ()
+
 add_subdirectory(extern/aurora EXCLUDE_FROM_ALL)
 
 # make sure the process only ever contains one SDL instance
@@ -206,7 +220,9 @@ source_group("Port" FILES ${PORT_FILES})
 
 add_library(dol SHARED ${GAME_FILES} ${PORT_FILES} extern/libco/libco.c)
 set_target_properties(dol PROPERTIES C_VISIBILITY_PRESET default CXX_VISIBILITY_PRESET default)
-target_compile_definitions(dol PRIVATE TARGET_PC NON_MATCHING OPTIMIZED_TEXTURE_LOADING BYTESWAPPING TARGET_DOL VERSION=${VERSION})
+# The 16:9 picture: see widescreen.h
+set(WIDESCREEN_DEFINITION GXSetProjection=partyboard_set_projection)
+target_compile_definitions(dol PRIVATE ${WIDESCREEN_DEFINITION} TARGET_PC NON_MATCHING OPTIMIZED_TEXTURE_LOADING BYTESWAPPING TARGET_DOL VERSION=${VERSION})
 target_include_directories(dol PRIVATE include extern extern/aurora/include extern/aurora/include/dolphin ${CMAKE_BINARY_DIR})
 target_link_libraries(dol PUBLIC aurora::core aurora::card aurora::dvd aurora::gx aurora::mtx aurora::os aurora::si aurora::vi aurora::pad musyx absl::flat_hash_map nlohmann_json::nlohmann_json fmt::fmt rmlui_debugger)
 target_link_libraries(dol PRIVATE ixwebsocket LibJuice::LibJuiceStatic mbedcrypto zstd::libzstd)
@@ -282,7 +298,7 @@ foreach (dir ${REL_TARGETS})
             if (dir MATCHES "^w..Dll")
                 target_sources(${dir} PRIVATE src/REL/board_executor.c)
             endif()
-            target_compile_definitions(${dir} PRIVATE TARGET_PC OPTIMIZED_TEXTURE_LOADING BYTESWAPPING NON_MATCHING VERSION=${VERSION})
+            target_compile_definitions(${dir} PRIVATE ${WIDESCREEN_DEFINITION} TARGET_PC OPTIMIZED_TEXTURE_LOADING BYTESWAPPING NON_MATCHING VERSION=${VERSION})
             target_include_directories(${dir} PRIVATE include extern extern/aurora/include extern/aurora/include/dolphin)
             if (MSVC)
                 set_target_properties(${dir} PROPERTIES LINK_FLAGS "/EXPORT:ObjectSetup")

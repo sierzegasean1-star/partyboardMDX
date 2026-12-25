@@ -106,6 +106,8 @@ set(PORT_FILES
         src/port/genie_props.cpp
         src/port/hsf_picture.cpp
         src/port/ticket.cpp
+        src/port/widescreen.cpp
+        src/port/frame_rate.cpp
         src/port/mods.cpp
         src/port/msm.c
         src/port/net/check.cpp
