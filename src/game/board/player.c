@@ -1,5 +1,6 @@
 #ifdef TARGET_PC
 #include "port/genie.h"
+#include "port/n64.h"
 #endif
 #include "port/mods.h"
 
@@ -309,6 +310,7 @@ void BoardPlayerModelInit(void)
         GWPlayer[var_r31].character = temp_r29;
 #ifdef TARGET_PC
         GWPlayer[var_r31].genie = partyboard_genie_is(temp_r29);
+        GWPlayer[var_r31].skin = partyboard_skin_is(temp_r29);
 #endif
         GWPlayerCfg[var_r31].character = temp_r29;
 

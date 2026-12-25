@@ -1,4 +1,6 @@
 #include "port/genie.h"
+#include "port/n64.h"
+#include "string.h"
 #include "game/board/main.h"
 #include "REL/mentDll.h"
 #include "ext_math.h"
@@ -810,12 +812,17 @@ void fn_1_85C8(void)
                 SLLoadBoard();
 #ifdef TARGET_PC
                 // Only here: the file select loads every party too, to tell about it
+                u8 skins = 0;
                 partyboard_genie_slot_set(GENIE_SLOT_NONE);
                 for (var_r30 = 0; var_r30 < 4; var_r30++) {
                     if (GWPlayer[var_r30].genie) {
                         partyboard_genie_slot_set(GWPlayer[var_r30].character);
                     }
+                    if (GWPlayer[var_r30].skin) {
+                        skins |= 1 << GWPlayer[var_r30].character;
+                    }
                 }
+                partyboard_skins_set(skins);
                 var_r30 = 0;
 #endif
                 HuDataDirClose(DATADIR_MENT);
@@ -1029,7 +1036,11 @@ s32 fn_1_8FB8(void)
     fn_1_5818(lbl_1_bss_33AC[var_r29].unk_00, 1, 4, 0xF, 1);
     fn_1_1968(var_r27, 0x1A0009, -1, -1);
     fn_1_5818(lbl_1_bss_33AC[var_r29].unk_00, 1, 1, 0xF, 1);
+#ifdef TARGET_PC
+    fn_1_2154(N64_MESS_SELECT);
+#else
     fn_1_2154(0x1A0020);
+#endif
     for (var_r31 = 0; var_r31 < 4; var_r31++) {
         if (lbl_1_bss_3114[var_r31].unk_60 == 0) {
             lbl_1_bss_3114[var_r31].unk_04 = (MentDllUnkFunc)fn_1_15CB4;
@@ -1124,7 +1135,11 @@ s32 fn_1_92CC(void)
     }
     while (1) {
         fn_1_4D8();
+#ifdef TARGET_PC
+        fn_1_2154(N64_MESS_SELECT);
+#else
         fn_1_2154(0x1A0020);
+#endif
         for (var_r31 = 0; var_r31 < 4; var_r31++) {
             if ((lbl_1_bss_3114[var_r31].unk_60 != 0) && (lbl_1_bss_3114[var_r31].unk_70[0] == 0)) {
                 var_r30 = var_r31;
@@ -3831,6 +3846,66 @@ static s32 CellMove(MentDllUnkBss3114Struct *player, s32 dx, s32 dy, BOOL decide
     return player->unk_68;
 }
 
+// The looks from Mario Party 3: X changes the one of the character under the cursor, and with it the pictures of that
+// character here and in the following screens
+static ANIMDATA *skinAnim[8][3][2];
+
+static void SkinPicturesSet(s32 charNo)
+{
+    static const struct {
+        s16 grp, member, anim;
+    } place[] = { { 0, 0, 0 }, { 1, 0, 1 }, { 2, 7, 1 }, { 2, 0x1F, 1 }, { 2, 0x37, 2 } };
+    static const s32 file[] = { DATA_MAKE_NUM(DATADIR_MENT, 0x1A), DATA_MAKE_NUM(DATADIR_MENT, 0x31), DATA_MAKE_NUM(DATADIR_MENT, 0x4E) };
+    const BOOL old = partyboard_skin_is(charNo);
+    s32 i;
+
+    for (i = 0; i < 5; i++) {
+        s16 grp = place[i].grp == 0 ? lbl_1_bss_35BC[0].unk_30 : place[i].grp == 1 ? lbl_1_bss_35BC[0].unk_34 : lbl_1_bss_35BC[0].unk_3C;
+        ANIMDATA **anim = skinAnim[charNo][place[i].anim];
+        HUSPRITE *sprite;
+        if (place[i].grp != 0 && lbl_1_bss_A8[0] != 0) {
+            continue; // those screens are only in Party Mode
+        }
+        sprite = &HuSprData[HuSprGrpData[grp].members[place[i].member + charNo]];
+        if (anim[old] == NULL) {
+            anim[old] = HuSprAnimReadFile(file[place[i].anim] + charNo); // the one of the look he has now
+            HuSprAnimLock(anim[old]);
+        }
+        sprite->data = anim[old];
+    }
+}
+
+static void SkinToggle(s32 cell)
+{
+    if (cell == GENIE_CELL) {
+        HuAudFXPlay(4); // he wasn't there yet
+        return;
+    }
+    partyboard_skin_toggle(cell);
+    SkinPicturesSet(cell);
+    HuAudFXPlay(2);
+}
+
+// Only those who play keep it
+static void SkinsChosen(void)
+{
+    u8 mask = 0;
+    s32 i;
+
+    for (i = 0; i < 4; i++) {
+        if (lbl_1_bss_3114[i].unk_68 != GENIE_CELL) {
+            mask |= 1 << lbl_1_bss_3114[i].unk_68;
+        }
+    }
+    mask = partyboard_skins() & ~mask;
+    for (i = 0; i < 8; i++) {
+        if (mask & 1 << i) {
+            partyboard_skin_toggle(i);
+            SkinPicturesSet(i);
+        }
+    }
+}
+
 // Once all four are chosen the genie takes somebody's place, and with it that one's two small pictures in the
 // following screens
 static BOOL genieSpritesF;
@@ -3867,6 +3942,7 @@ static void GenieChosen(void)
     s16 charNo[4];
     s32 i;
 
+    SkinsChosen();
     for (i = 0; i < 4; i++) {
         charNo[i] = lbl_1_bss_3114[i].unk_68;
     }
@@ -4039,6 +4115,8 @@ void fn_1_151B8(MentDllUnkBss35BCStruct *arg0, s32 arg1, s32 arg2, s32 arg3)
     ANIMDATA *var_r22;
 
 #ifdef TARGET_PC
+    memset(skinAnim, 0, sizeof(skinAnim));
+    partyboard_skins_set(0);
     var_r30 = HuSprGrpCreate(0x37);
 #else
     var_r30 = HuSprGrpCreate(0x35);
@@ -4182,6 +4260,11 @@ void fn_1_15CB4(omObjData *arg0, MentDllUnkBss3114Struct *arg1)
     var_r24 = var_r30;
     var_r29 = arg1->unk_68 / 4;
     var_r23 = var_r29;
+#ifdef TARGET_PC
+    if ((HuPadBtnDown[arg1->unk_6C] & (PAD_BUTTON_X | PAD_BUTTON_A)) == PAD_BUTTON_X) {
+        SkinToggle(arg1->unk_68);
+    }
+#endif
     if (arg1->unk_70[0] == 0) {
         if ((HuPadBtnDown[arg1->unk_6C] & PAD_BUTTON_A) != 0) {
             arg1->unk_70[0] = 1;
@@ -4409,6 +4492,11 @@ void fn_1_16B68(omObjData *arg0, MentDllUnkBss3114Struct *arg1)
     var_r23 = var_r30 = arg1->unk_68 % 4;
     var_r29 = arg1->unk_68 / 4;
     var_r22 = var_r29;
+#ifdef TARGET_PC
+    if ((HuPadBtnDown[lbl_1_bss_3114->unk_6C] & (PAD_BUTTON_X | PAD_BUTTON_A)) == PAD_BUTTON_X) {
+        SkinToggle(arg1->unk_68);
+    }
+#endif
     if (arg1->unk_70[0] == 0) {
         if ((HuPadBtnDown[lbl_1_bss_3114->unk_6C] & PAD_BUTTON_A) != 0) {
             arg1->unk_70[0] = 1;

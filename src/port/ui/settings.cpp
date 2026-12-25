@@ -10,6 +10,7 @@
 #include "port/mods.h"
 #include "../imgui/ImGuiEngine.hpp"
 #include "../file_select.hpp"
+#include "../n64/library.hpp"
 #include "graphics_tuner.hpp"
 #include "menu_bar.hpp"
 #include "number_button.hpp"
@@ -24,6 +25,7 @@
 #include <algorithm>
 #include <fmt/format.h>
 #include <aurora/aurora.h>
+#include <aurora/lib/window.hpp>
 #include <game/disp.h>
 #include <gx/GXAurora.h>
 #include <vi.h>
@@ -309,6 +311,22 @@ namespace {
                 pane.clear();
                 pane.add_text(helpText);
             });
+    }
+
+    std::string sN64Error; // why the last chosen file can't be used
+
+    void n64_file_chosen(void *, const char *path, const char *)
+    {
+        if (path != nullptr) {
+            std::string error;
+            sN64Error = n64::choose_rom(path, error) != 0 ? "" : error;
+        }
+    }
+
+    void open_n64_picker()
+    {
+        static constexpr SDL_DialogFileFilter filters[] = { { "Nintendo 64 ROM", "z64;n64;v64" }, { "All files", "*" } };
+        ShowFileSelect(&n64_file_chosen, nullptr, aurora::window::get_sdl_window(), filters, 2, nullptr, false);
     }
 
 } // namespace
@@ -746,6 +764,54 @@ SettingsWindow::SettingsWindow(bool prelaunch)
             pane.clear();
             pane.add_text("Goes back to Mario Party 4 DX as it was made.");
         });
+    });
+
+    add_tab("N64", [this](Rml::Element *content) {
+        auto &leftPane = add_child<Pane>(content, Pane::Type::Controlled);
+        auto &rightPane = add_child<Pane>(content, Pane::Type::Uncontrolled);
+
+        leftPane.add_section("Nintendo 64 Games");
+        for (int game = 1; game <= 3; ++game) {
+            leftPane.register_control(leftPane
+                                          .add_select_button({
+                                              .key = n64::game_name(game),
+                                              .getValue =
+                                                  [game] {
+                                                      const auto path = n64::rom_path(game);
+                                                      if (path.empty()) {
+                                                          return Rml::String { "Not found" };
+                                                      }
+                                                      return Rml::String { n64::rom(game) != nullptr ? "Ready" : "Can't be used" };
+                                                  },
+                                          })
+                                          .on_pressed([] { open_n64_picker(); }),
+                rightPane, [game](Pane &pane) {
+                    pane.clear();
+                    const auto path = n64::rom_path(game);
+                    if (!path.empty()) {
+                        pane.add_text(path);
+                    }
+                    else {
+                        pane.add_text("Press to choose your file (.z64, .n64 or .v64).");
+                    }
+                    if (!sN64Error.empty()) {
+                        pane.add_text(sN64Error);
+                    }
+                    pane.add_rml("<br/>Party Board looks for your own ROM files of the North American games by itself: next to the disc image, next to the "
+                                 "program, and in folders called n64 or roms there."
+                                 "<br/><br/>Mario Party 3 has the Nintendo 64 looks of the characters. Press X on the character select screen to change "
+                                 "the look of the character under your cursor."
+                                 "<br/><br/>Each game has its own boards for the Legacy Boards, which are left of the board select.");
+                });
+        }
+        leftPane.register_control(leftPane.add_button("Look Again").on_pressed([] {
+            sN64Error.clear();
+            n64::find_roms();
+        }),
+            rightPane, [](Pane &pane) {
+                pane.clear();
+                pane.add_text("Looks for the files once more.");
+            });
     });
 
     add_tab("Multiplayer", [this](Rml::Element *content) {

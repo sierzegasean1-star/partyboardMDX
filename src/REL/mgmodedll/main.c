@@ -1,5 +1,7 @@
 #include "REL/mgmodedll.h"
 #include "port/genie.h"
+#include "port/n64.h"
+#include "string.h"
 #include "game/audio.h"
 #include "game/wipe.h"
 
@@ -180,6 +182,57 @@ static s32 CellMove(StructBss8_24 *player, s32 dx, s32 dy, BOOL decided)
     return player->unk68;
 }
 
+// The looks from Mario Party 3: X changes the one of the character under the cursor, and with it his two pictures
+static ANIMDATA *skinAnim[8][2][2];
+
+static void SkinPicturesSet(s32 charNo)
+{
+    static const s16 member[] = { 0, 57 };
+    static const s32 file[] = { DATA_MAKE_NUM(DATADIR_MGMODE, 103), DATA_MAKE_NUM(DATADIR_MGMODE, 126) };
+    const BOOL old = partyboard_skin_is(charNo);
+    s32 i;
+
+    for (i = 0; i < 2; i++) {
+        ANIMDATA **anim = skinAnim[charNo][i];
+        if (anim[old] == NULL) {
+            anim[old] = HuSprAnimReadFile(file[i] + charNo); // the one of the look he has now
+            HuSprAnimLock(anim[old]);
+        }
+        HuSprData[HuSprGrpData[lbl_1_bss_2050.unk30].members[member[i] + charNo]].data = anim[old];
+    }
+}
+
+static void SkinToggle(s32 cell)
+{
+    if (cell == GENIE_CELL) {
+        HuAudFXPlay(4); // he wasn't there yet
+        return;
+    }
+    partyboard_skin_toggle(cell);
+    SkinPicturesSet(cell);
+    HuAudFXPlay(2);
+}
+
+// Only those who play keep it
+static void SkinsChosen(void)
+{
+    u8 mask = 0;
+    s32 i;
+
+    for (i = 0; i < 4; i++) {
+        if (lbl_1_bss_1E10[i].unk68 != GENIE_CELL) {
+            mask |= 1 << lbl_1_bss_1E10[i].unk68;
+        }
+    }
+    mask = partyboard_skins() & ~mask;
+    for (i = 0; i < 8; i++) {
+        if (mask & 1 << i) {
+            partyboard_skin_toggle(i);
+            SkinPicturesSet(i);
+        }
+    }
+}
+
 // Once all four are chosen the genie takes somebody's place, and with it that one's small picture
 static void GenieSpriteSet(s16 slot, BOOL genie)
 {
@@ -204,6 +257,7 @@ static void GenieChosen(void)
     s16 charNo[4];
     s32 i;
 
+    SkinsChosen();
     for (i = 0; i < 4; i++) {
         charNo[i] = lbl_1_bss_1E10[i].unk68;
     }
@@ -954,6 +1008,7 @@ void fn_1_1C09C(StructBss2050 *arg0, s32 arg1, s32 arg2, s32 arg3)
 
 #ifdef TARGET_PC
     genieSpriteF = FALSE;
+    memset(skinAnim, 0, sizeof(skinAnim));
     var_r29 = arg0->unk30 = HuSprGrpCreate(88);
 #else
     var_r29 = arg0->unk30 = HuSprGrpCreate(86);
@@ -1122,6 +1177,11 @@ void fn_1_1CEB0(omObjData *arg0, StructBss8_24 *arg1)
     var_r26 = 0;
     temp_r24 = var_r30 = arg1->unk68 % 4;
     temp_r23 = var_r29 = arg1->unk68 / 4;
+#ifdef TARGET_PC
+    if ((HuPadBtnDown[arg1->unk6C] & (PAD_BUTTON_X | PAD_BUTTON_A)) == PAD_BUTTON_X) {
+        SkinToggle(arg1->unk68);
+    }
+#endif
     if (arg1->unk70[0] == 0) {
         if (HuPadBtnDown[arg1->unk6C] & 0x100) {
             arg1->unk70[0] = 1;
@@ -1348,6 +1408,11 @@ void fn_1_1DD74(s32 arg0, StructBss8_24 *arg1)
     sp8 = arg1->unk64;
     temp_r23 = var_r30 = arg1->unk68 % 4;
     temp_r22 = var_r29 = arg1->unk68 / 4;
+#ifdef TARGET_PC
+    if ((HuPadBtnDown[lbl_1_bss_1E10->unk6C] & (PAD_BUTTON_X | PAD_BUTTON_A)) == PAD_BUTTON_X) {
+        SkinToggle(arg1->unk68);
+    }
+#endif
     if (arg1->unk70[0] == 0) {
         if (HuPadBtnDown[lbl_1_bss_1E10->unk6C] & 0x100) {
             arg1->unk70[0] = 1;
@@ -1979,7 +2044,11 @@ s32 fn_1_211B4(void)
     fn_1_25EC8(lbl_1_bss_3C4->unkC, lbl_1_bss_3C4->unk18, 0xF, 1);
     fn_1_25838(var_r28, MAKE_MESSID(26, 9), -1, -1);
     fn_1_25EC8(lbl_1_bss_3C4->unkC, lbl_1_bss_3C4->unk10, 0xF, 1);
+#ifdef TARGET_PC
+    fn_1_25CA8(N64_MESS_SELECT);
+#else
     fn_1_25CA8(MAKE_MESSID(26, 32));
+#endif
     for (i = 0; i < 4; i++) {
         if (lbl_1_bss_1E10[i].unk60 == 0) {
             lbl_1_bss_1E10[i].unk4 = (void *)fn_1_1CEB0;
@@ -2070,7 +2139,11 @@ s32 fn_1_214A4(void)
             fn_1_25EC8(lbl_1_bss_3C4->unkC, lbl_1_bss_3C4->unk10, 0xF, 1);
         }
         var_r23 = -999;
+#ifdef TARGET_PC
+        fn_1_25CA8(N64_MESS_SELECT);
+#else
         fn_1_25CA8(MAKE_MESSID(26, 32));
+#endif
         for (i = 0; i < 4; i++) {
             if (lbl_1_bss_1E10[i].unk60 != 0 && lbl_1_bss_1E10[i].unk70[0] == 0) {
                 var_r30 = i;

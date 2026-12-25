@@ -129,6 +129,13 @@ struct UserSettings {
         ConfigVar<std::string> playerName;
         ConfigVar<std::string> server;
     } online;
+
+    struct {
+        // The player's own files of Mario Party 1, 2 and 3
+        ConfigVar<std::string> rom1;
+        ConfigVar<std::string> rom2;
+        ConfigVar<std::string> rom3;
+    } n64;
 };
 
 UserSettings& getSettings();

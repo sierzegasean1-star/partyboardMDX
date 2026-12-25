@@ -105,6 +105,13 @@ set(PORT_FILES
         src/port/genie_art.cpp
         src/port/genie_props.cpp
         src/port/hsf_picture.cpp
+        src/port/hsf_build.cpp
+        src/port/n64/form.cpp
+        src/port/n64/library.cpp
+        src/port/n64/mips.cpp
+        src/port/n64/rom.cpp
+        src/port/n64/skin_model.cpp
+        src/port/n64/skins.cpp
         src/port/ticket.cpp
         src/port/widescreen.cpp
         src/port/frame_rate.cpp

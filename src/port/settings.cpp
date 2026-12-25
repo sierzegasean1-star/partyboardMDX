@@ -78,6 +78,12 @@ UserSettings g_userSettings = {
     .online = {
         .playerName {"online.playerName", ""},
         .server {"online.server", ""},
+    },
+
+    .n64 = {
+        .rom1 {"n64.marioParty1", ""},
+        .rom2 {"n64.marioParty2", ""},
+        .rom3 {"n64.marioParty3", ""},
     }
 };
 
@@ -135,6 +141,10 @@ void registerSettings() {
 
     Register(g_userSettings.online.playerName);
     Register(g_userSettings.online.server);
+
+    Register(g_userSettings.n64.rom1);
+    Register(g_userSettings.n64.rom2);
+    Register(g_userSettings.n64.rom3);
 
     mods::register_settings();
 }

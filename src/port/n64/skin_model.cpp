@@ -1,0 +1,491 @@
+// A character's look from Mario Party 3 on this game's skeleton.
+//
+// The old models are made of stiff pieces that hang on each other: body, head, upper arms, forearms with fists,
+// thighs, shins and shoes. All of them stand straight when nothing turns them, with their arms hanging down. The new
+// skeletons stand the same way, but with their arms out to the sides. So every piece is put onto its bone, turned the
+// way the bone points and stretched to its length.
+#include "skin_model.hpp"
+
+#include "../hsf_build.hpp"
+#include "form.hpp"
+
+#include <algorithm>
+
+namespace partyboard::n64 {
+
+namespace {
+
+using namespace partyboard::hsf;
+
+enum Role { NONE, TORSO, HEAD, TAIL, SKIRT, TIE1, TIE2, ARM, FOREARM, THIGH, SHIN, FOOT };
+
+struct Look {
+    uint32_t directory, file;
+    // the pieces' numbers in the old file, right side first
+    int head, arm[2], forearm[2], thigh[2], shin[2], foot[2];
+    int tail, skirt, tie[2];
+    double fist; // how long forearm and fist are, next to the distance from the elbow to the wrist
+    double wide; // how wide the body stays
+};
+constexpr Look kLooks[8] = {
+    { 2, 160, 1, { 4, 5 }, { 10, 7 }, { 2, 3 }, { 20, 15 }, { 22, 17 }, -1, -1, { -1, -1 }, 2.75, 0.84 }, // Mario
+    { 3, 160, 1, { 4, 5 }, { 10, 7 }, { 2, 3 }, { 20, 15 }, { 22, 17 }, -1, -1, { -1, -1 }, 2.5, 0.88 }, // Luigi
+    { 7, 160, 1, { 2, 3 }, { 22, 19 }, { 4, 5 }, { 14, 9 }, { 16, 11 }, -1, 6, { -1, -1 }, 1.75, 1.0 }, // Peach
+    { 4, 160, 2, { 3, 4 }, { 21, 18 }, { 5, 6 }, { 13, 8 }, { 15, 10 }, 1, -1, { -1, -1 }, 4.4, 1.0 }, // Yoshi
+    { 5, 160, 1, { 5, 4 }, { 7, 12 }, { 3, 2 }, { 15, 20 }, { 17, 22 }, -1, -1, { -1, -1 }, 2.4, 0.9 }, // Wario
+    { 6, 160, 1, { 3, 4 }, { 21, 18 }, { 5, 6 }, { 13, 8 }, { 15, 10 }, -1, -1, { 2, 26 }, 2.4, 0.95 }, // Donkey Kong
+    { 9, 0, 1, { 2, 3 }, { 22, 19 }, { 4, 5 }, { 14, 9 }, { 16, 11 }, -1, 6, { -1, -1 }, 1.75, 1.0 }, // Daisy
+    { 8, 160, 1, { 4, 5 }, { 10, 7 }, { 2, 3 }, { 20, 15 }, { 22, 17 }, -1, -1, { -1, -1 }, 2.2, 0.9 }, // Waluigi
+};
+
+double length(const Vec3 &v) { return std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z); }
+Vec3 minus(const Vec3 &a, const Vec3 &b) { return { a.x - b.x, a.y - b.y, a.z - b.z }; }
+double smooth(double lo, double hi, double v)
+{
+    v = std::clamp((v - lo) / (hi - lo), 0.0, 1.0);
+    return v * v * (3 - 2 * v);
+}
+
+// Turns a into b, both of length 1
+Mat turn(const Vec3 &a, const Vec3 &b)
+{
+    const Vec3 v = { a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x };
+    const double c = a.x * b.x + a.y * b.y + a.z * b.z, k = 1 / (1 + std::max(c, -0.999));
+    return { { { v.x * v.x * k + c, v.x * v.y * k - v.z, v.x * v.z * k + v.y, 0 }, { v.y * v.x * k + v.z, v.y * v.y * k + c, v.y * v.z * k - v.x, 0 },
+        { v.z * v.x * k - v.y, v.z * v.y * k + v.x, v.z * v.z * k + c, 0 } } };
+}
+
+struct Bones {
+    int hip, body, head, arm1[2], arm2[2], hand[2], leg1[2], leg2[2], shoe[2], tail, skirt[3], tie[2];
+    bool ok = false;
+
+    explicit Bones(const Model &c)
+    {
+        hip = c.find({ "ske_hip", "ske_body" });
+        body = c.find({ "ske_body", "ske_body1" });
+        head = c.find({ "ske_head" });
+        arm1[0] = c.find({ "ske_r_arm1" }); arm1[1] = c.find({ "ske_l_arm1" });
+        arm2[0] = c.find({ "ske_r_arm2" }); arm2[1] = c.find({ "ske_l_arm2" });
+        hand[0] = c.find({ "ske_r_hand" }); hand[1] = c.find({ "ske_l_hand" });
+        leg1[0] = c.find({ "ske_r_leg1", "ske_r_foot1" }); leg1[1] = c.find({ "ske_l_leg1", "ske_l_foot1" });
+        leg2[0] = c.find({ "ske_r_leg2", "ske_r_foot2" }); leg2[1] = c.find({ "ske_l_leg2", "ske_l_foot2" });
+        shoe[0] = c.find({ "ske_r_shoe1", "ske_r_reg1" }); shoe[1] = c.find({ "ske_l_shoe1", "ske_l_reg1" });
+        ok = true;
+        for (int i : { hip, body, head, arm1[0], arm1[1], arm2[0], arm2[1], hand[0], hand[1], leg1[0], leg1[1], leg2[0], leg2[1], shoe[0], shoe[1] }) {
+            if (i < 0) ok = false;
+        }
+        const auto or_else = [](int i, int other) { return i >= 0 ? i : other; };
+        tail = or_else(c.find({ "ske_tail1" }), hip);
+        skirt[0] = or_else(c.find({ "skirt1" }), hip);
+        skirt[1] = or_else(c.find({ "skirt2" }), skirt[0]);
+        skirt[2] = or_else(c.find({ "skirt3" }), skirt[1]);
+        tie[0] = or_else(c.find({ "ske_tie1" }), body);
+        tie[1] = or_else(c.find({ "ske_tie2" }), tie[0]);
+    }
+};
+
+// The pieces as they stand when nothing is turned
+struct Piece {
+    Role role = NONE;
+    int side = 0;
+    Vec3 at, scale;
+    int up = -1; // the piece it hangs on
+};
+struct Pieces {
+    const Form &form;
+    std::vector<Piece> of; // for every node
+
+    Pieces(const Form &f, const Look &look)
+        : form(f)
+        , of(f.nodes.size())
+    {
+        of[0].role = TORSO;
+        walk(0, { 0, 0, 0 }, { 1, 1, 1 }, -1, TORSO, 0, look, 0);
+    }
+    void walk(int i, const Vec3 &at, const Vec3 &scale, int up, Role role, int side, const Look &look, int depth)
+    {
+        const Form::Node &n = form.nodes[i];
+        const auto two = [&](const int (&id)[2], Role r) {
+            for (int s = 0; s < 2; s++) {
+                if (n.group && n.id == id[s]) {
+                    role = r;
+                    side = s;
+                }
+            }
+        };
+        two(look.arm, ARM);
+        two(look.forearm, FOREARM);
+        two(look.thigh, THIGH);
+        two(look.shin, SHIN);
+        two(look.foot, FOOT);
+        if (n.group) {
+            if (n.id == look.head) role = HEAD;
+            if (n.id == look.tail) role = TAIL;
+            if (n.id == look.skirt) role = SKIRT;
+            if (n.id == look.tie[0]) role = TIE1;
+            if (n.id == look.tie[1]) role = TIE2;
+        }
+        Piece &p = of[i];
+        p.role = role;
+        p.side = side;
+        p.up = up;
+        p.at = { at.x + scale.x * n.place[0], at.y + scale.y * n.place[1], at.z + scale.z * n.place[2] };
+        p.scale = { scale.x * n.place[6], scale.y * n.place[7], scale.z * n.place[8] };
+        if (depth > 16) return;
+        for (int c : n.children) walk(c, p.at, p.scale, i, role, side, look, depth + 1);
+    }
+    // The joint that begins a role
+    int joint(Role role, int side = 0) const
+    {
+        for (size_t i = 0; i < of.size(); i++) {
+            if (of[i].role == role && of[i].side == side && form.nodes[i].group && (of[i].up < 0 || of[of[i].up].role != role || of[of[i].up].side != side)) return (int)i;
+        }
+        return -1;
+    }
+    // Where its vertices are, before anything is moved
+    Vec3 place(int node, int vertex) const
+    {
+        const Piece &p = of[node];
+        const float *v = form.vertices[vertex].p;
+        return { p.at.x + p.scale.x * v[0], p.at.y + p.scale.y * v[1], p.at.z + p.scale.z * v[2] };
+    }
+};
+
+struct Move { // a piece onto its bone
+    Vec3 from, to;
+    Mat m = identity();
+    Vec3 apply(const Vec3 &p) const
+    {
+        const Vec3 q = hsf::apply(m, minus(p, from), 0);
+        return { q.x + to.x, q.y + to.y, q.z + to.z };
+    }
+};
+
+Vec3 normal(const Mat &m, const Vec3 &n)
+{
+    const Mat i = inverse(m);
+    Vec3 r = { i.m[0][0] * n.x + i.m[1][0] * n.y + i.m[2][0] * n.z, i.m[0][1] * n.x + i.m[1][1] * n.y + i.m[2][1] * n.z,
+        i.m[0][2] * n.x + i.m[1][2] * n.y + i.m[2][2] * n.z };
+    const double l = length(r);
+    return l > 1e-9 && l < 1e9 ? Vec3 { r.x / l, r.y / l, r.z / l } : Vec3 { 0, 1, 0 };
+}
+
+// The materials and pictures of the old model, as a model file with nothing else in it
+Bytes paint(const Form &form, const std::vector<std::array<int, 4>> &materials)
+{
+    Bytes head[SECTIONS], data[SECTIONS];
+    Bytes &strings = head[STRING];
+    strings = { 'n', '6', '4', 0 };
+    for (const Form::Image &im : form.images) {
+        const int w = (im.width + 3) & ~3, h = (im.height + 3) & ~3;
+        while (data[BITMAP].size() % 32) data[BITMAP].push_back(0);
+        const size_t at = data[BITMAP].size(), e = head[BITMAP].size();
+        data[BITMAP].resize(at + (size_t)w * h * 4);
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                const uint8_t *q = &im.rgba[4 * ((size_t)std::min(y, im.height - 1) * im.width + std::min(x, im.width - 1))];
+                uint8_t *o = &data[BITMAP][at + 64 * ((size_t)(y / 4) * (w / 4) + x / 4)];
+                const int i = y % 4 * 4 + x % 4;
+                o[2 * i] = 255; o[2 * i + 1] = q[0]; o[2 * i + 32] = q[1]; o[2 * i + 33] = q[2];
+            }
+        }
+        head[BITMAP].resize(e + 32);
+        uint8_t *b = &head[BITMAP][e];
+        b[8] = 6; // RGBA8
+        b[9] = 32;
+        wr16(b + 10, (uint32_t)w);
+        wr16(b + 12, (uint32_t)h);
+        wr32(b + 20, 0xFFFFFFFF);
+        wr32(b + 28, (uint32_t)at);
+
+        const size_t a = head[ATTRIBUTE].size();
+        head[ATTRIBUTE].resize(a + kEntry[ATTRIBUTE]);
+        uint8_t *t = &head[ATTRIBUTE][a];
+        wr32(t, 0xFFFFFFFF);
+        wr32(t + 8, 0x200);
+        for (int k : { 3, 8, 9, 10, 11, 14, 15, 22, 23, 24 }) wrf(t + 4 * k, 1);
+        wr32(t + 16, 1);
+        wr32(t + 4 * 27, 1);
+        wr32(t + 4 * 28, 0x4F);
+        wr32(t + 4 * 30, 1);
+        wr32(t + 4 * 32, (uint32_t)(e / 32));
+    }
+    for (const auto &m : materials) {
+        const size_t e = head[MATERIAL].size();
+        head[MATERIAL].resize(e + 60);
+        uint8_t *q = &head[MATERIAL][e];
+        q[10] = 1; // lit
+        for (int k = 0; k < 3; k++) {
+            q[11 + k] = (uint8_t)(m[k] / 2);
+            q[14 + k] = q[17 + k] = (uint8_t)m[k];
+        }
+        wrf(q + 20, 50);
+        wrf(q + 44, 1);
+        wr32(q + 52, m[3] >= 0 ? 1 : 0);
+        wr32(q + 56, (uint32_t)(head[SYMBOL].size() / 4));
+        if (m[3] >= 0) put32(head[SYMBOL], (uint32_t)m[3]);
+    }
+    if (head[SYMBOL].empty()) put32(head[SYMBOL], 0);
+    Bytes out(176);
+    memcpy(out.data(), "HSFV037", 8);
+    for (int s = 0; s < SECTIONS; s++) {
+        while (out.size() % 32) out.push_back(0);
+        wr32(&out[8 + 8 * s], (uint32_t)out.size());
+        wr32(&out[12 + 8 * s], kEntry[s] ? (uint32_t)(head[s].size() / kEntry[s]) : 0);
+        put(out, head[s]);
+        put(out, data[s]);
+    }
+    return out;
+}
+
+} // namespace
+
+bool skin_build(const Rom &mp3, int charNo, const uint8_t *base, size_t baseSize, n64::Bytes &out)
+{
+    if (mp3.game() != 3 || charNo < 0 || charNo >= 8) return false;
+    const Look &look = kLooks[charNo];
+    Form form;
+    Model c;
+    if (!form.load(mp3.file(look.directory, look.file)) || !c.load(base, baseSize)) return false;
+    const Bones bone(c);
+    const int root = root_joint(c);
+    if (!bone.ok || root < 0) return false;
+    const Pieces old(form, look);
+    const auto joint = [&](Role r, int s = 0) {
+        const int j = old.joint(r, s);
+        return j < 0 ? Vec3 {} : old.of[j].at;
+    };
+    for (Role r : { ARM, FOREARM, THIGH, SHIN, FOOT }) {
+        if (old.joint(r, 0) < 0 || old.joint(r, 1) < 0) return false;
+    }
+    if (old.joint(HEAD) < 0) return false;
+
+    // How the old one stands: his soles, and how much smaller he is
+    double sole = 1e9;
+    for (size_t i = 0; i < old.of.size(); i++) {
+        if (old.of[i].role != FOOT || form.nodes[i].group) continue;
+        for (int f = 0; f < form.nodes[i].faces; f++) {
+            const Form::Face &face = form.faces[form.nodes[i].firstFace + f];
+            for (int k = 0; k < face.count; k++) sole = std::min(sole, old.place((int)i, face.corner[k].vertex).y);
+        }
+    }
+    const Vec3 oldHead = joint(HEAD), newHead = c.at(bone.head);
+    const double size = newHead.y / (oldHead.y - sole);
+
+    Move move[2][12];
+    double wrist[2]; // along the arm
+    for (int s = 0; s < 2; s++) {
+        const double side = s ? 1 : -1;
+        const Vec3 down = { 0, -1, 0 };
+        const auto limb = [&](Role r, const Vec3 &from, const Vec3 &oldEnd, const Vec3 &to, const Vec3 &newEnd, bool arm) {
+            Move &m = move[s][r];
+            m.from = from;
+            m.to = to;
+            Vec3 a = minus(oldEnd, from), b = minus(newEnd, to);
+            const double la = std::max(length(a), 0.01), lb = std::max(length(b), 0.01), k = lb / (la * size);
+            a = { a.x / la, a.y / la, a.z / la };
+            b = { b.x / lb, b.y / lb, b.z / lb };
+            Mat t = identity();
+            if (arm) { // hanging down with the thumb in front -> to the side with the thumb in front
+                t.m[0][0] = t.m[1][1] = t.m[0][1] = t.m[1][0] = 0;
+                t.m[0][1] = -side;
+                t.m[1][0] = side;
+            }
+            const Vec3 ta = hsf::apply(t, a, 0);
+            t = mul(turn(ta, b), t);
+            Mat stretch = identity();
+            const double v[3] = { a.x, a.y, a.z };
+            for (int i = 0; i < 3; i++) {
+                for (int j = 0; j < 3; j++) stretch.m[i][j] = size * ((i == j) + (k - 1) * v[i] * v[j]);
+            }
+            m.m = mul(t, stretch);
+        };
+        const Vec3 arm1 = c.at(bone.arm1[s]), arm2 = c.at(bone.arm2[s]), hand = c.at(bone.hand[s]);
+        limb(ARM, joint(ARM, s), joint(FOREARM, s), arm1, arm2, true);
+        // forearm and fist in one piece
+        double reach = 0;
+        const int elbow = old.joint(FOREARM, s);
+        for (size_t i = 0; i < old.of.size(); i++) {
+            if (form.nodes[i].group || old.of[i].up != elbow) continue;
+            for (int f = 0; f < form.nodes[i].faces; f++) {
+                const Form::Face &face = form.faces[form.nodes[i].firstFace + f];
+                for (int k = 0; k < face.count; k++) reach = std::max(reach, old.of[elbow].at.y - old.place((int)i, face.corner[k].vertex).y);
+            }
+        }
+        const Vec3 along = minus(hand, arm2), from = old.of[elbow].at;
+        limb(FOREARM, from, { from.x + down.x * reach, from.y + down.y * reach, from.z }, arm2,
+            { arm2.x + along.x * look.fist, arm2.y + along.y * look.fist, arm2.z + along.z * look.fist }, true);
+        wrist[s] = std::fabs(hand.x);
+
+        const Vec3 foot = joint(FOOT, s), shoe = c.at(bone.shoe[s]);
+        const Vec3 ankle = { shoe.x, (foot.y - sole) * size, shoe.z };
+        limb(THIGH, joint(THIGH, s), joint(SHIN, s), c.at(bone.leg1[s]), c.at(bone.leg2[s]), false);
+        limb(SHIN, joint(SHIN, s), foot, c.at(bone.leg2[s]), ankle, false);
+        Mat even = identity();
+        for (int i = 0; i < 3; i++) even.m[i][i] = size;
+        move[s][FOOT] = { foot, ankle, even };
+        move[s][HEAD] = { oldHead, newHead, even };
+        move[s][TAIL] = { joint(TAIL), c.at(bone.tail), even };
+        for (int k = 0; k < 2; k++) move[s][k ? TIE2 : TIE1] = { joint(k ? TIE2 : TIE1), c.at(bone.tie[k]), even };
+    }
+
+    // The body between the legs, the shoulders and the neck
+    const Vec3 oldRoot = old.of[0].at, waist = c.at(bone.hip);
+    const double oldY[3] = { joint(THIGH).y, joint(ARM).y, oldHead.y }, newY[3] = { c.at(bone.leg1[0]).y, c.at(bone.arm1[0]).y, newHead.y };
+    const auto trunk = [&](const Vec3 &p) -> Vec3 {
+        double y;
+        if (p.y < oldY[0]) y = newY[0] + (p.y - oldY[0]) * size;
+        else if (p.y < oldY[1]) y = newY[0] + (p.y - oldY[0]) * (newY[1] - newY[0]) / (oldY[1] - oldY[0]);
+        else if (p.y < oldY[2]) y = newY[1] + (p.y - oldY[1]) * (newY[2] - newY[1]) / (oldY[2] - oldY[1]);
+        else y = newY[2] + (p.y - oldY[2]) * size;
+        return { p.x * size * look.wide, y, (p.z - oldRoot.z) * size + waist.z };
+    };
+
+    std::vector<Mesh> mesh(1);
+    mesh[0].name = "n64_body";
+    const Mat toRoot = inverse(c.world[root]);
+    std::vector<std::array<int, 4>> materials;
+    for (size_t i = 0; i < form.nodes.size(); i++) {
+        const Form::Node &node = form.nodes[i];
+        if (node.group || node.faces < 3) continue; // the two faces in his hand only say where things go
+        const Piece &piece = old.of[i];
+        const int s = piece.side;
+        std::map<int, int> known;
+        const auto point = [&](int vertex) {
+            const auto it = known.find(vertex);
+            if (it != known.end()) return it->second;
+            const Vec3 p = old.place((int)i, vertex);
+            const float *vn = form.vertices[vertex].n;
+            const Vec3 n = { vn[0] / piece.scale.x, vn[1] / piece.scale.y, vn[2] / piece.scale.z };
+            Vec3 q;
+            Mat slope = identity();
+            Tie t = tie(bone.body, bone.body, 1);
+            switch (piece.role) {
+                case TORSO:
+                    q = trunk(p);
+                    slope.m[0][0] = look.wide;
+                    slope.m[1][1] = (newY[2] - newY[0]) / (oldY[2] - oldY[0]) / size;
+                    t = tie(bone.body, bone.hip, smooth(newY[0] - 2 * size, newY[0] + 14 * size, q.y));
+                    break;
+                case SKIRT: {
+                    q = { p.x * size, (p.y - sole) * size + 1, (p.z - oldRoot.z) * size + waist.z };
+                    const double y1 = c.at(bone.skirt[0]).y, y2 = c.at(bone.skirt[1]).y, y3 = c.at(bone.skirt[2]).y;
+                    t = q.y > (y1 + y2) / 2 ? tie(bone.skirt[0], bone.skirt[1], smooth(y2, y1, q.y)) : tie(bone.skirt[1], bone.skirt[2], smooth(y3, y2, q.y));
+                    break;
+                }
+                default: {
+                    const Move &m = move[s][piece.role];
+                    q = m.apply(p);
+                    slope = m.m;
+                    switch (piece.role) {
+                        case HEAD: t = tie(bone.head, bone.head, 1); break;
+                        case TAIL: t = tie(bone.tail, bone.tail, 1); break;
+                        case TIE1: t = tie(bone.tie[0], bone.tie[0], 1); break;
+                        case TIE2: t = tie(bone.tie[1], bone.tie[1], 1); break;
+                        case ARM: t = tie(bone.arm1[s], bone.arm1[s], 1); break;
+                        case FOREARM: t = tie(bone.hand[s], bone.arm2[s], smooth(wrist[s] - 5 * size, wrist[s] + 2 * size, std::fabs(q.x))); break;
+                        case THIGH: t = tie(bone.leg1[s], bone.leg1[s], 1); break;
+                        case SHIN: t = tie(bone.leg2[s], bone.leg2[s], 1); break;
+                        case FOOT: t = tie(bone.shoe[s], bone.shoe[s], 1); break;
+                        default: break;
+                    }
+                }
+            }
+            const int at = (int)mesh[0].points.size();
+            mesh[0].points.push_back({ hsf::apply(toRoot, q), hsf::apply(toRoot, normal(slope, n), 0), t });
+            known.emplace(vertex, at);
+            return at;
+        };
+        for (int f = 0; f < node.faces; f++) {
+            const Form::Face &face = form.faces[node.firstFace + f];
+            if (!face.count) continue;
+            std::array<int, 4> m = { 255, 255, 255, face.picture };
+            if (face.picture < 0 && face.material >= 0) {
+                for (int k = 0; k < 3; k++) m[k] = form.colors[face.material][k];
+            }
+            auto it = std::find(materials.begin(), materials.end(), m);
+            if (it == materials.end()) it = materials.insert(it, m);
+            Face r = { (int)(it - materials.begin()), face.count, {} };
+            for (int k = 0; k < face.count; k++) {
+                Corner &to = r.c[face.count == 4 && k >= 2 ? 5 - k : k]; // here a square is a strip of two triangles
+                to.point = point(face.corner[k].vertex);
+                to.st = (int)mesh[0].st.size();
+                mesh[0].st.push_back({ face.corner[k].u, face.corner[k].v });
+            }
+            mesh[0].faces.push_back(r);
+        }
+    }
+    const n64::Bytes painted = paint(form, materials);
+    Model g;
+    return g.load(painted.data(), painted.size()) && assemble(c, g, root, mesh, 0, "n64", out);
+}
+
+bool skin_shape(const Rom &mp3, int charNo, GenieShape &out)
+{
+    if (mp3.game() != 3 || charNo < 0 || charNo >= 8) return false;
+    Form form;
+    if (!form.load(mp3.file(kLooks[charNo].directory, kLooks[charNo].file))) return false;
+    const Pieces pieces(form, kLooks[charNo]);
+    std::vector<Mat> world(form.nodes.size(), identity());
+    const auto place = [&](auto &&self, int i, const Mat &up, int depth) -> void {
+        uint8_t raw[36];
+        for (int k = 0; k < 9; k++) wrf(raw + 4 * k, form.nodes[i].place[k]);
+        world[i] = mul(up, transform(raw));
+        if (depth > 16) return;
+        for (int c : form.nodes[i].children) self(self, c, world[i], depth + 1);
+    };
+    place(place, 0, identity(), 0);
+
+    const int head = pieces.joint(HEAD);
+    Vec3 lo = { 1e9, 1e9, 1e9 }, hi = { -1e9, -1e9, -1e9 };
+    out = {};
+    out.clamp = true;
+    for (const Form::Image &im : form.images) {
+        GeniePicture p;
+        p.width = im.width;
+        p.height = im.height;
+        p.rgba = im.rgba;
+        for (size_t i = 3; i < p.rgba.size(); i += 4) p.rgba[i] = 255;
+        out.pictures.push_back(std::move(p));
+    }
+    for (size_t i = 0; i < form.nodes.size(); i++) {
+        const Form::Node &node = form.nodes[i];
+        if (node.group || node.faces < 3) continue;
+        for (int f = 0; f < node.faces; f++) {
+            const Form::Face &face = form.faces[node.firstFace + f];
+            GenieCorner corner[4];
+            for (int k = 0; k < face.count; k++) {
+                const Form::Vertex &v = form.vertices[face.corner[k].vertex];
+                const Vec3 p = hsf::apply(world[i], { v.p[0], v.p[1], v.p[2] }), n = normal(world[i], { v.n[0], v.n[1], v.n[2] });
+                corner[k] = { { (float)p.x, (float)p.y, (float)p.z }, { (float)n.x, (float)n.y, (float)n.z }, { face.corner[k].u, face.corner[k].v } };
+                if (pieces.of[i].up == head) {
+                    lo = { std::min(lo.x, p.x), std::min(lo.y, p.y), std::min(lo.z, p.z) };
+                    hi = { std::max(hi.x, p.x), std::max(hi.y, p.y), std::max(hi.z, p.z) };
+                }
+            }
+            GenieTriangle t = {};
+            t.picture = face.picture;
+            t.part = pieces.of[i].role == HEAD ? 2 : 0;
+            for (int k = 0; k < 3; k++) t.color[k] = face.picture < 0 && face.material >= 0 ? form.colors[face.material][k] : 255;
+            for (int k = 2; k < face.count; k++) {
+                t.corner[0] = corner[0];
+                t.corner[1] = corner[k - 1];
+                t.corner[2] = corner[k];
+                out.triangles.push_back(t);
+            }
+        }
+    }
+    if (out.triangles.empty() || hi.y <= lo.y) return false;
+    const float size = (float)(350 / std::max(hi.y - lo.y, (hi.x - lo.x) * 0.9));
+    const float x = (float)(lo.x + hi.x) / 2, y = (float)(lo.y + hi.y) / 2, z = (float)(lo.z + hi.z) / 2;
+    for (GenieTriangle &t : out.triangles) {
+        for (GenieCorner &c : t.corner) {
+            c.pos[0] = (c.pos[0] - x) * size;
+            c.pos[1] = (c.pos[1] - y) * size + 930;
+            c.pos[2] = (c.pos[2] - z) * size;
+        }
+    }
+    return true;
+}
+
+} // namespace partyboard::n64

@@ -1125,6 +1125,11 @@ EXPORTS
     partyboard_genie_is
     partyboard_genie_place
     partyboard_genie_color
+    partyboard_n64_game
+    partyboard_skins
+    partyboard_skins_set
+    partyboard_skin_toggle
+    partyboard_skin_is
     partyboard_wide
     partyboard_set_projection
     partyboard_set_projection_raw

@@ -1,5 +1,7 @@
 #include "port/genie.h"
+#include "port/n64.h"
 
+#include "character_files.h"
 #include "disc_file.h"
 #include "genie_art.h"
 #include "genie_props.h"
@@ -92,16 +94,20 @@ const s32 kModels[8][3] = {
     { DATADIR_WALUIGIMDL0, DATADIR_WALUIGIMDL1, DATADIR_WALUIGI },
 };
 
-bool is_model(s32 dataNum)
+} // namespace
+
+bool character_is_model(s32 dataNum, s16 charNo)
 {
     const s32 dir = dataNum & ~0xFFFF;
     const s32 index = dataNum & 0xFFFF;
-    if (sSlot == GENIE_SLOT_NONE) {
+    if (charNo < 0 || charNo >= 8) {
         return false;
     }
-    const s32 *dirs = kModels[sSlot];
+    const s32 *dirs = kModels[charNo];
     return (dir == dirs[0] && index == 0) || (dir == dirs[1] && index < 3) || (dir == dirs[2] && index < 5);
 }
+
+namespace {
 
 const std::vector<u8> &genie_on_disc() // his model from the Magic Lamp
 {
@@ -124,14 +130,7 @@ std::vector<u8> make_model(s32 dataNum)
     return out;
 }
 
-// Every set of pictures that has one for each character: the first file, how many files each has, and which picture of the file (-1: all)
-struct Art {
-    s32 first;
-    s32 each;
-    GenieArt art[3];
-    bool inOneFile = false;
-};
-const Art kArt[] = {
+const CharacterArt kArt[] = {
     { DATADIR_BOARD | 30, 1, { GENIE_ART_HAND } },
     { DATADIR_BOARD | 46, 1, { GENIE_ART_ROUND } },
     { DATADIR_BOARD | 59, 1, { GENIE_ART_HEAD_BIG } },
@@ -162,15 +161,15 @@ const Art kArt[] = {
 constexpr s16 kHandCharacter = 5; // Donkey Kong's hand has no glove either
 constexpr s16 kWario = 4, kYoshi = 3;
 
-bool find_art(s32 dataNum, const Art *&art, s32 &which)
+} // namespace
+
+bool character_art_find(s32 dataNum, s16 charNo, const CharacterArt *&art, s32 &which)
 {
-    const s32 slot = dataNum & 0x8000 ? 0 : sSlot;
-    dataNum &= ~0x8000;
-    if (slot == GENIE_SLOT_NONE) {
+    if (charNo < 0 || charNo >= 8) {
         return false;
     }
-    for (const Art &a : kArt) {
-        const s32 from = a.first + slot * a.each;
+    for (const CharacterArt &a : kArt) {
+        const s32 from = a.first + charNo * a.each;
         if ((dataNum >> 16) == (a.first >> 16) && dataNum >= from && dataNum < from + std::max<s32>(a.each, 1)) {
             art = &a;
             which = dataNum - from;
@@ -179,6 +178,8 @@ bool find_art(s32 dataNum, const Art *&art, s32 &which)
     }
     return false;
 }
+
+namespace {
 
 const GenieShape *genie_shape()
 {
@@ -268,7 +269,7 @@ std::vector<u8> make_prop(s32 dataNum, const Prop &p)
     return out;
 }
 
-std::vector<u8> make_art(s32 dataNum, const Art &art, s32 which)
+std::vector<u8> make_art(s32 dataNum, const CharacterArt &art, s32 which)
 {
     if (genie_shape() == nullptr) {
         return {};
@@ -333,6 +334,9 @@ const char *partyboard_genie_message(u32 id, const void *mess)
     if (id == GENIE_MESS_ABOUT) {
         return "\x0b" "\x1e\x03" "Genie\x1e\x08\x10" "comes\x10" "from\x10" "the\x10" "Magic\x10" "Lamp\x82\nand\x10" "now\x10" "he\x10" "wants\x10" "to\x10" "play\x10" "too\x85";
     }
+    if (id == N64_MESS_SELECT) { // the button hints of the character select, with one more
+        return "\x0b" "\x0e\x01\x1d\x10" "Select\x1d \x0e\x03\x1d\x10" "Choose\x1d \x0e\x04\x1d\x10" "Return\x1d \x0e\x05\x1d\x10" "N64\x10" "Look\x1d";
+    }
     if (mess != nullptr && sSlot != GENIE_SLOT_NONE && (id == static_cast<u32>(sSlot) || id == static_cast<u32>(sSlot) + 8)) {
         return *static_cast<const char *>(mess) == '\x0b' ? "\x0b" "Genie" : "Genie";
     }
@@ -382,10 +386,10 @@ s16 partyboard_genie_pitch(s32 seId)
 
 BOOL partyboard_genie_file(s32 dataNum, void **data, u32 *size)
 {
-    const Art *art = nullptr;
+    const CharacterArt *art = nullptr;
     s32 which = 0;
     const Prop *prop = find_prop(dataNum);
-    if (prop == nullptr && !is_model(dataNum) && !find_art(dataNum, art, which)) {
+    if (prop == nullptr && !character_is_model(dataNum, sSlot) && !character_art_find(dataNum & ~0x8000, dataNum & 0x8000 ? 0 : sSlot, art, which)) {
         return FALSE;
     }
     auto it = sFiles.find(dataNum);

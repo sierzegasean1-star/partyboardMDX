@@ -94,6 +94,10 @@ void draw(const GenieShape &shape, const View &view, Canvas &out)
                 if (t.picture >= 0) {
                     const GeniePicture &g = shape.pictures[(size_t)t.picture];
                     float u = a * t.corner[0].uv[0] + b * t.corner[1].uv[0] + c * t.corner[2].uv[0], v = a * t.corner[0].uv[1] + b * t.corner[1].uv[1] + c * t.corner[2].uv[1];
+                    if (shape.clamp) {
+                        u = clamp(u, 0, 0.9999f);
+                        v = clamp(v, 0, 0.9999f);
+                    }
                     int tx = std::min(g.width - 1, (int)((u - std::floor(u)) * g.width)), ty = std::min(g.height - 1, (int)((v - std::floor(v)) * g.height));
                     const uint8_t *q = &g.rgba[4 * ((size_t)ty * g.width + tx)];
                     if (q[3] < 100) continue;

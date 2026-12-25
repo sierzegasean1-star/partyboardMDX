@@ -25,6 +25,7 @@ struct GenieTriangle {
     int part; // 0 body, 1 arms, 2 face, 3 lamp
 };
 struct GenieShape {
+    bool clamp = false; // outside of a picture its edge goes on, instead of the picture again
     std::vector<GeniePicture> pictures;
     std::vector<GenieTriangle> triangles;
 };

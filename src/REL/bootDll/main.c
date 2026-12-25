@@ -2,6 +2,7 @@
 #ifdef TARGET_PC
 #include "port/netplay.h"
 #include "port/genie.h"
+#include "port/n64.h"
 #endif
 #include <stdlib.h>
 #include "ext_math.h"
@@ -81,6 +82,7 @@ void ObjectSetup(void)
     OSReport("******* Boot ObjectSetup *********\n");
 #ifdef TARGET_PC
     partyboard_genie_slot_set(GENIE_SLOT_NONE);
+    partyboard_skins_set(0);
 #endif
     objman = omInitObjMan(50, 8192);
     debugCamRot[0].x = -67;
@@ -193,6 +195,13 @@ void ObjectSetup(void)
          s32 board = 0, item = -1, com = 1;
          s16 charNo[4] = { 0, 1, 2, 3 };
          sscanf(getenv("PARTYBOARD_DX_TEST"), "%d,%d,%d", &board, &item, &com);
+         if (getenv("PARTYBOARD_DX_TEST_CHARS")) {
+             s32 c[4] = { 0, 1, 2, 3 };
+             sscanf(getenv("PARTYBOARD_DX_TEST_CHARS"), "%d,%d,%d,%d", &c[0], &c[1], &c[2], &c[3]);
+             for (i = 0; i < 4; i++) {
+                 charNo[i] = c[i];
+             }
+         }
          if (getenv("PARTYBOARD_GENIE_TEST")) { // the first player is the genie, in the place of this character
              s32 slot = atoi(getenv("PARTYBOARD_GENIE_TEST"));
              if (slot < 4) {
@@ -200,6 +209,9 @@ void ObjectSetup(void)
              }
              charNo[0] = slot;
              partyboard_genie_slot_set(slot);
+         }
+         if (getenv("PARTYBOARD_SKIN_TEST")) {
+             partyboard_skins_set(atoi(getenv("PARTYBOARD_SKIN_TEST")));
          }
          BootInitForSkippedSequence();
          BoardPartyConfigSet(0, 1, 0, 10, 0, 0, 0, 0);
@@ -227,7 +239,15 @@ void ObjectSetup(void)
          _SetFlag(FLAG_ID_MAKE(1, 1)); // skip the board intro
          GWSystem.player_curr = 0;
          OSReport("DXTEST start board %d item %d\n", board, item);
-         omOvlCallEx(DLL_w01dll + board, 1, 0, 0);
+         if (getenv("PARTYBOARD_DX_TEST_MENU")) { // the setup of Party Mode, or with 9 the Mini-Game Mode
+             s32 menu = atoi(getenv("PARTYBOARD_DX_TEST_MENU"));
+             _ClearFlag(FLAG_ID_MAKE(1, 1));
+             GWGameStat.party_continue = 0;
+             omOvlCallEx(menu == 9 ? DLL_mgmodedll : DLL_mentdll, 1, menu == 9 ? 0 : menu, 0);
+         }
+         else {
+             omOvlCallEx(DLL_w01dll + board, 1, 0, 0);
+         }
          HuPrcEnd();
          do {
              HuPrcVSleep();
