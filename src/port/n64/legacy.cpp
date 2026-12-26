@@ -22,6 +22,7 @@
 extern "C" {
 #include "datadir_enum.h"
 #include "game/gamework_data.h"
+#include "game/board/tile.h"
 
 extern "C" s32 BoardModsStarPriceGet(void);
 }
@@ -121,6 +122,8 @@ void project(const Open &o, V p, float &x, float &y)
     x = o.picture.width * 0.5f + o.focal * dot(v, o.right) / depth;
     y = o.picture.height * 0.5f - o.focal * dot(v, o.up) / depth;
 }
+// One of the old board's own spaces. A few of them are moved a little along the path, to make room for an arrow.
+bool own_space(const Row &r) { return r.a == r.b && std::abs(r.x) <= 50 && std::abs(r.z) <= 50; }
 // The place at a height that is on a dot
 V place(const Open &o, float x, float y, float height)
 {
@@ -467,6 +470,9 @@ s32 partyboard_legacy_spaces(BoardSpace *spaces, s32 max, s16 star[8])
         s.pos = out(row_place(g_open, r));
         s.scale = { 1, 1, 1 };
         s.type = r.type;
+        if ((r.flag & 0x06000000) != 0 || (i > 0 && (board.rows[i - 1].flag & 0x02000000) != 0 && r.links[0] == 0)) {
+            s.pos.y += BOARD_TILE_HEIGHT; // on the platforms of the star, the shops and so on
+        }
         s.flag = r.flag;
         for (const u8 l : r.links) {
             if (l != 0) {
@@ -499,7 +505,7 @@ s32 partyboard_legacy_space(s32 original)
 {
     const Row *rows = g_open.board >= 0 ? kBoards[g_open.board].rows : nullptr;
     for (int i = 0; rows != nullptr && i < kBoards[g_open.board].count; i++) {
-        if (rows[i].a == original && rows[i].b == original && rows[i].x == 0 && rows[i].z == 0) {
+        if (rows[i].a == original && own_space(rows[i])) {
             return i + 1;
         }
     }
@@ -509,7 +515,7 @@ s32 partyboard_legacy_space(s32 original)
 s32 partyboard_legacy_original(s32 space)
 {
     const Row *r = row(space);
-    return r != nullptr && r->a == r->b && r->x == 0 && r->z == 0 ? r->a : -1;
+    return r != nullptr && own_space(*r) ? r->a : -1;
 }
 
 s32 partyboard_legacy_prop(LegacyProp prop)

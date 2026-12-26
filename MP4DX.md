@@ -69,6 +69,7 @@ The arrow with the N64 logo, left of the hosts on the board select, leads to the
 - They are played with this game's rules, including everything from DX: items, shops, hidden blocks, the lottery, Boo, the last five turns and all options from the Mods tab.
 - **Board numbers.** `GWSystem.board` 9 to 28 are these boards. `GWBoardGet()` answers with one of the five normal boards for them (the one that lends its host and music), so that every table of the game fits. `GWLegacyGet()` says which one it really is (-1: none). All of them are one overlay, `src/REL/w30Dll`.
 - **Ground and spaces.** The boards of the old games are pictures, painted for one camera. `src/port/n64/legacy.cpp` lays the picture on the ground as seen from that camera, and the camera of the board always looks from there. The positions of the spaces come from the ROM, so they are where the old game has them. `legacy_data.inc` says which space leads where, what kind it is, and where shops, lottery, Boo and stars are.
+- **Shops, lottery, Boo's house and star.** This game's boards have a raised frame for each of these and an arrow on the path where they are entered, all of it part of the board's model. Here `src/game/board/tile.c` keeps track of them: they lie folded, at three quarters of their size, on a platform next to the path, and grow to full size away from the path while somebody is in there. `DrawPlatform` and `DrawArrow` in `src/REL/w30Dll/main.c` draw platform and arrow. The arrow points to the nearest side of the tile. The star's platform is a little smaller than on this game's boards. Where the old game has a place for the same thing, it is used.
 - **Paths.** Forks, one-way paths and connections that change during a game in the old games are all open here. Characters jump over gaps where the old games carry them.
 - **Events** of the eight boards from Mario Party are in `src/REL/w30Dll/events.c`, see below. On the boards from Mario Party 2 and 3, Happening Spaces only carry a player to another place of the board, or give him a few coins.
 - **Online**, every PC tells the others which ROM files it has, and only boards that everybody has can be chosen.
@@ -88,7 +89,7 @@ The arrow with the N64 logo, left of the hosts on the board select, leads to the
 - **Bowser's Magma Mountain**: the heads at the shortcuts let players try their luck for 10 coins. Happening Spaces make the volcano erupt, and Blue Spaces are Red Spaces for two turns.
 - **Eternal Star**: warps that lead somewhere else after every visit to Bowser. Baby Bowser has the star and only gives it to a player who beats him at dice. Happening Spaces send everybody back to the start.
 
-`PARTYBOARD_DX_TEST_FROM=o26` starts the first turn on that space of the old game (with `PARTYBOARD_DX_TEST_FROM_ALL=1` every turn of everybody), `PARTYBOARD_DX_TEST_ZOOM=0.35` shows more of a board. Test games write what the events say to the log ("DX says").
+`PARTYBOARD_DX_TEST_FROM=o26` starts the first turn on that space of the old game (with `PARTYBOARD_DX_TEST_FROM_ALL=1` every turn of everybody), `PARTYBOARD_DX_TEST_ZOOM=0.35` shows more of a board, and `PARTYBOARD_DX_TEST_TOUR=1` stands at every shop, lottery, Boo's house and star of it in turn (2: goes into the first four). Test games write what the events say to the log ("DX says").
 
 ## Multiplayer tab
 

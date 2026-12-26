@@ -353,6 +353,11 @@ void BoardSpaceStarSetIndex(s32 index)
     BoardSpaceRotGet(0, space, &rot);
     BoardModelRotYSet(StarPlatGetMdl(), rot.y);
     BoardModelVisibilitySet(StarPlatGetMdl(), 1);
+#ifdef TARGET_PC
+    if (GWLegacyGet() >= 0) { // there is less room between the paths of these
+        BoardModelScaleSet(StarPlatGetMdl(), 0.86f, 0.86f, 0.86f);
+    }
+#endif
 }
 
 s32 BoardSpaceStarGetNext(void)

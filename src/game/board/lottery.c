@@ -3,6 +3,7 @@
 #include "types.h"
 #include "game/board/dx.h"
 #include "game/board/lottery.h"
+#include "game/board/tile.h"
 #include "game/audio.h"
 #include "game/board/audio.h"
 #include "game/board/com.h"
@@ -213,6 +214,9 @@ void BoardLotteryInit(void)
         BoardModelMotionSpeedSet(lotteryMdl[0], 0.0f);
         BoardModelPosSetV(lotteryMdl[0], &sp14);
         BoardModelRotSetV(lotteryMdl[0], &sp8);
+#ifdef TARGET_PC
+        BoardTileAdd(BOARD_TILE_LOTTERY, lotteryMdl[0]);
+#endif
         HuDataDirClose(DATA_MAKE_NUM(DATADIR_BKUJIYA, 0));
     }
 }
@@ -322,6 +326,9 @@ void BoardLotteryKill(void)
         HuPrcKill(lotteryProc);
     }
     if (lotteryMdl[0] != -1) {
+#ifdef TARGET_PC
+        BoardTileRemove(lotteryMdl[0]);
+#endif
         BoardModelKill(lotteryMdl[0]);
         lotteryMdl[0] = -1;
     }
@@ -458,6 +465,9 @@ static void ExecLottery(void)
         BoardModelVisibilitySet(lotteryMdl[3], 1);
     }
     omVibrate(temp_r31, 12, 6, 6);
+#ifdef TARGET_PC
+    BoardTileOpen(lotteryMdl[0]);
+#endif
     HuAudFXPlay(0x331);
     HuAudFXPlay(0x344);
     BoardModelMotionStart(lotteryMdl[0], 0, 0);
@@ -535,6 +545,9 @@ static void ExecLottery(void)
     BoardModelAttrReset(lotteryMdl[0], 0x40000004);
     HuAudFXPlay(0x32F);
     KillModel();
+#ifdef TARGET_PC
+    BoardTileClose(lotteryMdl[0]);
+#endif
     BoardStatusShowSetAll(1);
     BoardAudSeqPause(0, 0, 1000);
     HuPrcEnd();

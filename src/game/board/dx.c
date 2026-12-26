@@ -115,6 +115,44 @@ void BoardDXTestTurnStart(s32 player)
             BoardPlayerPosSetV(player, &pos);
         }
     }
+    if (getenv("PARTYBOARD_DX_TEST_TOUR") && player == 0) { // stands for a moment at every shop, lottery, Boo and star of the board, for pictures
+        static const struct { u32 flag; const char *name; } places[] = { { 0x80000, "shop1" }, { 0x100000, "shop2" }, { 0x10000000, "lottery" }, { 0x08000000, "boo" } };
+        s32 i;
+
+        for (i = 0; i < 12; i++) {
+            const s32 space = i < 4 ? BoardSpaceFlagSearch(0, places[i].flag) : BoardSpaceStarGet(i - 4);
+            Vec pos;
+
+            if (i >= 4) {
+                BoardSpaceStarSetIndex(i - 4);
+            }
+            BoardSpacePosGet(0, space, &pos);
+            BoardPlayerPosSetV(player, &pos);
+            if (atoi(getenv("PARTYBOARD_DX_TEST_TOUR")) == 2) { // goes into all four
+                if (i < 4) {
+                    GWPlayer[player].space_curr = space;
+                    BoardPlayerCoinsSet(player, 60);
+                    while (BoardPlayerItemCount(player) > 0) {
+                        BoardPlayerItemRemove(player, 0);
+                    }
+                    BoardSpaceWalkExec(player, space);
+                    BoardPlayerPosGet(player, &pos);
+                    OSReport("DX visit: %s, back on the path at %d %d of %d %d\n", places[i].name, (int)pos.x, (int)pos.z,
+                        (int)BoardSpaceGet(0, space)->pos.x, (int)BoardSpaceGet(0, space)->pos.z);
+                }
+                continue;
+            }
+            HuPrcSleep(40);
+            if (i < 4) {
+                OSReport("DX tour: %s\n", places[i].name);
+            }
+            else {
+                OSReport("DX tour: star%d\n", i - 3);
+            }
+            HuPrcSleep(80);
+        }
+        OSReport("DX tour: end\n");
+    }
     if (getenv("PARTYBOARD_DX_TEST_TURN") && player == 0 && GWSystem.turn == 1) {
         GWSystem.turn = atoi(getenv("PARTYBOARD_DX_TEST_TURN"));
     }

@@ -10,6 +10,7 @@ set(GAME_FILES
         src/game/board/com.c
         src/game/board/com_path.c
         src/game/board/dx.c
+        src/game/board/tile.c
         src/game/board/mods.c
         src/game/board/fortune.c
         src/game/board/item.c

@@ -10,6 +10,7 @@
 #include "game/board/shop.h"
 #include "game/board/space.h"
 #include "game/board/star.h"
+#include "game/board/tile.h"
 #include "game/board/ui.h"
 #include "game/board/warp.h"
 #include "game/data.h"
@@ -60,6 +61,8 @@ static s16 lightId = -1;
 static GXTexObj groundTex;
 static GXTexObj shadowTex;
 static u8 *shadowData;
+
+static void DrawTiles(Mtx matrix);
 
 static void DrawSetup(GXTexObj *tex, Mtx matrix)
 {
@@ -125,6 +128,164 @@ static void DrawGround(HU3DMODEL *model, Mtx matrix)
         }
         GXEnd();
     }
+    DrawTiles(matrix);
+}
+
+// ---- What this game's boards have around the shops and so on: a platform with a frame, and an arrow on the path
+#define TILE_FRAME 25.0f // how wide the frame is, on a folded tile
+
+typedef struct Point {
+    f32 x, z;
+} Point;
+
+static void SetupColors(Mtx matrix)
+{
+    GXClearVtxDesc();
+    GXSetVtxDesc(GX_VA_POS, GX_DIRECT);
+    GXSetVtxDesc(GX_VA_CLR0, GX_DIRECT);
+    GXSetVtxAttrFmt(GX_VTXFMT0, GX_VA_POS, GX_POS_XYZ, GX_F32, 0);
+    GXSetVtxAttrFmt(GX_VTXFMT0, GX_VA_CLR0, GX_CLR_RGBA, GX_RGBA8, 0);
+    GXSetNumTexGens(0);
+    GXSetNumTevStages(1);
+    GXSetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD_NULL, GX_TEXMAP_NULL, GX_COLOR0A0);
+    GXSetTevOp(GX_TEVSTAGE0, GX_PASSCLR);
+    GXSetNumChans(1);
+    GXSetChanCtrl(GX_COLOR0A0, GX_FALSE, GX_SRC_REG, GX_SRC_VTX, GX_LIGHT_NULL, GX_DF_NONE, GX_AF_NONE);
+    GXSetCullMode(GX_CULL_NONE);
+    GXSetBlendMode(GX_BM_BLEND, GX_BL_SRCALPHA, GX_BL_INVSRCALPHA, GX_LO_NOOP);
+    GXSetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
+    GXSetZMode(GX_TRUE, GX_LEQUAL, GX_TRUE);
+    GXLoadPosMtxImm(matrix, GX_PNMTX0);
+    GXSetCurrentMtx(GX_PNMTX0);
+}
+
+static void ColorPoint(f32 x, f32 y, f32 z, GXColor c)
+{
+    GXPosition3f32(x, y, z);
+    GXColor4u8(c.r, c.g, c.b, c.a);
+}
+
+// A strip of the frame between two squares around a point: round like a pipe by its colors
+static void FrameStrip(const Vec *mid, f32 outer, f32 outerY, GXColor outerColor, f32 inner, f32 innerY, GXColor innerColor)
+{
+    static const s8 corner[5][2] = { { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 }, { -1, -1 } };
+    s32 i;
+
+    GXBegin(GX_TRIANGLESTRIP, GX_VTXFMT0, 10);
+    for (i = 0; i < 5; i++) {
+        ColorPoint(mid->x + corner[i][0] * outer, mid->y + outerY, mid->z + corner[i][1] * outer, outerColor);
+        ColorPoint(mid->x + corner[i][0] * inner, mid->y + innerY, mid->z + corner[i][1] * inner, innerColor);
+    }
+    GXEnd();
+}
+
+static void Square(const Vec *mid, f32 half, f32 y, GXColor back, GXColor front)
+{
+    GXBegin(GX_QUADS, GX_VTXFMT0, 4);
+    ColorPoint(mid->x - half, mid->y + y, mid->z - half, back);
+    ColorPoint(mid->x + half, mid->y + y, mid->z - half, back);
+    ColorPoint(mid->x + half, mid->y + y, mid->z + half, front);
+    ColorPoint(mid->x - half, mid->y + y, mid->z + half, front);
+    GXEnd();
+}
+
+static void DrawPlatform(const BoardTileView *tile)
+{
+    static const GXColor light = { 196, 246, 206, 255 }, green = { 44, 168, 96, 255 }, dark = { 14, 92, 56, 255 }, deep = { 6, 48, 34, 255 },
+                         inside = { 30, 38, 44, 255 }, joint = { 206, 206, 250, 255 }, jointDark = { 124, 124, 196, 255 }, none = { 0, 0, 0, 0 };
+    const f32 in = BOARD_TILE_HALF * tile->scale, f = TILE_FRAME * tile->scale / BOARD_TILE_FOLDED;
+    const f32 low = -BOARD_TILE_HEIGHT;
+    const Vec *mid = &tile->pos;
+    s32 i;
+
+    // nothing of the shop that is still below the ground can be seen from the front
+    GXSetColorUpdate(GX_FALSE);
+    GXBegin(GX_QUADS, GX_VTXFMT0, 4);
+    ColorPoint(mid->x - in - f, mid->y + low, mid->z + in + f, none);
+    ColorPoint(mid->x + in + f, mid->y + low, mid->z + in + f, none);
+    ColorPoint(mid->x + in + f, mid->y - 700.0f, mid->z + in + f, none);
+    ColorPoint(mid->x - in - f, mid->y - 700.0f, mid->z + in + f, none);
+    GXEnd();
+    GXSetColorUpdate(GX_TRUE);
+
+    Square(mid, in, -20.0f, inside, inside);
+    FrameStrip(mid, in + f, low, deep, in + f, -4.0f, dark); // the sides
+    FrameStrip(mid, in + f, -4.0f, dark, in + f * 0.62f, 7.0f, green);
+    FrameStrip(mid, in + f * 0.62f, 7.0f, green, in + f * 0.36f, 9.0f, light);
+    FrameStrip(mid, in + f * 0.36f, 9.0f, light, in, 2.0f, green);
+    for (i = 0; i < 4; i++) { // the joints in the corners
+        Vec at = *mid;
+        const f32 s = f * 0.85f;
+
+        at.x += (i & 1 ? 1 : -1) * (in + f * 0.45f);
+        at.z += (i & 2 ? 1 : -1) * (in + f * 0.45f);
+        at.y += 12.0f;
+        FrameStrip(&at, s, low - 12.0f, jointDark, s, 0, jointDark);
+        Square(&at, s, 0, jointDark, joint);
+    }
+}
+
+// From the path to the nearest side of the tile
+static f32 ArrowAngleGet(const BoardTileView *tile)
+{
+    const f32 x = tile->pos.x - tile->path.x, z = tile->pos.z - tile->path.z;
+    const f32 half = BOARD_TILE_HALF * BOARD_TILE_FOLDED;
+
+    if (fabsf(x) <= half - 35.0f && z < 0) {
+        return 0;
+    }
+    if (fabsf(z) <= half + 5.0f) {
+        return x > 0 ? 90.0f : -90.0f;
+    }
+    return atan2d(x, -z);
+}
+
+static void DrawArrow(const BoardTileView *tile)
+{
+    // around its middle, pointing away from the viewer
+    static const Point shape[] = { { 0, -84 }, { 74, -6 }, { 32, -6 }, { 32, 64 }, { -32, 64 }, { -32, -6 }, { -74, -6 } };
+    static const u8 parts[] = { 0, 1, 6, 5, 2, 3, 5, 3, 4 };
+    static const f32 wide[3] = { 13.0f, 8.0f, 0 };
+    static const GXColor tip[3] = { { 60, 10, 40, 120 }, { 255, 255, 255, 255 }, { 255, 92, 134, 255 } };
+    static const GXColor end[3] = { { 60, 10, 40, 120 }, { 255, 255, 255, 255 }, { 255, 186, 204, 255 } };
+    const f32 angle = ArrowAngleGet(tile), s = sind(angle), c = cosd(angle);
+    s32 layer, i;
+
+    for (layer = 0; layer < 3; layer++) {
+        GXBegin(GX_TRIANGLES, GX_VTXFMT0, ARRAY_COUNT(parts));
+        for (i = 0; i < ARRAY_COUNT(parts); i++) {
+            const Point *p = &shape[parts[i]];
+            const f32 w = wide[layer];
+            // every corner a bit outward; the inner ones of the head only down
+            const f32 ox = p->x == 0 ? 0 : fabsf(p->x) > 40 ? (p->x > 0 ? 2.2f : -2.2f) * w : p->x > 0 ? w : -w;
+            const f32 oz = p->z < -40 ? -1.4f * w : w;
+            const f32 x = p->x + ox, z = p->z + oz;
+            const f32 t = (p->z + 84.0f) / 148.0f;
+            GXColor color = tip[layer];
+
+            color.r += (end[layer].r - tip[layer].r) * t;
+            color.g += (end[layer].g - tip[layer].g) * t;
+            color.b += (end[layer].b - tip[layer].b) * t;
+            ColorPoint(tile->path.x + x * c - z * s, tile->path.y + 1.5f + layer * 0.5f, tile->path.z + x * s + z * c, color);
+        }
+        GXEnd();
+    }
+}
+
+static void DrawTiles(Mtx matrix)
+{
+    BoardTileView tile;
+    s32 i;
+
+    SetupColors(matrix);
+    for (i = 0; i < BOARD_TILE_NUM; i++) {
+        if (BoardTileGet(i, &tile)) {
+            GXSetZMode(GX_TRUE, GX_LEQUAL, GX_FALSE);
+            DrawArrow(&tile);
+            GXSetZMode(GX_TRUE, GX_LEQUAL, GX_TRUE);
+            DrawPlatform(&tile);
+        }
+    }
 }
 
 static f32 GroundHeightGet(const Vec *pos) // of the nearest space
@@ -184,7 +345,7 @@ static void DrawShadows(HU3DMODEL *model, Mtx matrix)
             continue;
         }
         BoardModelPosGet(board, &pos);
-        ShadowPut(&pos, 78.0f * Hu3DData[id].scale.x);
+        ShadowPut(&pos, 62.0f * Hu3DData[id].scale.x);
     }
     for (i = 0; EventsShadowGet(i, &pos, &size); i++) {
         if (size > 0) {
@@ -213,7 +374,7 @@ static void TexturesInit(void)
             u8 *p = shadowData + 4 * (y * SHADOW_SIZE + x);
 
             p[0] = p[1] = p[2] = 0;
-            p[3] = r >= 1 ? 0 : 130 * (1 - r * r);
+            p[3] = r >= 1 ? 0 : 105 * (1 - r * r);
         }
     }
     GXInitTexObj(&shadowTex, shadowData, SHADOW_SIZE, SHADOW_SIZE, GX_TF_RGBA8_PC, GX_CLAMP, GX_CLAMP, GX_FALSE);

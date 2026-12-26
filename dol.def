@@ -314,6 +314,7 @@ EXPORTS
     BoardStarGive
     BoardStarHostMdlGet
     BoardStarHostSet
+    BoardTileGet
     BoardStatusCreate
     BoardStatusGraySet
     BoardStatusHammerCreate

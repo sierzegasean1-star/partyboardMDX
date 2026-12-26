@@ -1,6 +1,7 @@
 #include "port/mods.h"
 #include "types.h"
 #include "game/board/shop.h"
+#include "game/board/tile.h"
 #include "game/audio.h"
 #include "game/board/audio.h"
 #include "game/board/com.h"
@@ -164,6 +165,9 @@ void BoardShopInit(void)
         for (j = 0; j < 1; j++) {
             var_r29 = &shopMdlParam[j];
             shopMdlIdx[i][j] = BoardModelCreateParam(var_r29, &sp1C, &sp10);
+#ifdef TARGET_PC
+            BoardTileAdd(i == 0 ? BOARD_TILE_SHOP_A : BOARD_TILE_SHOP_B, shopMdlIdx[i][j]);
+#endif
         }
     }
     BoardModelVisibilitySet(hostMdl, 0);
@@ -177,6 +181,9 @@ void BoardShopKill(void)
     for (i = 0; i < 2; i++) {
         for (j = 0; j < 1; j++) {
             if (shopMdlIdx[i][j] != -1) {
+#ifdef TARGET_PC
+                BoardTileRemove(shopMdlIdx[i][j]);
+#endif
                 BoardModelKill(shopMdlIdx[i][j]);
                 shopMdlIdx[i][j] = -1;
             }
@@ -442,6 +449,9 @@ static void PopupShop(void)
 {
     s32 i;
 
+#ifdef TARGET_PC
+    BoardTileOpen(shopMdlPtr[0]);
+#endif
     for (i = 0; i < 2; i++) {
         BoardModelHookSet(shopMdlIdx[i][0], "shop_noko", BoardShopHostGet());
     }
@@ -483,6 +493,9 @@ static void CloseShop(void)
     BoardModelAttrReset(shopMdlPtr[0], 0x40000004);
     BoardModelMotionSpeedSet(shopMdlPtr[0], 0.0f);
     BoardModelVisibilitySet(BoardShopHostGet(), 0);
+#ifdef TARGET_PC
+    BoardTileClose(shopMdlPtr[0]);
+#endif
 }
 
 static void CreateShopWin(void)

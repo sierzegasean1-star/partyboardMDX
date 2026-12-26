@@ -2,6 +2,7 @@
 #include "game/audio.h"
 #include "game/board/dx.h"
 #include "game/board/boo_house.h"
+#include "game/board/tile.h"
 #include "game/board/audio.h"
 #include "game/board/boo.h"
 #include "game/board/com.h"
@@ -155,6 +156,9 @@ void BoardBooHouseCreate(void)
     }
     BoardSpaceLinkTransformGet(0x08000000, &sp14, &sp8, 0);
     houseMdl[0] = BoardModelCreateParam(&houseMdlTbl[0], &sp14, &sp8);
+#ifdef TARGET_PC
+    BoardTileAdd(BOARD_TILE_BOO, houseMdl[0]);
+#endif
     if (hostMdl != -1) {
         BoardModelVisibilitySet(hostMdl, 0);
     }
@@ -164,6 +168,9 @@ void BoardBooHouseCreate(void)
 void BoardBooHouseKill(void)
 {
     if (houseMdl[0] != -1) {
+#ifdef TARGET_PC
+        BoardTileRemove(houseMdl[0]);
+#endif
         BoardModelKill(houseMdl[0]);
         houseMdl[0] = -1;
     }
@@ -256,6 +263,9 @@ static void ExecBooHouse(void)
     sp8.z = 0.0f;
     BoardCameraMotionStartEx(houseMdl[0], &sp14, &sp8, 1370.0f, -1.0f, 0x1B);
     CreateBooHouseModel();
+#ifdef TARGET_PC
+    BoardTileOpen(houseMdl[0]);
+#endif
     OpenBooHouse();
     BoardPlayerRotSet(currPlayer, 0.0f, temp_f31, 0.0f);
     BoardPlayerMoveBetween(currPlayer, var_r30, temp_r29);
@@ -447,6 +457,9 @@ static void CloseBooHouse(void)
     BoardModelHookReset(houseMdl[0]);
     BoardBooKill();
     ballMdl = -1;
+#ifdef TARGET_PC
+    BoardTileClose(houseMdl[0]);
+#endif
 }
 
 static void CreateBooHouseModel(void)

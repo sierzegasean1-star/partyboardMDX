@@ -1714,7 +1714,7 @@ void EventsCreate(void)
                 VECScale(&sum, &pos, 1.0f / ARRAY_COUNT(ring));
                 cannonThing[4] = PropNew(LEGACY_PROP_BOWSER_CANNON, &pos, 0, 110);
             }
-            Beside(Space(89), 0, -150.0f, &pos);
+            Beside(Space(89), 0, 150.0f, &pos); // a shop is on the other side of the path
             pos.y += 60.0f;
             flyGuy = PropNew(LEGACY_PROP_FLY_GUY, &pos, 0, 50);
             things[flyGuy].bob = 16;
