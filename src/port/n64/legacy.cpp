@@ -69,12 +69,12 @@ const Board kBoards[LEGACY_BOARD_NUM] = {
     { "Mario's Rainbow Castle", "A castle high above the clouds.", "This castle floats on the clouds. Just follow the road, and don't step off it!", 1, 47, 74, 0, ROWS(marioRows) },
     { "Bowser's Magma Mountain", "A climb with lava on all sides.", "It's hot, and there is lava on all sides. Take a shortcut if you dare!", 1, 56, 75, 1, ROWS(bowserRows) },
     { "Eternal Star", "Pieces of a star, joined by warps.", "These are the pieces of a star, far out in space. Warp from one to the next, and see where you end up!", 1, 68, 76, 0, ROWS(eternalRows) },
-    { "Pirate Land", "Three islands and long bridges.", "Ahoy! Three islands, and long bridges between them. The pirates are away today!", 2, 10, 65, 4, ROWS(pirateRows) },
-    { "Western Land", "A town with a railway around it.", "A town in the canyon, with a railway all around it. No trains today, so walk along the tracks!", 2, 2, 64, 1, ROWS(westernRows) },
+    { "Pirate Land", "Three islands and long bridges.", "Ahoy! Three islands, and long bridges between them. And see that ship? It has cannons!", 2, 10, 65, 4, ROWS(pirateRows) },
+    { "Western Land", "A town with a railway around it.", "A town in the canyon, with a railway all around it. If you walk on the tracks, watch out for the Steamer!", 2, 2, 64, 1, ROWS(westernRows) },
     { "Space Land", "A station with roads like a wheel.", "A station among the stars, with roads like the spokes of a wheel. Choose the right one in the middle!", 2, 24, 67, 0, ROWS(spaceRows) },
-    { "Mystery Land", "Strange places, hidden in the fog.", "Four strange places in the fog. They say that something carries people off to the next one!", 2, 30, 68, 2, ROWS(mysteryRows) },
-    { "Horror Land", "A haunted village at night.", "It's always night here, and you are never alone. Be careful on the crooked paths!", 2, 21, 66, 3, ROWS(horrorRows) },
-    { "Bowser Land", "An amusement park all about Bowser.", "Bowser built an amusement park, and all of it is about himself. Mind the pipes!", 2, 37, 69, 3, ROWS(bowserlandRows) },
+    { "Mystery Land", "Strange places, hidden in the fog.", "Four strange places in the fog. They say that something carries people off, and it isn't from this world!", 2, 30, 68, 2, ROWS(mysteryRows) },
+    { "Horror Land", "A haunted village by day and night.", "By day it's only a crooked old village. But when night falls, you are never alone here!", 2, 16, 66, 3, ROWS(horrorRows) },
+    { "Bowser Land", "An amusement park all about Bowser.", "Bowser built an amusement park, and all of it is about himself. Don't stand in the way of his parade!", 2, 37, 69, 3, ROWS(bowserlandRows) },
     { "Chilly Waters", "Snow, and a big frozen lake.", "Snow, penguins and a frozen lake. Let's hope that the ice is thick enough!", 3, 3, 570, 0, ROWS(chillyRows) },
     { "Deep Bloober Sea", "Two roads at the bottom of the sea.", "This board is at the bottom of the sea. Hold your breath, and keep away from the big fish!", 3, 6, 571, 4, ROWS(blooberRows) },
     { "Spiny Desert", "Endless sand, and a mirage.", "Sand as far as you can see. Is that path really there, or is it only a mirage?", 3, 9, 572, 2, ROWS(spinyRows) },
@@ -98,6 +98,7 @@ V unit(V a) { return a * (1 / length(a)); }
 Vec out(V a) { return { a.x, a.y, a.z }; }
 
 constexpr float kDegree = 3.14159265f / 180;
+constexpr uint32_t kHorrorNight = 21; // its other picture
 constexpr int kDetail = 2; // the picture gets this many times as many dots
 constexpr int kCell = 32; // dots of the picture between two points of the ground
 
@@ -105,6 +106,7 @@ struct Open {
     int board = -1;
     std::vector<V> places; // of the spaces in the ROM
     n64::Picture picture; // larger than in the ROM
+    n64::Picture night; // the same for Horror Land at night
     // the camera of the picture: right, up and back
     V eye, right, up, back;
     float focal = 0; // in dots
@@ -121,6 +123,21 @@ void project(const Open &o, V p, float &x, float &y)
     const float depth = -dot(v, o.back);
     x = o.picture.width * 0.5f + o.focal * dot(v, o.right) / depth;
     y = o.picture.height * 0.5f - o.focal * dot(v, o.up) / depth;
+}
+// What is around the picture: what is at its upper and lower edge, but darker
+GXColor edge_color(const n64::Picture &picture)
+{
+    u32 sum[3] = {}, n = 0;
+    for (int x = 0; x < picture.width; x += 7) {
+        for (const int y : { 0, picture.height - 1 }) {
+            const u8 *p = &picture.rgba[4 * ((size_t)y * picture.width + x)];
+            for (int c = 0; c < 3; c++) {
+                sum[c] += p[c];
+            }
+            n++;
+        }
+    }
+    return { (u8)(sum[0] / n / 2), (u8)(sum[1] / n / 2), (u8)(sum[2] / n / 2), 255 };
 }
 // One of the old board's own spaces, and not the platform of a star or a building. Some of them are moved along the path,
 // to leave the same room on both sides of an arrow.
@@ -232,12 +249,13 @@ std::string letters(const std::string &text) // without lines
     return say(text, 999).substr(4);
 }
 
-// ---- The things on the boards of the first game: where they are in its ROM, and how large they are here
+// ---- The things on the boards of the first two games: where they are in the ROM, and how large they are here
 constexpr s32 kPropFile = 0xC000; // files of the board's directory from here on
 struct PropSource {
     u8 directory;
     u16 file;
     n64::PropLook look;
+    int game = 1;
 };
 const PropSource kProps[LEGACY_PROP_NUM] = {
     { 0, 105, { 250 } }, // Whomp
@@ -261,6 +279,29 @@ const PropSource kProps[LEGACY_PROP_NUM] = {
     { 10, 225, { 120, 0, 1, { 1, 1, 1 }, true } }, // a star
     { 10, 245, { 150, 0, 1, { 1, 1, 1 }, true } }, // a glowing rock
     { 10, 1, { 90, 0, 1, { 1, 1, 1 }, true } }, // the dice block
+    { 8, 189, { 230 }, 2 }, // Thwomp
+    { 10, 420, { 210 }, 2 }, // Sushi
+    { 10, 421, { 110, 0, 1, { 1, 1, 1 }, true }, 2 }, // cannonball
+    { 10, 394, { 250 }, 2 }, // Steamer
+    { 10, 395, { 120 }, 2 },
+    { 8, 7, { 150, 0, 1, { 1, 1, 1 }, true }, 2 }, // Toad and a Goomba, for the block
+    { 8, 166, { 150, 0, 1, { 1, 1, 1 }, true }, 2 },
+    { 10, 485, { 170 }, 2 }, // the speeders with a Thwomp and a Whomp in them
+    { 10, 486, { 190 }, 2 },
+    { 10, 484, { 120 }, 2 }, // and who chases them
+    { 10, 515, { 330 }, 2 }, // UFO
+    { 10, 518, { 170 }, 2 }, // Shy Guy
+    { 10, 563, { 250 }, 2 }, // Whomp
+    { 10, 555, { 210, 0, 1, { 1, 1, 1 }, true }, 2 }, // Mr. I
+    { 8, 193, { 170 }, 2 }, // Boo
+    { 10, 529, { 2.7f, 180 }, 2 }, // a sign that lies on the ground: footprints
+    { 8, 176, { 250 }, 2 }, // the parade
+    { 10, 538, { 250 }, 2 },
+    { 10, 533, { 230 }, 2 },
+    { 10, 531, { 180 }, 2 },
+    { 10, 534, { 220 }, 2 },
+    { 10, 535, { 210 }, 2 },
+    { 10, 539, { 250 }, 2 },
 };
 
 std::string g_say[8];
@@ -436,17 +477,13 @@ BOOL partyboard_legacy_open(s32 legacy)
             o.points.push_back(out(place(o, (float)x * o.picture.width / o.ground.columns, (float)y * o.picture.height / o.ground.rows, lowest - 1)));
         }
     }
-    u32 sum[3] = {}, n = 0;
-    for (int x = 0; x < o.picture.width; x += 7) {
-        for (const int y : { 0, o.picture.height - 1 }) {
-            const u8 *p = &o.picture.rgba[4 * ((size_t)y * o.picture.width + x)];
-            for (int c = 0; c < 3; c++) {
-                sum[c] += p[c];
-            }
-            n++;
+    o.ground.edge = edge_color(o.picture);
+    if (legacy == LEGACY_HORROR_LAND) {
+        o.night = n64::picture(*rom, kHorrorNight);
+        if (!o.night.empty()) {
+            legacy_enlarge(o.night, kDetail);
         }
     }
-    o.ground.edge = { (u8)(sum[0] / n / 2), (u8)(sum[1] / n / 2), (u8)(sum[2] / n / 2), 255 };
     o.board = legacy;
     g_open = std::move(o);
     g_open.ground.rgba = g_open.picture.rgba.data();
@@ -460,6 +497,16 @@ BOOL partyboard_legacy_open(s32 legacy)
     g_text[1] = "\x0b" + say(board.about) + "\xff" + say("Now, let's decide the order of play!") + "\xff";
     Log.info("{}: {} spaces, picture {}x{}", board.name, board.count, g_open.picture.width, g_open.picture.height);
     return TRUE;
+}
+
+void partyboard_legacy_night(BOOL night)
+{
+    if (g_open.board < 0 || g_open.night.empty()) {
+        return;
+    }
+    const n64::Picture &picture = night ? g_open.night : g_open.picture;
+    g_open.ground.rgba = picture.rgba.data();
+    g_open.ground.edge = edge_color(picture);
 }
 
 s32 partyboard_legacy_spaces(BoardSpace *spaces, s32 max, s16 star[8])
@@ -522,6 +569,11 @@ s32 partyboard_legacy_original(s32 space)
 {
     const Row *r = row(space);
     return r != nullptr && own_space(*r) ? r->a : -1;
+}
+
+void partyboard_legacy_place(s32 original, Vec *pos)
+{
+    *pos = original >= 0 && (size_t)original < g_open.places.size() ? out(g_open.places[(size_t)original]) : Vec {};
 }
 
 s32 partyboard_legacy_prop(LegacyProp prop)
@@ -683,11 +735,11 @@ BOOL partyboard_legacy_file(s32 dataNum, void **data, u32 *size)
     if ((dataNum & ~0xFFF) == (s32)(DATADIR_BOARD | kPropFile) && (dataNum & 0xFFF) < LEGACY_PROP_NUM) {
         auto &file = g_files[dataNum];
         const PropSource &source = kProps[dataNum & 0xFFF];
-        const auto rom = n64::rom(1);
+        const auto rom = n64::rom(source.game);
         if (file.empty() && rom != nullptr) {
             n64::Form form;
             if (!form.load(rom->file(source.directory, source.file)) || !n64::prop_build(form, source.look, file)) {
-                Log.error("Cannot read the model {}/{} of Mario Party", source.directory, source.file);
+                Log.error("Cannot read the model {}/{} of {}", source.directory, source.file, kGameNames[source.game]);
                 file.clear();
             }
         }

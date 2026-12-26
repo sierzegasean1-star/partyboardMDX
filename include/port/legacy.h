@@ -16,6 +16,7 @@ extern "C" {
 #define BOARD_ID_LEGACY 9 // the first one: GWSystem.board has them after the game's own boards
 #define LEGACY_BOARD_NUM 20
 #define LEGACY_ETERNAL_STAR 7
+#define LEGACY_HORROR_LAND 12
 // The game's own board (one of the first five) whose host, music and texts a board uses
 s32 partyboard_legacy_theme(s32 board);
 s32 partyboard_legacy_rom(s32 legacy); // the game that it is from: 1 to 3
@@ -51,9 +52,12 @@ void partyboard_legacy_view(const Vec *target, f32 zoom, f32 fov, f32 aspect, f3
 f32 partyboard_legacy_depth(void);
 void partyboard_legacy_depth_reset(void);
 
-// ---- What happens on the boards of the first Mario Party, see src/REL/w30Dll/events.c
+void partyboard_legacy_night(BOOL night); // Horror Land has a picture for the night
+
+// ---- What happens on the boards of the first two games, see src/REL/w30Dll/events.c
 s32 partyboard_legacy_space(s32 original); // the space that has this number in the old game, 0: none
 s32 partyboard_legacy_original(s32 space); // and the other way round, -1: none
+void partyboard_legacy_place(s32 original, Vec *pos); // where the old game has this one, also if no player gets there
 
 typedef enum { // things that stand on those boards, from the player's own ROM
     LEGACY_PROP_WHOMP,
@@ -77,6 +81,25 @@ typedef enum { // things that stand on those boards, from the player's own ROM
     LEGACY_PROP_STAR,
     LEGACY_PROP_ROCK,
     LEGACY_PROP_DICE,
+    // Mario Party 2
+    LEGACY_PROP2_THWOMP,
+    LEGACY_PROP2_SUSHI,
+    LEGACY_PROP2_CANNONBALL,
+    LEGACY_PROP2_STEAMER,
+    LEGACY_PROP2_WAGON,
+    LEGACY_PROP2_TOAD,
+    LEGACY_PROP2_GOOMBA,
+    LEGACY_PROP2_SPEEDER_THWOMP,
+    LEGACY_PROP2_SPEEDER_WHOMP,
+    LEGACY_PROP2_SNIFIT,
+    LEGACY_PROP2_UFO,
+    LEGACY_PROP2_SHY_GUY,
+    LEGACY_PROP2_WHOMP,
+    LEGACY_PROP2_EYE,
+    LEGACY_PROP2_BOO,
+    LEGACY_PROP2_SIGN,
+    LEGACY_PROP2_FLOAT, // seven of them
+    LEGACY_PROP2_FLOAT_LAST = LEGACY_PROP2_FLOAT + 6,
     LEGACY_PROP_NUM
 } LegacyProp;
 s32 partyboard_legacy_prop(LegacyProp prop); // for BoardModelCreate

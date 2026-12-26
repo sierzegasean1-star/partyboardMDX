@@ -529,6 +529,7 @@ set(REL_FILES
         src/REL/w21Dll/main.c
         src/REL/w30Dll/main.c
         src/REL/w30Dll/events.c
+        src/REL/w30Dll/events2.c
 
         src/REL/ztardll/font.c
         src/REL/ztardll/main.c

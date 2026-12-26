@@ -59,6 +59,7 @@ static s16 groundMdl = -1;
 static s16 shadowMdl = -1;
 static s16 lightId = -1;
 static GXTexObj groundTex;
+static const u8 *groundRgba; // what is in it
 static GXTexObj shadowTex;
 static u8 *shadowData;
 
@@ -107,6 +108,14 @@ static void DrawGround(HU3DMODEL *model, Mtx matrix)
     const LegacyGround *ground = partyboard_legacy_ground();
     s32 x, y;
 
+    if (ground && ground->rgba != groundRgba) { // the first time, and when day turns to night
+        if (groundRgba) {
+            GXDestroyTexObj(&groundTex);
+        }
+        groundRgba = ground->rgba;
+        GXInitTexObj(&groundTex, (void *)ground->rgba, ground->width, ground->height, GX_TF_RGBA8_PC, GX_MIRROR, GX_MIRROR, GX_FALSE);
+        GXInitTexObjLOD(&groundTex, GX_LINEAR, GX_LINEAR, 0, 0, 0, GX_FALSE, GX_FALSE, GX_ANISO_1);
+    }
     if (!ground) {
         return;
     }
@@ -358,13 +367,9 @@ static void DrawShadows(HU3DMODEL *model, Mtx matrix)
 
 static void TexturesInit(void)
 {
-    const LegacyGround *ground = partyboard_legacy_ground();
     s32 x, y;
 
-    if (ground) {
-        GXInitTexObj(&groundTex, (void *)ground->rgba, ground->width, ground->height, GX_TF_RGBA8_PC, GX_MIRROR, GX_MIRROR, GX_FALSE);
-        GXInitTexObjLOD(&groundTex, GX_LINEAR, GX_LINEAR, 0, 0, 0, GX_FALSE, GX_FALSE, GX_ANISO_1);
-    }
+    groundRgba = NULL;
     shadowData = HuMemDirectMallocNum(HEAP_SYSTEM, SHADOW_SIZE * SHADOW_SIZE * 4, MEMORY_DEFAULT_NUM);
     for (y = 0; y < SHADOW_SIZE; y++) {
         for (x = 0; x < SHADOW_SIZE; x++) {
@@ -533,7 +538,10 @@ void BoardDestroy(void)
         lightId = -1;
     }
     BoardSpaceDestroy();
-    GXDestroyTexObj(&groundTex);
+    if (groundRgba) {
+        GXDestroyTexObj(&groundTex);
+        groundRgba = NULL;
+    }
     GXDestroyTexObj(&shadowTex);
     if (shadowData) {
         HuMemDirectFree(shadowData);

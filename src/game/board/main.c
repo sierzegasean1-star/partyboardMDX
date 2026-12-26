@@ -473,7 +473,7 @@ static void MainFunc(void)
     }
     do {
         BoardStatusShowSetAll(1);
-        if(GWBoardGet() == BOARD_ID_MAIN6 && GWSystem.player_curr == 0 && !turn_cont && boardTurnFunc) {
+        if((GWBoardGet() == BOARD_ID_MAIN6 || GWLegacyGet() >= 0) && GWSystem.player_curr == 0 && !turn_cont && boardTurnFunc) {
             GWSystem.player_curr = -1;
             boardTurnFunc();
             GWSystem.player_curr = 0;

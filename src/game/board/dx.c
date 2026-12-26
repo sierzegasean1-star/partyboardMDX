@@ -1247,6 +1247,16 @@ static void BlockPosUpdate(void)
     }
 }
 
+BOOL BoardDXCurseCheck(s32 player)
+{
+    return dxStatus[player].poison != 0;
+}
+
+void BoardDXCurseSet(s32 player)
+{
+    dxStatus[player].poison = 1;
+}
+
 BOOL BoardDXReverseCheck(s32 player)
 {
     return dxStatus[player].reverse != 0;
@@ -1328,8 +1338,14 @@ void BoardDXRollStart(s32 player)
 
 s32 BoardDXRollValueGet(s32 player, s32 value)
 {
-    if (getenv("PARTYBOARD_DX_TEST_ROLL")) {
-        return atoi(getenv("PARTYBOARD_DX_TEST_ROLL"));
+    if (getenv("PARTYBOARD_DX_TEST_ROLL")) { // or one number for every player: 1,3,3,3
+        const char *roll = getenv("PARTYBOARD_DX_TEST_ROLL");
+        s32 i;
+
+        for (i = 0; i < player && strchr(roll, ','); i++) {
+            roll = strchr(roll, ',') + 1;
+        }
+        return atoi(roll);
     }
     DXStatus *status = &dxStatus[player];
 

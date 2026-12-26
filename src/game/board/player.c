@@ -67,14 +67,22 @@ typedef struct bitcopy {
     struct {
         u8 field00_bit0 : 1;
         u8 field00_bit1 : 2;
+#ifdef TARGET_PC
+        u8 field00_bit3 : 3; // Space Land has a fork with four ways
+#else
         u8 field00_bit3 : 2;
+#endif
         u8 field00_bit5 : 2;
         u8 field00_bit7 : 1;
     };
     u8 unk_01;
     s16 unk_02;
     s16 unk_04;
+#ifdef TARGET_PC
+    s16 unk_06[4];
+#else
     s16 unk_06[5];
+#endif
 } bitcopy;
 
 static HSFMATERIAL *playerMatCopy[4];

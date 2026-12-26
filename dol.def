@@ -491,6 +491,8 @@ EXPORTS
     BoardDXMGItemMix
     BoardDXMGItemWorthGet
     BoardDXReverseCheck
+    BoardDXCurseCheck
+    BoardDXCurseSet
     BoardModsStarPriceGet
     GXGetTexBufferSize
     GXGetViewportv
@@ -1146,6 +1148,8 @@ EXPORTS
     partyboard_legacy_event
     partyboard_legacy_space
     partyboard_legacy_original
+    partyboard_legacy_place
+    partyboard_legacy_night
     partyboard_legacy_prop
     partyboard_legacy_say
     partyboard_legacy_ground

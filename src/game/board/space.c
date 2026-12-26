@@ -52,6 +52,9 @@ static GXTexFmt spaceTexFmt;
 static GXTexFmt spaceHiliteTexFmt;
 s16 lbl_801D3FC4[4];
 static BoardSpaceEventFunc landEventFunc;
+#ifdef TARGET_PC
+SHARED_SYM void (*boardSpaceBlueHook)(s32 player, s32 space);
+#endif
 static BoardSpaceEventFunc walkMiniEventFunc;
 static BoardSpaceEventFunc walkEventFunc;
 static s32 spaceDrawCnt;
@@ -563,6 +566,11 @@ void BoardSpaceLandExec(s32 player, s32 space)
                 GWPlayer[player].blue_count = 99;
             }
             BoardLandBlueExec(player, space);
+#ifdef TARGET_PC
+            if (boardSpaceBlueHook) {
+                boardSpaceBlueHook(player, space);
+            }
+#endif
             break;
 
         case RED_SPACE:

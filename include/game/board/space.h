@@ -2,6 +2,7 @@
 #define _BOARD_SPACE_H
 
 #include "dolphin.h"
+#include "version.h"
 
 #define BOARD_SPACE_LINKMAX 4
 #define BOARD_SPACE_MAX 256
@@ -22,6 +23,9 @@ s32 BoardSpaceWalkExec(s32 player, s32 space);
 void BoardSpaceWalkEventFuncSet(BoardSpaceEventFunc func);
 void BoardSpaceWalkMiniEventFuncSet(BoardSpaceEventFunc func);
 void BoardSpaceLandEventFuncSet(BoardSpaceEventFunc func);
+#ifdef TARGET_PC
+SHARED_SYM extern void (*boardSpaceBlueHook)(s32 player, s32 space); // after somebody got the Coins of a Blue Space
+#endif
 s32 BoardSpaceWalkEventExec(void);
 s32 BoardSpaceWalkMiniEventExec(void);
 s32 BoardSpaceCountGet(s32 layer);
