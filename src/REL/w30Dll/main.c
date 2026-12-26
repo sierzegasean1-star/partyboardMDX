@@ -242,8 +242,8 @@ static f32 ArrowAngleGet(const BoardTileView *tile)
 
 static void DrawArrow(const BoardTileView *tile)
 {
-    // around its middle, pointing away from the viewer
-    static const Point shape[] = { { 0, -84 }, { 74, -6 }, { 32, -6 }, { 32, 64 }, { -32, 64 }, { -32, -6 }, { -74, -6 } };
+    // as large as a space and around the same middle, pointing away from the viewer
+    static const Point shape[] = { { 0, -73 }, { 68, 5 }, { 30, 5 }, { 30, 75 }, { -30, 75 }, { -30, 5 }, { -68, 5 } };
     static const u8 parts[] = { 0, 1, 6, 5, 2, 3, 5, 3, 4 };
     static const f32 wide[3] = { 13.0f, 8.0f, 0 };
     static const GXColor tip[3] = { { 60, 10, 40, 120 }, { 255, 255, 255, 255 }, { 255, 92, 134, 255 } };
@@ -260,7 +260,7 @@ static void DrawArrow(const BoardTileView *tile)
             const f32 ox = p->x == 0 ? 0 : fabsf(p->x) > 40 ? (p->x > 0 ? 2.2f : -2.2f) * w : p->x > 0 ? w : -w;
             const f32 oz = p->z < -40 ? -1.4f * w : w;
             const f32 x = p->x + ox, z = p->z + oz;
-            const f32 t = (p->z + 84.0f) / 148.0f;
+            const f32 t = (p->z + 73.0f) / 148.0f;
             GXColor color = tip[layer];
 
             color.r += (end[layer].r - tip[layer].r) * t;

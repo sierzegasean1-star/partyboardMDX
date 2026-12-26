@@ -38,7 +38,7 @@ aurora::Module Log("partyboard::legacy");
 // What the game should know about a space
 struct Row {
     s16 a, b; // the spaces in the ROM that it is on, or in the middle of
-    s16 x, z; // to add to that
+    s16 x, y, z; // to add to that
     u8 type;
     u32 flag;
     u8 jumps; // a bit for every link: players jump there
@@ -122,8 +122,13 @@ void project(const Open &o, V p, float &x, float &y)
     x = o.picture.width * 0.5f + o.focal * dot(v, o.right) / depth;
     y = o.picture.height * 0.5f - o.focal * dot(v, o.up) / depth;
 }
-// One of the old board's own spaces. A few of them are moved a little along the path, to make room for an arrow.
-bool own_space(const Row &r) { return r.a == r.b && std::abs(r.x) <= 50 && std::abs(r.z) <= 50; }
+// One of the old board's own spaces, and not the platform of a star or a building. Some of them are moved along the path,
+// to leave the same room on both sides of an arrow.
+bool own_space(const Row &r)
+{
+    const bool building = r.type == 0 && r.links[0] == 0 && (r.x != 0 || r.z != 0);
+    return r.a == r.b && (r.flag & 0x06000000) == 0 && !building;
+}
 // The place at a height that is on a dot
 V place(const Open &o, float x, float y, float height)
 {
@@ -158,6 +163,7 @@ V row_place(const Open &o, const Row &r)
 {
     V p = (o.places[r.a] + o.places[r.b]) * 0.5f;
     p.x += r.x;
+    p.y += r.y;
     p.z += r.z;
     return p;
 }

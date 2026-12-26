@@ -536,12 +536,17 @@ static void WhompStand(s32 i, BOOL aside)
 {
     const s32 at = Space(whompAt[i]);
     s16 ways[4];
-    Vec here;
+    Vec here, next;
+    f32 part;
     Thing *t = &things[whompThing[i]];
 
     WaysGet(at, ways);
-    Between(at, ways[state->whomp[i]], 0.55f, aside ? 190.0f : 0, &t->to);
+    // near the middle of the way, but not on the space there
     BoardSpacePosGet(0, at, &here);
+    BoardSpacePosGet(0, ways[state->whomp[i]], &next);
+    part = 1.0f - 185.0f / sqrtf((next.x - here.x) * (next.x - here.x) + (next.z - here.z) * (next.z - here.z) + 1.0f);
+    part = part > 0.55f ? 0.55f : part < 0.3f ? 0.3f : part;
+    Between(at, ways[state->whomp[i]], part, aside ? 190.0f : 0, &t->to);
     t->rotTo = 0;
 }
 
@@ -1674,7 +1679,7 @@ void EventsCreate(void)
         case BOARD_DK:
             for (i = 0; i < 3; i++) {
                 BoardSpacePosGet(0, Space(whompAt[i]), &pos);
-                whompThing[i] = PropNew(LEGACY_PROP_WHOMP, &pos, 0, 80);
+                whompThing[i] = PropNew(LEGACY_PROP_WHOMP, &pos, 0, 68);
                 WhompStand(i, FALSE);
                 things[whompThing[i]].pos = things[whompThing[i]].to;
             }
