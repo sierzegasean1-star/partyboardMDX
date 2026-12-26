@@ -2,10 +2,14 @@
 #define _BOARD_STAR_H
 
 #include "game/board/space.h"
+#include "version.h"
 
 #include "dolphin.h"
 
 void BoardStarHostSet(s16 arg0);
+#ifdef TARGET_PC
+SHARED_SYM extern s32 (*boardStarDuelHook)(s32 player); // plays for the Star instead of only paying it. FALSE: it stays
+#endif
 s16 BoardStarHostMdlGet(void);
 void BoardStarExec(s32 arg0, s32 arg1);
 void BoardStarGive(s32 arg0, Vec *arg1);

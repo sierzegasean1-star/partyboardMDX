@@ -98,9 +98,10 @@ typedef struct MentDllUnkBss35BCStruct {
 } MentDllUnkBss35BCStruct; /* size = 0x58 */
 
 #ifdef TARGET_PC
-static void GenieChosen(void);
-static void GenieChosenUndo(void);
-static BOOL genieSpritesF;
+#define CELL_GUEST(cell) ((cell) - GUEST_CHARNO(0))
+static void GuestsChosen(void);
+static void GuestsChosenUndo(void);
+static BOOL guestSpritesF;
 #endif
 void fn_1_116F4(void);
 void fn_1_1184C(omObjData *arg0, MentDllUnkBss35BCStruct *arg1);
@@ -219,7 +220,7 @@ void fn_1_658C(Process *arg0)
     s32 var_r31;
 
 #ifdef TARGET_PC
-    genieSpritesF = FALSE;
+    guestSpritesF = FALSE;
 #endif
     lbl_1_bss_C8 = arg0;
     fn_1_6D0();
@@ -837,13 +838,13 @@ void fn_1_85C8(void)
                 }
                 // Only here: the file select loads every party too, to tell about it
                 u16 skins = 0;
-                partyboard_genie_slot_set(GENIE_SLOT_NONE);
+                partyboard_guests_clear();
                 for (var_r30 = 0; var_r30 < 4; var_r30++) {
-                    if (GWPlayer[var_r30].genie) {
-                        partyboard_genie_slot_set(GWPlayer[var_r30].character);
+                    if (GWPlayer[var_r30].guest) {
+                        partyboard_guest_slot_set(GWPlayer[var_r30].guest_who, GWPlayer[var_r30].character);
                     }
                     if (GWPlayer[var_r30].skin) {
-                        skins |= GWPlayer[var_r30].genie ? N64_SKIN_GENIE : 1 << GWPlayer[var_r30].character;
+                        skins |= GWPlayer[var_r30].guest ? N64_SKIN_GUEST(GWPlayer[var_r30].guest_who) : 1 << GWPlayer[var_r30].character;
                     }
                 }
                 partyboard_skins_set(skins);
@@ -1177,7 +1178,7 @@ s32 fn_1_92CC(void)
             fn_1_4D8();
             if ((var_r24 != lbl_1_bss_3114[var_r30].unk_68) && (lbl_1_bss_3114[var_r30].unk_70[0] == 0)) {
                 var_r24 = lbl_1_bss_3114[var_r30].unk_68;
-                fn_1_1968(var_r27, lbl_1_bss_3114[var_r30].unk_68 == GENIE_CHARNO ? GENIE_MESS_ABOUT : lbl_1_bss_3114[var_r30].unk_68 + 0x1B0008, -1, -0x3E7);
+                fn_1_1968(var_r27, GUEST_CHARNO_CHECK(lbl_1_bss_3114[var_r30].unk_68) ? (s32)GUEST_MESS_ABOUT(CELL_GUEST(lbl_1_bss_3114[var_r30].unk_68)) : lbl_1_bss_3114[var_r30].unk_68 + 0x1B0008, -1, -0x3E7);
             }
             if ((HuPadBtnDown[lbl_1_bss_3114->unk_6C] & PAD_BUTTON_B) && (lbl_1_bss_3114[var_r30].unk_70[0] == 0)) {
                 HuAudFXPlay(3);
@@ -1906,7 +1907,7 @@ void fn_1_B654(omObjData *arg0, MentDllUnkBss35BCStruct *arg1)
             case 0:
                 var_r30 = 1;
 #ifdef TARGET_PC
-                GenieChosenUndo();
+                GuestsChosenUndo();
 #endif
                 fn_1_14CE0();
                 while (1) {
@@ -1930,7 +1931,7 @@ void fn_1_B654(omObjData *arg0, MentDllUnkBss35BCStruct *arg1)
                 fn_1_98E4();
 #ifdef TARGET_PC
                 if (var_r30 == 1) {
-                    GenieChosen();
+                    GuestsChosen();
                 }
 #endif
                 break;
@@ -1955,7 +1956,7 @@ void fn_1_B654(omObjData *arg0, MentDllUnkBss35BCStruct *arg1)
                         var_r30 = 0xA;
                         var_r29 = 0;
 #ifdef TARGET_PC
-                        GenieChosenUndo();
+                        GuestsChosenUndo();
 #endif
                         fn_1_B084();
                         break;
@@ -3947,69 +3948,45 @@ void fn_1_14AB8(void)
 }
 
 #ifdef TARGET_PC
-// Moved together to make room for the genie next to the eight
+// Two rows of six, with the genie, Toad, Boo and Koopa Kid at the right end. The first two numbers aren't used here.
 s32 lbl_1_data_57C[4][4] = {
-    { 0x8A, 0x5A, 0x78, 0x33 },
-    { 0xCE, 0xBE, 0x1CA, 0x33 },
-    { 0x112, 0x5A, 0x78, 0xDE },
-    { 0x156, 0xBE, 0x1CA, 0xDE },
+    { 0, 0, 0x57, 0x33 },
+    { 0, 0, 0x1EB, 0x33 },
+    { 0, 0, 0x57, 0xDE },
+    { 0, 0, 0x1EB, 0xDE },
 };
-#define GENIE_CELL GENIE_CHARNO
-#define CELL_X(cell) ((cell) == GENIE_CELL ? 0x1B4 : lbl_1_data_57C[(cell) % 4][0])
-#define CELL_Y(cell) ((cell) == GENIE_CELL ? 0x8C : lbl_1_data_57C[(cell) / 4][1])
-#define CELL_SPR(cell) ((cell) == GENIE_CELL ? 0x35 : (cell))
-#define CELL_VOICE(cell) ((cell) == GENIE_CELL ? 0x356 : (cell) + 0x6D) // the lamp
+#define CELL_X(cell) (123 + 66 * partyboard_select_column(cell))
+#define CELL_Y(cell) (partyboard_select_row(cell) ? 0xBE : 0x5A)
+#define GUEST_SPR(guest) (0x35 + 2 * (guest)) // and after it its shadow
+#define CELL_SPR(cell) (GUEST_CHARNO_CHECK(cell) ? GUEST_SPR(CELL_GUEST(cell)) : (cell))
+
+static s32 CellVoice(s32 cell)
+{
+    static const s16 voice[GUEST_NUM] = { 0x356, 0x36, 0x4B, 0x3E }; // the lamp, and the voices they have as hosts
+    return GUEST_CHARNO_CHECK(cell) ? voice[CELL_GUEST(cell)] : cell + 0x6D;
+}
+#define CELL_VOICE(cell) CellVoice(cell)
 
 // The cell next to that of one of the players, over cells that are taken. taken: by players who have decided, or else
 // by every human player.
 static s32 CellMove(MentDllUnkBss3114Struct *player, s32 dx, s32 dy, BOOL decided)
 {
-    s32 way;
+    s32 cells[4];
+    u8 taken = 0;
     s32 i;
 
-    for (way = 0; way < 3; way++) { // where both directions lead nowhere, one of them will do
-        s32 x = way == 2 ? 0 : dx;
-        s32 y = way == 1 ? 0 : dy;
-        s32 cell = player->unk_68;
-        while (x != 0 || y != 0) {
-            s32 next = cell;
-            if (cell == GENIE_CELL) {
-                if (x < 0 || y != 0) {
-                    next = y > 0 ? 7 : 3;
-                }
-            }
-            else if (x > 0 && cell % 4 == 3) {
-                next = GENIE_CELL;
-            }
-            else {
-                if (cell % 4 + x >= 0 && cell % 4 + x <= 3) {
-                    next += x;
-                }
-                if (cell / 4 + y >= 0 && cell / 4 + y <= 1) {
-                    next += y * 4;
-                }
-            }
-            if (next == cell || next == player->unk_68) {
-                break;
-            }
-            cell = next;
-            for (i = 0; i < 4; i++) {
-                MentDllUnkBss3114Struct *other = &lbl_1_bss_3114[i];
-                if (other != player && other->unk_68 == cell && (decided ? other->unk_70[0] == 1 : other->unk_60 == 0)) {
-                    break;
-                }
-            }
-            if (i == 4) {
-                return cell;
-            }
+    for (i = 0; i < 4; i++) {
+        cells[i] = lbl_1_bss_3114[i].unk_68;
+        if (decided ? lbl_1_bss_3114[i].unk_70[0] == 1 : lbl_1_bss_3114[i].unk_60 == 0) {
+            taken |= 1 << i;
         }
     }
-    return player->unk_68;
+    return partyboard_select_move(cells, player - lbl_1_bss_3114, dx, dy, taken);
 }
 
 // The looks from Mario Party 3: X changes the one of the character under the cursor, and with it the pictures of that
 // character here and in the following screens
-static ANIMDATA *skinAnim[9][3][2]; // the last one is the genie
+static ANIMDATA *skinAnim[8 + GUEST_NUM][3][2]; // first the characters, then the guests
 
 static void SkinPicturesSet(s32 charNo)
 {
@@ -4018,21 +3995,22 @@ static void SkinPicturesSet(s32 charNo)
     } place[] = { { 0, 0, 0 }, { 1, 0, 1 }, { 2, 7, 1 }, { 2, 0x1F, 1 }, { 2, 0x37, 2 } };
     static const s32 file[] = { DATA_MAKE_NUM(DATADIR_MENT, 0x1A), DATA_MAKE_NUM(DATADIR_MENT, 0x31), DATA_MAKE_NUM(DATADIR_MENT, 0x4E) };
     const BOOL old = partyboard_skin_is(charNo);
+    const BOOL guest = GUEST_CHARNO_CHECK(charNo);
     s32 i;
 
     for (i = 0; i < 5; i++) {
         s16 grp = place[i].grp == 0 ? lbl_1_bss_35BC[0].unk_30 : place[i].grp == 1 ? lbl_1_bss_35BC[0].unk_34 : lbl_1_bss_35BC[0].unk_3C;
-        ANIMDATA **anim = skinAnim[charNo == GENIE_CELL ? 8 : charNo][place[i].anim];
+        ANIMDATA **anim = skinAnim[guest ? 8 + CELL_GUEST(charNo) : charNo][place[i].anim];
         HUSPRITE *sprite;
         if (place[i].grp != 0 && lbl_1_bss_A8[0] != 0) {
             continue; // those screens are only in Party Mode
         }
-        if (charNo == GENIE_CELL && place[i].grp != 0) {
-            break; // he gets the pictures there once it is known whose place he has
+        if (guest && place[i].grp != 0) {
+            break; // guests get the pictures there once it is known whose places they have
         }
-        sprite = &HuSprData[HuSprGrpData[grp].members[charNo == GENIE_CELL ? CELL_SPR(GENIE_CELL) : place[i].member + charNo]];
-        if (anim[old] == NULL) {
-            anim[old] = HuSprAnimReadFile(charNo == GENIE_CELL ? GENIE_DATANUM(file[place[i].anim]) : file[place[i].anim] + charNo); // the one of the look he has now
+        sprite = &HuSprData[HuSprGrpData[grp].members[guest ? CELL_SPR(charNo) : place[i].member + charNo]];
+        if (anim[old] == NULL) { // the one of the look this character has now
+            anim[old] = HuSprAnimReadFile(guest ? GUEST_DATANUM(CELL_GUEST(charNo), file[place[i].anim]) : file[place[i].anim] + charNo);
             HuSprAnimLock(anim[old]);
         }
         sprite->data = anim[old];
@@ -4053,53 +4031,58 @@ static void SkinsChosen(void)
     s32 i;
 
     for (i = 0; i < 4; i++) {
-        mask |= lbl_1_bss_3114[i].unk_68 == GENIE_CELL ? N64_SKIN_GENIE : 1 << lbl_1_bss_3114[i].unk_68;
+        s32 cell = lbl_1_bss_3114[i].unk_68;
+        mask |= GUEST_CHARNO_CHECK(cell) ? N64_SKIN_GUEST(CELL_GUEST(cell)) : 1 << cell;
     }
     mask = partyboard_skins() & ~mask;
-    if (mask & N64_SKIN_GENIE) {
-        partyboard_skin_toggle(GENIE_CELL);
-        SkinPicturesSet(GENIE_CELL);
-    }
-    for (i = 0; i < 8; i++) {
+    for (i = 0; i < 8 + GUEST_NUM; i++) {
         if (mask & 1 << i) {
-            partyboard_skin_toggle(i);
-            SkinPicturesSet(i);
+            const s32 cell = i < 8 ? i : GUEST_CHARNO(i - 8);
+            partyboard_skin_toggle(cell);
+            SkinPicturesSet(cell);
         }
     }
 }
 
-// Once all four are chosen the genie takes somebody's place, and with it that one's two small pictures in the
+// Once all four are chosen the guests take the places of others, and with them their two small pictures in the
 // following screens
-static BOOL genieSpritesF;
+static BOOL guestSpritesF;
 
-static void GenieSpritesSet(s16 slot, BOOL genie)
+static void GuestSpritesSet(BOOL set)
 {
-    static ANIMDATA *before[4];
-    static ANIMDATA *his[2];
+    static ANIMDATA *before[GUEST_NUM][4];
+    static ANIMDATA *own[GUEST_NUM][2];
+    s16 guest;
     s32 i;
 
-    genieSpritesF = genie;
-    for (i = 0; i < 4; i++) {
-        s16 grp = i == 0 ? lbl_1_bss_35BC[0].unk_34 : lbl_1_bss_35BC[0].unk_3C;
-        s16 member = slot + (i == 0 ? 0 : i == 1 ? 7 : i == 2 ? 0x1F : 0x37);
-        HUSPRITE *sprite = &HuSprData[HuSprGrpData[grp].members[member]];
-        if (genie) {
-            if (i == 0) {
-                his[0] = HuSprAnimReadFile(GENIE_DATANUM(DATA_MAKE_NUM(DATADIR_MENT, 0x31)));
-                his[1] = HuSprAnimReadFile(GENIE_DATANUM(DATA_MAKE_NUM(DATADIR_MENT, 0x4E)));
-            }
-            before[i] = sprite->data;
-            sprite->data = his[i == 3];
-            HuSprAnimLock(sprite->data); // both belong to the sprite now, so that neither goes away
+    guestSpritesF = set;
+    for (guest = 0; guest < GUEST_NUM; guest++) {
+        const s16 slot = partyboard_guest_slot(guest);
+        if (slot == GENIE_SLOT_NONE) {
+            continue;
         }
-        else {
-            sprite->data = before[i];
-            HuSprAnimKill(his[i == 3]);
+        if (set) {
+            own[guest][0] = HuSprAnimReadFile(GUEST_DATANUM(guest, DATA_MAKE_NUM(DATADIR_MENT, 0x31)));
+            own[guest][1] = HuSprAnimReadFile(GUEST_DATANUM(guest, DATA_MAKE_NUM(DATADIR_MENT, 0x4E)));
+        }
+        for (i = 0; i < 4; i++) {
+            s16 grp = i == 0 ? lbl_1_bss_35BC[0].unk_34 : lbl_1_bss_35BC[0].unk_3C;
+            s16 member = slot + (i == 0 ? 0 : i == 1 ? 7 : i == 2 ? 0x1F : 0x37);
+            HUSPRITE *sprite = &HuSprData[HuSprGrpData[grp].members[member]];
+            if (set) {
+                before[guest][i] = sprite->data;
+                sprite->data = own[guest][i == 3];
+                HuSprAnimLock(sprite->data); // both belong to the sprite now, so that neither goes away
+            }
+            else {
+                sprite->data = before[guest][i];
+                HuSprAnimKill(own[guest][i == 3]);
+            }
         }
     }
 }
 
-static void GenieChosen(void)
+static void GuestsChosen(void)
 {
     s16 charNo[4];
     s32 i;
@@ -4108,33 +4091,26 @@ static void GenieChosen(void)
     for (i = 0; i < 4; i++) {
         charNo[i] = lbl_1_bss_3114[i].unk_68;
     }
-    partyboard_genie_place(charNo);
+    partyboard_guests_place(charNo);
     for (i = 0; i < 4; i++) {
         lbl_1_bss_3114[i].unk_68 = charNo[i];
     }
-    if (partyboard_genie_slot() != GENIE_SLOT_NONE) {
-        GenieSpritesSet(partyboard_genie_slot(), TRUE);
-    }
+    GuestSpritesSet(TRUE);
 }
 
-static void GenieChosenUndo(void)
+static void GuestsChosenUndo(void)
 {
     s32 i;
 
-    if (partyboard_genie_slot() == GENIE_SLOT_NONE) {
-        return;
-    }
-    if (!genieSpritesF) { // left over from another party
-        partyboard_genie_slot_set(GENIE_SLOT_NONE);
-        return;
-    }
-    GenieSpritesSet(partyboard_genie_slot(), FALSE);
-    for (i = 0; i < 4; i++) {
-        if (partyboard_genie_is(lbl_1_bss_3114[i].unk_68)) {
-            lbl_1_bss_3114[i].unk_68 = GENIE_CELL;
+    if (guestSpritesF) { // else they are left over from another party
+        GuestSpritesSet(FALSE);
+        for (i = 0; i < 4; i++) {
+            if (partyboard_guest_is(lbl_1_bss_3114[i].unk_68)) {
+                lbl_1_bss_3114[i].unk_68 = GUEST_CHARNO(partyboard_guest_at(lbl_1_bss_3114[i].unk_68));
+            }
         }
     }
-    partyboard_genie_slot_set(GENIE_SLOT_NONE);
+    partyboard_guests_clear();
 }
 #else
 #define CELL_X(cell) lbl_1_data_57C[(cell) % 4][0]
@@ -4163,7 +4139,9 @@ void fn_1_14BA8(void)
         HuSprAttrReset(var_r30, var_r31 + 8, HUSPR_ATTR_DISPOFF);
     }
 #ifdef TARGET_PC
-    HuSprBankSet(var_r30, CELL_SPR(GENIE_CELL), 0);
+    for (var_r31 = 0; var_r31 < GUEST_NUM; var_r31++) {
+        HuSprBankSet(var_r30, GUEST_SPR(var_r31), 0);
+    }
 #endif
     HuSprAttrReset(var_r30, 0x28, HUSPR_ATTR_DISPOFF);
     for (var_r31 = 0; var_r31 < 4; var_r31++) {
@@ -4279,7 +4257,7 @@ void fn_1_151B8(MentDllUnkBss35BCStruct *arg0, s32 arg1, s32 arg2, s32 arg3)
 #ifdef TARGET_PC
     memset(skinAnim, 0, sizeof(skinAnim));
     partyboard_skins_set(0);
-    var_r30 = HuSprGrpCreate(0x37);
+    var_r30 = HuSprGrpCreate(0x35 + 2 * GUEST_NUM);
 #else
     var_r30 = HuSprGrpCreate(0x35);
 #endif
@@ -4295,13 +4273,15 @@ void fn_1_151B8(MentDllUnkBss35BCStruct *arg0, s32 arg1, s32 arg2, s32 arg3)
         HuSprPosSet(var_r30, var_r31 + 8, CELL_X(var_r31) + 1, CELL_Y(var_r31) + 2);
     }
 #ifdef TARGET_PC
-    var_r29 = HuSprCreate(HuSprAnimReadFile(GENIE_DATANUM(DATA_MAKE_NUM(DATADIR_MENT, 0x1A))), 0x3E8, 0);
-    HuSprGrpMemberSet(var_r30, CELL_SPR(GENIE_CELL), var_r29);
-    HuSprPosSet(var_r30, CELL_SPR(GENIE_CELL), CELL_X(GENIE_CELL), CELL_Y(GENIE_CELL));
-    var_r29 = HuSprCreate(var_r26, 0x3F2, 0);
-    HuSprGrpMemberSet(var_r30, CELL_SPR(GENIE_CELL) + 1, var_r29);
-    HuSprTPLvlSet(var_r30, CELL_SPR(GENIE_CELL) + 1, 0.5f);
-    HuSprPosSet(var_r30, CELL_SPR(GENIE_CELL) + 1, CELL_X(GENIE_CELL) + 1, CELL_Y(GENIE_CELL) + 2);
+    for (var_r31 = 0; var_r31 < GUEST_NUM; var_r31++) {
+        var_r29 = HuSprCreate(HuSprAnimReadFile(GUEST_DATANUM(var_r31, DATA_MAKE_NUM(DATADIR_MENT, 0x1A))), 0x3E8, 0);
+        HuSprGrpMemberSet(var_r30, GUEST_SPR(var_r31), var_r29);
+        HuSprPosSet(var_r30, GUEST_SPR(var_r31), CELL_X(GUEST_CHARNO(var_r31)), CELL_Y(GUEST_CHARNO(var_r31)));
+        var_r29 = HuSprCreate(var_r26, 0x3F2, 0);
+        HuSprGrpMemberSet(var_r30, GUEST_SPR(var_r31) + 1, var_r29);
+        HuSprTPLvlSet(var_r30, GUEST_SPR(var_r31) + 1, 0.5f);
+        HuSprPosSet(var_r30, GUEST_SPR(var_r31) + 1, CELL_X(GUEST_CHARNO(var_r31)) + 1, CELL_Y(GUEST_CHARNO(var_r31)) + 2);
+    }
 #endif
     for (var_r31 = 0; var_r31 < 4; var_r31++) {
         var_r29 = HuSprCreate(HuSprAnimReadFile(var_r31 + DATA_MAKE_NUM(DATADIR_MENT, 0x23)), 0, 0);
@@ -4331,6 +4311,9 @@ void fn_1_151B8(MentDllUnkBss35BCStruct *arg0, s32 arg1, s32 arg2, s32 arg3)
     HuSprGrpMemberSet(var_r30, 0x28, var_r29);
     HuSprTPLvlSet(var_r30, 0x28, 0.8f);
     fn_1_6534(var_r30, 0x28, 288.0f, 240.0f);
+#ifdef TARGET_PC
+    HuSprScaleSet(var_r30, 0x28, 1.17f, 1.0f);
+#endif
     var_r26 = HuSprAnimReadFile(DATA_MAKE_NUM(DATADIR_MENT, 0x18));
     var_r25 = HuSprAnimReadFile(DATA_MAKE_NUM(DATADIR_MENT, 0x19));
     for (var_r31 = 0; var_r31 < 4; var_r31++) {
@@ -4377,7 +4360,9 @@ void fn_1_15950(void)
         HuSprBankSet(var_r29, var_r31, 0);
     }
 #ifdef TARGET_PC
-    HuSprBankSet(var_r29, CELL_SPR(GENIE_CELL), 0);
+    for (var_r31 = 0; var_r31 < GUEST_NUM; var_r31++) {
+        HuSprBankSet(var_r29, GUEST_SPR(var_r31), 0);
+    }
 #endif
     for (var_r31 = 0; var_r31 < 4; var_r31++) {
         HuSprBankSet(var_r29, var_r31 + 0x10, 0);
@@ -4785,11 +4770,10 @@ void fn_1_173FC(MentDllUnkBss3114Struct *arg0)
     do {
         for (var_r29 = 0; var_r29 < 4; var_r29++) {
             if ((var_r29 != arg0->unk_58) && (lbl_1_bss_3114[var_r29].unk_70[0] == 1) && (arg0->unk_68 == lbl_1_bss_3114[var_r29].unk_68)) {
-                arg0->unk_68++;
 #ifdef TARGET_PC
-                if (arg0->unk_68 > 7) {
-                    arg0->unk_68 = arg0->unk_68 > GENIE_CELL ? 0 : GENIE_CELL;
-                }
+                arg0->unk_68 = partyboard_select_next(arg0->unk_68);
+#else
+                arg0->unk_68++;
 #endif
                 break;
             }

@@ -5,6 +5,7 @@
 #include "disc_file.h"
 #include "genie_art.h"
 #include "genie_props.h"
+#include "puppet.hpp"
 
 extern "C" {
 #include "datadir_enum.h"
@@ -23,7 +24,7 @@ namespace {
 
 aurora::Module Log("partyboard::genie");
 
-s16 sSlot = GENIE_SLOT_NONE;
+s16 sSlots[GUEST_NUM] = { GENIE_SLOT_NONE, GENIE_SLOT_NONE, GENIE_SLOT_NONE, GENIE_SLOT_NONE };
 std::map<s32, std::vector<u8>> sFiles;
 
 u32 be32(const u8 *p) { return static_cast<u32>(p[0]) << 24 | static_cast<u32>(p[1]) << 16 | static_cast<u32>(p[2]) << 8 | p[3]; }
@@ -118,16 +119,37 @@ const std::vector<u8> &genie_on_disc() // his model from the Magic Lamp
     return genie;
 }
 
-std::vector<u8> make_model(s32 dataNum)
+// Where the disc has the others: they are the hosts of boards
+constexpr s32 kHost[GUEST_NUM] = { 0, DATADIR_BGUEST | 0, DATADIR_BGUEST | 18, DATADIR_BGUEST | 33 };
+
+const partyboard::Puppet *puppet(s16 guest)
 {
-    const std::vector<u8> &genie = genie_on_disc();
+    static partyboard::Puppet puppets[GUEST_NUM];
+    static bool tried[GUEST_NUM];
+    if (!tried[guest]) {
+        tried[guest] = true;
+        if (!partyboard::puppet_from_disc(guest, disc_file(kHost[guest]), puppets[guest])) {
+            Log.error("Cannot read the model of guest {}", guest);
+            puppets[guest] = {};
+        }
+    }
+    return puppets[guest].faces.empty() ? nullptr : &puppets[guest];
+}
+
+std::vector<u8> make_model(s16 guest, s32 dataNum)
+{
     const std::vector<u8> base = disc_file(dataNum);
     std::vector<u8> out;
-    if (partyboard_skin_is(GENIE_CHARNO) && !base.empty() && genie_old_model(base, out)) {
+    if (!base.empty() && partyboard_skin_is(GUEST_CHARNO(guest)) && guest_old_model(guest, base, out)) {
         return out;
     }
-    if (genie.empty() || base.empty() || !genie_model_build(base.data(), base.size(), genie.data(), genie.size(), out)) {
-        Log.error("Cannot make the genie's model from {:#x}", dataNum);
+    if (!base.empty() && guest != GUEST_GENIE && puppet(guest) != nullptr
+        && partyboard::puppet_build(*puppet(guest), partyboard::puppet_plan(guest, false), base.data(), base.size(), out)) {
+        return out;
+    }
+    const std::vector<u8> &genie = genie_on_disc();
+    if (guest != GUEST_GENIE || genie.empty() || base.empty() || !genie_model_build(base.data(), base.size(), genie.data(), genie.size(), out)) {
+        Log.error("Cannot make guest {} from {:#x}", guest, dataNum);
         out.clear();
     }
     return out;
@@ -184,17 +206,25 @@ bool character_art_find(s32 dataNum, s16 charNo, const CharacterArt *&art, s32 &
 
 namespace {
 
-const GenieShape *genie_shape()
+const GenieShape *guest_shape(s16 guest)
 {
-    static GenieShape shape;
-    if (partyboard_skin_is(GENIE_CHARNO) && genie_old_shape() != nullptr) {
-        return genie_old_shape();
+    static GenieShape shapes[GUEST_NUM];
+    static bool tried[GUEST_NUM];
+    if (partyboard_skin_is(GUEST_CHARNO(guest)) && guest_old_shape(guest) != nullptr) {
+        return guest_old_shape(guest);
     }
-    if (shape.triangles.empty() && (genie_on_disc().empty() || !genie_shape_read(genie_on_disc().data(), genie_on_disc().size(), shape))) {
-        shape = {};
-        return nullptr;
+    GenieShape &shape = shapes[guest];
+    if (!tried[guest]) {
+        tried[guest] = true;
+        const bool good = guest == GUEST_GENIE ? !genie_on_disc().empty() && genie_shape_read(genie_on_disc().data(), genie_on_disc().size(), shape)
+                                               : puppet(guest) != nullptr && partyboard::puppet_shape(*puppet(guest), guest == GUEST_BOO ? 0 : 62, shape);
+        if (!good) {
+            Log.error("Cannot draw guest {}", guest);
+            shape = {};
+        }
+        shape.style = guest_style(guest);
     }
-    return &shape;
+    return shape.triangles.empty() ? nullptr : &shape;
 }
 
 // Models that every character has one of: the file of a character is first + step * place. His is made from Wario's, unless source says so.
@@ -242,19 +272,19 @@ const Prop kProps[] = {
     { DATADIR_M459 | 6, 1, GENIE_PROP_TINT },
 };
 
-const Prop *find_prop(s32 dataNum)
+const Prop *find_prop(s16 slot, s32 dataNum)
 {
     for (const Prop &p : kProps) {
-        if (sSlot != GENIE_SLOT_NONE && dataNum == p.first + p.step * p.place[sSlot]) {
+        if (slot != GENIE_SLOT_NONE && dataNum == p.first + p.step * p.place[slot]) {
             return &p;
         }
     }
     return nullptr;
 }
 
-std::vector<u8> make_prop(s32 dataNum, const Prop &p)
+std::vector<u8> make_prop(s16 guest, s32 dataNum, const Prop &p)
 {
-    const GenieShape *shape = genie_shape();
+    const GenieShape *shape = guest_shape(guest);
     std::vector<u8> out = disc_file(p.first + p.step * p.place[p.source]);
     std::vector<std::vector<u8>> others;
     for (s32 i = 0; p.prop == GENIE_PROP_PICTURE && i < 8; i++) {
@@ -262,26 +292,29 @@ std::vector<u8> make_prop(s32 dataNum, const Prop &p)
     }
     if (p.prop == GENIE_PROP_HEAD_MODEL) {
         const std::vector<u8> base = out;
-        if (base.empty() || !genie_head_build(base.data(), base.size(), genie_on_disc().data(), genie_on_disc().size(), out)) {
-            Log.error("Cannot make the genie's head from {:#x}", dataNum);
+        const bool good = !base.empty()
+            && (guest == GUEST_GENIE ? genie_head_build(base.data(), base.size(), genie_on_disc().data(), genie_on_disc().size(), out)
+                                     : puppet(guest) != nullptr && partyboard::puppet_head_build(*puppet(guest), base.data(), base.size(), out));
+        if (!good) {
+            Log.error("Cannot make the head of guest {} from {:#x}", guest, dataNum);
             out.clear();
         }
         return out;
     }
     if (shape == nullptr || out.empty() || !genie_prop_apply(*shape, p.prop, out, others)) {
-        Log.error("Cannot make the genie's version of {:#x}", dataNum);
+        Log.error("Cannot make guest {}'s version of {:#x}", guest, dataNum);
         out.clear();
     }
     return out;
 }
 
-std::vector<u8> make_art(s32 dataNum, const CharacterArt &art, s32 which)
+// Onto out, which another guest may be on already
+bool make_art(s16 guest, s16 slot, s32 dataNum, const CharacterArt &art, s32 which, std::vector<u8> &out)
 {
-    if (genie_shape() == nullptr) {
-        return {};
+    if (guest_shape(guest) == nullptr) {
+        return false;
     }
-    const GenieShape &shape = *genie_shape();
-    std::vector<u8> out = disc_file(dataNum & ~0x8000);
+    const GenieShape &shape = *guest_shape(guest);
     std::vector<std::vector<u8>> others;
     if (art.art[which] == GENIE_ART_SIGN) {
         for (s32 i = 0; i < 8; i++) {
@@ -296,116 +329,272 @@ std::vector<u8> make_art(s32 dataNum, const CharacterArt &art, s32 which)
     }
     bool good;
     if (art.art[which] == GENIE_ART_NAME) { // the names in one picture, and then the characters, the last one first
-        good = genie_art_apply(shape, GENIE_ART_NAME, 0, out, others, sSlot) && genie_art_apply(shape, GENIE_ART_BUST, 8 - sSlot, out, others);
+        good = genie_art_apply(shape, GENIE_ART_NAME, 0, out, others, slot) && genie_art_apply(shape, GENIE_ART_BUST, 8 - slot, out, others);
     }
     else {
-        good = genie_art_apply(shape, art.art[which], art.inOneFile ? sSlot : -1, out, others);
+        good = genie_art_apply(shape, art.art[which], art.inOneFile ? slot : -1, out, others);
     }
     if (!good) {
-        Log.error("Cannot draw the genie into {:#x}", dataNum);
-        out.clear();
+        Log.error("Cannot draw guest {} into {:#x}", guest, dataNum);
+    }
+    return good;
+}
+
+// The file with everything of the guests on it that belongs there. Empty if there is nothing of them.
+std::vector<u8> make_file(s32 dataNum)
+{
+    std::vector<u8> out;
+    const CharacterArt *art = nullptr;
+    s32 which = 0;
+    if (dataNum & 0x8000) { // GUEST_DATANUM
+        const s16 guest = dataNum >> 12 & 3;
+        const s32 num = (dataNum & ~0xFFFF) | (dataNum & GUEST_DATANUM_FILE);
+        if (character_art_find(num, 0, art, which)) {
+            out = disc_file(num);
+            if (!make_art(guest, 0, num, *art, which, out)) {
+                out.clear();
+            }
+        }
+        return out;
+    }
+    for (s16 guest = 0; guest < GUEST_NUM; guest++) {
+        const s16 slot = sSlots[guest];
+        if (slot == GENIE_SLOT_NONE) {
+            continue;
+        }
+        if (const Prop *prop = find_prop(slot, dataNum)) {
+            return make_prop(guest, dataNum, *prop);
+        }
+        if (character_is_model(dataNum, slot)) {
+            return make_model(guest, dataNum);
+        }
+        if (character_art_find(dataNum, slot, art, which)) {
+            std::vector<u8> next = out.empty() ? disc_file(dataNum) : out;
+            if (make_art(guest, slot, dataNum, *art, which, next)) {
+                out = std::move(next);
+            }
+        }
     }
     return out;
 }
 
 } // namespace
 
-void genie_look_changed()
+const GuestStyle &guest_style(int guest)
+{
+    static const GuestStyle styles[GUEST_NUM] = {
+        {},
+        { "TOAD", { 92, 170, 250 }, { 255, 206, 163 }, { -38, 0, 850, 1040 } },
+        { "BOO", { 236, 236, 244 }, { 250, 250, 255 }, { -18, 0, 930, 780 }, true },
+        { "KOOPA KID", { 240, 132, 28 }, { 250, 190, 40 }, { -58, -10, 850, 1060 } },
+    };
+    return styles[std::clamp(guest, 0, GUEST_NUM - 1)];
+}
+
+void guest_look_changed()
 {
     sFiles.clear();
 }
 
 extern "C" {
 
-s16 partyboard_genie_slot(void)
+s16 partyboard_guest_slot(s16 guest)
 {
-    return sSlot;
+    return guest >= 0 && guest < GUEST_NUM ? sSlots[guest] : GENIE_SLOT_NONE;
 }
 
-void partyboard_genie_slot_set(s16 charNo)
+void partyboard_guest_slot_set(s16 guest, s16 charNo)
 {
+    if (guest < 0 || guest >= GUEST_NUM) {
+        return;
+    }
     if (charNo < 0 || charNo >= 8) {
         charNo = GENIE_SLOT_NONE;
     }
-    if (charNo != sSlot) {
-        sSlot = charNo;
-        Log.info("The genie has the place of character {}", charNo);
+    if (charNo != sSlots[guest]) {
+        sSlots[guest] = charNo;
+        Log.info("{} has the place of character {}", guest_style(guest).name, charNo);
         sFiles.clear();
     }
 }
 
-BOOL partyboard_genie_is(s16 charNo)
+void partyboard_guests_clear(void)
 {
-    return charNo != GENIE_SLOT_NONE && charNo == sSlot;
+    for (s16 guest = 0; guest < GUEST_NUM; guest++) {
+        partyboard_guest_slot_set(guest, GENIE_SLOT_NONE);
+    }
 }
 
-const char *partyboard_genie_message(u32 id, const void *mess)
+s16 partyboard_guest_at(s16 charNo)
+{
+    for (s16 guest = 0; guest < GUEST_NUM; guest++) {
+        if (charNo != GENIE_SLOT_NONE && sSlots[guest] == charNo) {
+            return guest;
+        }
+    }
+    return GUEST_NONE;
+}
+
+const char *partyboard_guest_name(s16 charNo)
+{
+    return guest_style(partyboard_guest_at(charNo)).name;
+}
+
+const char *partyboard_guest_message(u32 id, const void *mess)
 {
     // The game's letters: 0x10 is a space, 0x82 a comma, 0x85 a full stop
-    if (id == GENIE_MESS_ABOUT) {
-        return "\x0b" "\x1e\x03" "Genie\x1e\x08\x10" "comes\x10" "from\x10" "the\x10" "Magic\x10" "Lamp\x82\nand\x10" "now\x10" "he\x10" "wants\x10" "to\x10" "play\x10" "too\x85";
+    static const char *const about[GUEST_NUM] = {
+        "\x0b" "\x1e\x03" "Genie\x1e\x08\x10" "comes\x10" "from\x10" "the\x10" "Magic\x10" "Lamp\x82\nand\x10" "now\x10" "he\x10" "wants\x10" "to\x10" "play\x10" "too\x85",
+        "\x0b" "\x1e\x03" "Toad\x1e\x08\x10" "knows\x10" "every\x10" "game\x85\nHe\x10" "has\x10" "hosted\x10" "most\x10" "of\x10" "them\x85",
+        "\x0b" "\x1e\x03" "Boo\x1e\x08\x10" "keeps\x10" "what\x10" "he\x10" "steals\x82\nnow\x10" "that\x10" "he\x10" "plays\x10" "himself\x85",
+        "\x0b" "\x1e\x03" "Koopa\x10" "Kid\x1e\x08\x10" "slipped\x10" "away\x10" "from\nBowser\x10" "to\x10" "join\x10" "the\x10" "party\x85",
+    };
+    static const char *const names[GUEST_NUM] = { "\x0b" "Genie", "\x0b" "Toad", "\x0b" "Boo", "\x0b" "Koopa\x10" "Kid" };
+    if (id >= GUEST_MESS_ABOUT(0) && id < GUEST_MESS_ABOUT(GUEST_NUM)) {
+        return about[id - GUEST_MESS_ABOUT(0)];
     }
     if (id == N64_MESS_SELECT) { // the button hints of the character select, with one more
-        return "\x0b" "\x0e\x01\x1d\x10" "Select\x1d \x0e\x03\x1d\x10" "Choose\x1d \x0e\x04\x1d\x10" "Return\x1d \x0e\x05\x1d\x10" "N64\x10" "Look\x1d";
+        return "\x0b" "\x0e\x01\x1d\x10" "Select\x1d \x0e\x03\x1d\x10" "Choose\x1d \x0e\x05\x1d\x10" "Change\x10" "Skin\x1d \x0e\x04\x1d\x10" "Return\x1d";
     }
-    if (mess != nullptr && sSlot != GENIE_SLOT_NONE && (id == static_cast<u32>(sSlot) || id == static_cast<u32>(sSlot) + 8)) {
-        return *static_cast<const char *>(mess) == '\x0b' ? "\x0b" "Genie" : "Genie";
+    if (mess != nullptr && id < 16 && partyboard_guest_at(static_cast<s16>(id % 8)) != GUEST_NONE) {
+        const char *name = names[partyboard_guest_at(static_cast<s16>(id % 8))];
+        return *static_cast<const char *>(mess) == '\x0b' ? name : name + 1;
     }
     return nullptr;
 }
 
-void partyboard_genie_place(s16 charNo[4])
+void partyboard_guests_place(s16 charNo[4])
 {
-    // Bodies like his own first: the animations are theirs
-    static const s16 order[] = { 4, 0, 1, 7 };
-    s16 slot = GENIE_SLOT_NONE;
-    for (int i = 0; i < 4; i++) {
-        if (charNo[i] != GENIE_CHARNO) {
+    // Four places are always enough: whoever isn't a guest has at most one of these. The first ones are those whose
+    // animations fit him best. Boo comes last, he has no legs.
+    static const s16 order[GUEST_NUM][4] = { { 4, 0, 1, 7 }, { 0, 1, 4, 7 }, { 7, 1, 0, 4 }, { 4, 0, 1, 7 } };
+    static const s16 turn[GUEST_NUM] = { GUEST_KOOPA_KID, GUEST_GENIE, GUEST_TOAD, GUEST_BOO };
+    s16 slots[GUEST_NUM] = { GENIE_SLOT_NONE, GENIE_SLOT_NONE, GENIE_SLOT_NONE, GENIE_SLOT_NONE };
+    for (const s16 guest : turn) {
+        s16 *at = std::find(charNo, charNo + 4, GUEST_CHARNO(guest));
+        if (at == charNo + 4) {
             continue;
         }
-        for (const s16 o : order) {
+        for (const s16 o : order[guest]) {
             if (std::find(charNo, charNo + 4, o) == charNo + 4) {
-                slot = o;
+                *at = slots[guest] = o;
                 break;
             }
         }
-        charNo[i] = slot;
-        break;
     }
-    partyboard_genie_slot_set(slot);
+    for (s16 guest = 0; guest < GUEST_NUM; guest++) {
+        partyboard_guest_slot_set(guest, slots[guest]);
+    }
 }
 
-GXColor partyboard_genie_color(s16 charNo, GXColor color, u8 brightest)
+GXColor partyboard_guest_color(s16 charNo, GXColor color, u8 brightest)
 {
-    if (partyboard_genie_is(charNo)) {
-        color.r = 0;
-        color.g = brightest;
-        color.b = static_cast<u8>(brightest * 94 / 100);
+    const s16 guest = partyboard_guest_at(charNo);
+    if (guest != GUEST_NONE) {
+        const float *own = guest_style(guest).color;
+        const float most = std::max({ own[0], own[1], own[2] });
+        color.r = static_cast<u8>(brightest * own[0] / most);
+        color.g = static_cast<u8>(brightest * own[1] / most);
+        color.b = static_cast<u8>(brightest * own[2] / most);
     }
     return color;
 }
 
-s16 partyboard_genie_pitch(s32 seId)
+s32 partyboard_guest_voice(s32 seId, s16 *pitch)
 {
-    if (sSlot == GENIE_SLOT_NONE) {
-        return 0;
+    static const s16 host[GUEST_NUM][2] = { { 0, 0 }, { 0x36, 0x38 }, { 0x4B, 0x4D }, { 0x3E, 0x3F } }; // glad and not
+    s16 charNo = GENIE_SLOT_NONE;
+    s32 id = 0;
+    *pitch = 0;
+    if (seId >= 0x100 && seId < 0x300) {
+        charNo = static_cast<s16>((seId - 0x100) >> 6);
+        id = seId & 0x3F;
     }
-    const bool voice = seId >= 0x100 + (sSlot << 6) && seId < 0x140 + (sSlot << 6);
-    const bool menu = seId == 0x6D + sSlot || seId == 0x75 + sSlot;
-    return voice || menu ? -5500 : 0;
+    else if (seId >= 0x6D && seId < 0x7D) {
+        charNo = static_cast<s16>((seId - 0x6D) & 7);
+        id = 0x24;
+    }
+    const s16 guest = partyboard_guest_at(charNo);
+    if (guest == GUEST_NONE) {
+        return seId;
+    }
+    if (guest == GUEST_GENIE) {
+        *pitch = -5500;
+        return seId;
+    }
+    if (id < 0x20) { // steps and the like
+        return guest == GUEST_BOO && (id == 1 || id == 5 || id == 0xD) ? -1 : seId;
+    }
+    const bool glad = id == 0x20 || id == 0x22 || id == 0x24 || id == 0x26 || id == 0x27 || id == 0x29 || id == 0x2B;
+    return host[guest][!glad];
 }
 
-BOOL partyboard_genie_file(s32 dataNum, void **data, u32 *size)
+static const s16 kCells[2][SELECT_COLUMNS] = {
+    { 0, 1, 2, 3, GUEST_CHARNO(GUEST_TOAD), GUEST_CHARNO(GUEST_GENIE) },
+    { 4, 5, 6, 7, GUEST_CHARNO(GUEST_BOO), GUEST_CHARNO(GUEST_KOOPA_KID) },
+};
+
+s16 partyboard_select_column(s16 cell)
 {
-    const CharacterArt *art = nullptr;
-    s32 which = 0;
-    const Prop *prop = find_prop(dataNum);
-    if (prop == nullptr && !character_is_model(dataNum, sSlot) && !character_art_find(dataNum & ~0x8000, dataNum & 0x8000 ? 0 : sSlot, art, which)) {
+    for (const auto &row : kCells) {
+        const s16 *at = std::find(row, row + SELECT_COLUMNS, cell);
+        if (at != row + SELECT_COLUMNS) {
+            return static_cast<s16>(at - row);
+        }
+    }
+    return 0;
+}
+
+s16 partyboard_select_row(s16 cell)
+{
+    return std::find(kCells[1], kCells[1] + SELECT_COLUMNS, cell) != kCells[1] + SELECT_COLUMNS;
+}
+
+s16 partyboard_select_next(s16 cell)
+{
+    if (cell == 7) {
+        return GUEST_CHARNO(0);
+    }
+    return cell == GUEST_CHARNO(GUEST_NUM - 1) ? 0 : static_cast<s16>(cell + 1);
+}
+
+s16 partyboard_select_move(const s32 cells[4], s16 player, s16 dx, s16 dy, u8 taken)
+{
+    const s16 from = static_cast<s16>(cells[player]);
+    for (s32 way = 0; way < 3; way++) { // where both directions lead nowhere, one of them will do
+        const s32 x = way == 2 ? 0 : dx, y = way == 1 ? 0 : dy;
+        s32 column = partyboard_select_column(from), row = partyboard_select_row(from);
+        while (x != 0 || y != 0) {
+            const s32 c = std::clamp<s32>(column + x, 0, SELECT_COLUMNS - 1), r = std::clamp<s32>(row + y, 0, 1);
+            if (c == column && r == row) {
+                break;
+            }
+            column = c;
+            row = r;
+            const s16 cell = kCells[row][column];
+            bool open = true;
+            for (s32 i = 0; i < 4; i++) {
+                open &= i == player || !(taken & 1 << i) || cells[i] != cell;
+            }
+            if (open) {
+                return cell;
+            }
+        }
+    }
+    return from;
+}
+
+BOOL partyboard_guest_file(s32 dataNum, void **data, u32 *size)
+{
+    if ((dataNum & 0xC000) == 0xC000) { // see partyboard_legacy_prop
+        return FALSE;
+    }
+    if (!(dataNum & 0x8000) && std::all_of(std::begin(sSlots), std::end(sSlots), [](s16 s) { return s == GENIE_SLOT_NONE; })) {
         return FALSE;
     }
     auto it = sFiles.find(dataNum);
     if (it == sFiles.end()) {
-        it = sFiles.emplace(dataNum, prop != nullptr ? make_prop(dataNum, *prop) : art != nullptr ? make_art(dataNum, *art, which) : make_model(dataNum)).first;
+        it = sFiles.emplace(dataNum, make_file(dataNum)).first;
     }
     if (it->second.empty()) {
         return FALSE;

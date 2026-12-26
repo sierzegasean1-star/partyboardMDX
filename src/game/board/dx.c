@@ -1,3 +1,4 @@
+#include "port/legacy.h"
 #include "port/mods.h"
 #include "game/board/dx.h"
 #include <stdio.h>
@@ -86,8 +87,10 @@ void BoardDXTestTurnStart(s32 player)
         GWPlayer[1].spark = 1;
         GWPlayer[1].space_shock = BoardSpaceGet(0, BoardSpaceGet(0, GWPlayer[0].space_curr)->link[0])->link[0];
     }
-    if (getenv("PARTYBOARD_DX_TEST_FROM") && player == 0 && GWSystem.turn == 1) { // start at this space, or list the junction rules with 0
-        s32 space = atoi(getenv("PARTYBOARD_DX_TEST_FROM"));
+    if (getenv("PARTYBOARD_DX_TEST_FROM") && ((player == 0 && GWSystem.turn == 1) || getenv("PARTYBOARD_DX_TEST_FROM_ALL"))) {
+        // start at this space, or list the junction rules with 0. On a legacy board also with the number from the old game: o81
+        const char *from = getenv("PARTYBOARD_DX_TEST_FROM");
+        s32 space = from[0] == 'o' ? partyboard_legacy_space(atoi(from + 1)) : atoi(from);
         Vec pos;
 
         if (space == 0) {
@@ -107,9 +110,9 @@ void BoardDXTestTurnStart(s32 player)
             }
         }
         else {
-            GWPlayer[0].space_curr = space;
+            GWPlayer[player].space_curr = space;
             BoardSpacePosGet(0, space, &pos);
-            BoardPlayerPosSetV(0, &pos);
+            BoardPlayerPosSetV(player, &pos);
         }
     }
     if (getenv("PARTYBOARD_DX_TEST_TURN") && player == 0 && GWSystem.turn == 1) {
@@ -181,6 +184,9 @@ void BoardDXTestTurnStart(s32 player)
     // PARTYBOARD_DX_TEST_SHOP=1 opens the shop there straight away.
     if (getenv("PARTYBOARD_DX_TEST_COINS")) { // everyone's coins, set every turn
         BoardPlayerCoinsSet(player, atoi(getenv("PARTYBOARD_DX_TEST_COINS")));
+    }
+    if (getenv("PARTYBOARD_DX_TEST_STARS")) { // the same with everyone's stars
+        BoardPlayerStarsAdd(player, atoi(getenv("PARTYBOARD_DX_TEST_STARS")) - GWStarsGet(player));
     }
     if (getenv("PARTYBOARD_DX_TEST_SHOP") && player == 0 && GWSystem.turn == 1) {
         s32 space = BoardSpaceFlagSearch(0, 0x80000);

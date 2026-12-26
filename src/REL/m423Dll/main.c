@@ -4610,7 +4610,7 @@ void fn_1_EF44(HU3DMODEL *arg0, Mtx arg1)
         }
         lbl_1_data_7FC[var_r31->unk02].a = 255.0f * var_r31->unk10;
 #ifdef TARGET_PC
-                GXSetTevColor(GX_TEVREG0, partyboard_genie_color(var_r31->unk02, lbl_1_data_7FC[var_r31->unk02], 80));
+                GXSetTevColor(GX_TEVREG0, partyboard_guest_color(var_r31->unk02, lbl_1_data_7FC[var_r31->unk02], 80));
 #else
                 GXSetTevColor(GX_TEVREG0, lbl_1_data_7FC[var_r31->unk02]);
 #endif

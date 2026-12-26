@@ -4,6 +4,9 @@
 #include "game/hsfload.h"
 #include "game/hu3d.h"
 #include "game/init.h"
+#ifdef TARGET_PC
+#include "port/genie.h"
+#endif
 
 #include "ext_math.h"
 #include <string.h>
@@ -772,6 +775,14 @@ void Hu3DMotionExec(s16 arg0, s16 arg1, float arg2, s32 arg3)
                     }
                     else {
                         temp_r17 = GetObjTRXPtr(temp_r31, track->channel);
+#ifdef TARGET_PC
+                        if (temp_r17 != (float *)-1 && track->channel >= 8 && track->channel <= 10 && (temp_r31->flags & (PUPPET_JOINT_STAY | PUPPET_JOINT_NEAR))) {
+                            if (temp_r31->flags & PUPPET_JOINT_NEAR) {
+                                *temp_r17 = PUPPET_JOINT_FACTOR(temp_r31->flags) * GetCurve(track, arg2);
+                            }
+                        }
+                        else
+#endif
                         if (temp_r17 != (float *)-1) {
                             *temp_r17 = GetCurve(track, arg2);
                         }
@@ -883,6 +894,14 @@ void Hu3DSubMotionExec(s16 arg0)
                     temp_r26 = &temp_r28->object[track->target];
                     temp_r24 = track->channel;
                     temp_r31 = GetObjTRXPtr(temp_r26, temp_r24);
+#ifdef TARGET_PC
+                    if (temp_r31 != (float *)-1 && temp_r24 >= 8 && temp_r24 <= 10 && (temp_r26->flags & (PUPPET_JOINT_STAY | PUPPET_JOINT_NEAR))) {
+                        if (temp_r26->flags & PUPPET_JOINT_NEAR) {
+                            *temp_r31 = (1.0f - var_f30) * *temp_r31 + var_f30 * PUPPET_JOINT_FACTOR(temp_r26->flags) * GetCurve(track, temp_r30->motShiftWork.time);
+                        }
+                    }
+                    else
+#endif
                     if (temp_r31 != (float *)-1) {
                         if (temp_r24 == 0x1C || temp_r24 == 0x1D || temp_r24 == 0x1E) {
                             var_f31 = GetCurve(track, temp_r30->motShiftWork.time);

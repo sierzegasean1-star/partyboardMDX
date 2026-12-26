@@ -1031,6 +1031,9 @@ void BoardSpaceBlockPosSet(void)
 {
     BoardSpace *space;
     s32 block_pos;
+#ifdef TARGET_PC
+    s32 tries = 0; // after an eruption on Bowser's Magma Mountain no space is blue for a while
+#endif
 begin:
     if (boardTutorialBlockF) {
         GWSystem.block_pos = boardTutorialBlockPos;
@@ -1041,7 +1044,11 @@ begin:
         goto begin;
     }
     space = BoardSpaceGet(0, block_pos);
+#ifdef TARGET_PC
+    if (space->type != 1 && (++tries < 2000 || space->type != 2)) {
+#else
     if (space->type != 1) {
+#endif
         goto begin;
     }
     GWSystem.block_pos = block_pos;

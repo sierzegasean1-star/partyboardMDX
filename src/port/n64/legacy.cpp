@@ -2,6 +2,7 @@
 #include "port/legacy.h"
 
 #include "legacy_art.hpp"
+#include "prop.hpp"
 #include "library.hpp"
 #include "port/art.h"
 #include "port/netplay.h"
@@ -12,6 +13,8 @@
 #include <array>
 #include <atomic>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <map>
 #include <string>
 #include <thread>
@@ -19,6 +22,8 @@
 extern "C" {
 #include "datadir_enum.h"
 #include "game/gamework_data.h"
+
+extern "C" s32 BoardModsStarPriceGet(void);
 }
 
 bool partyboard_art_rgba(const char *file, GeniePicture &out); // art.cpp
@@ -217,6 +222,39 @@ std::string letters(const std::string &text) // without lines
 {
     return say(text, 999).substr(4);
 }
+
+// ---- The things on the boards of the first game: where they are in its ROM, and how large they are here
+constexpr s32 kPropFile = 0xC000; // files of the board's directory from here on
+struct PropSource {
+    u8 directory;
+    u16 file;
+    n64::PropLook look;
+};
+const PropSource kProps[LEGACY_PROP_NUM] = {
+    { 0, 105, { 250 } }, // Whomp
+    { 10, 156, { 170 } }, // Coin Stone
+    { 10, 151, { 330, 0, 1, { 1, 1, 1 }, true } }, // boulder
+    { 10, 158, { 170 } }, // Goomba
+    { 10, 168, { 230 } }, // the flowers of his lottery
+    { 10, 170, { 230 } },
+    { 0, 73, { 190 } }, // Piranha Plant
+    { 0, 79, { 230 } }, // Thwomp
+    { 10, 177, { 230 } }, // the fish that carries Toad
+    { 10, 189, { 260 } }, // cannons
+    { 10, 191, { 330 } },
+    { 10, 201, { 130 } }, // Bob-ombs
+    { 10, 202, { 130 } },
+    { 0, 106, { 190 } }, // Fly Guy
+    { 10, 203, { 170, 0, 1, { 1.0f, 0.42f, 0.38f } } }, // the doors, which had lamps in these colors
+    { 10, 204, { 170, 0, 1, { 0.45f, 0.62f, 1.0f } } },
+    { 10, 104, { 330 } }, // Bowser
+    { 10, 104, { 120, 0, 1, { 1, 1, 1 }, true } },
+    { 10, 225, { 120, 0, 1, { 1, 1, 1 }, true } }, // a star
+    { 10, 245, { 150, 0, 1, { 1, 1, 1 }, true } }, // a glowing rock
+    { 10, 1, { 90, 0, 1, { 1, 1, 1 }, true } }, // the dice block
+};
+
+std::string g_say[8];
 
 // The texts of the board select, see port/legacy.h
 const char *menu_text(int index)
@@ -457,6 +495,73 @@ BOOL partyboard_legacy_jump(s32 from, s32 to)
     return FALSE;
 }
 
+s32 partyboard_legacy_space(s32 original)
+{
+    const Row *rows = g_open.board >= 0 ? kBoards[g_open.board].rows : nullptr;
+    for (int i = 0; rows != nullptr && i < kBoards[g_open.board].count; i++) {
+        if (rows[i].a == original && rows[i].b == original && rows[i].x == 0 && rows[i].z == 0) {
+            return i + 1;
+        }
+    }
+    return 0;
+}
+
+s32 partyboard_legacy_original(s32 space)
+{
+    const Row *r = row(space);
+    return r != nullptr && r->a == r->b && r->x == 0 && r->z == 0 ? r->a : -1;
+}
+
+s32 partyboard_legacy_prop(LegacyProp prop)
+{
+    return DATADIR_BOARD | kPropFile | prop;
+}
+
+u32 partyboard_legacy_say(const char *text, BOOL portrait)
+{
+    static u32 count;
+    static const bool test = std::getenv("PARTYBOARD_DX_TEST") != nullptr;
+    if (test) {
+        std::string one = text;
+        std::replace(one.begin(), one.end(), '\n', ' ');
+        std::printf("DX says: turn %d player %d (%d coins, %d stars): %s\n", GWSystem.turn, GWSystem.player_curr, GWPlayer[GWSystem.player_curr].coins,
+            GWPlayer[GWSystem.player_curr].stars, one.c_str());
+    }
+    std::string &out = g_say[count % std::size(g_say)];
+    const std::string start = portrait ? "    " : "";
+    out = "\x0b" + start;
+    std::string word;
+    const auto flush = [&] {
+        const size_t from = word.find_first_not_of(' '), to = word.find_last_not_of(' ');
+        if (from == std::string::npos) {
+            out += std::string(word.size(), '\x10');
+        }
+        else {
+            out += std::string(from, '\x10') + letters(word.substr(from, to + 1 - from)) + std::string(word.size() - 1 - to, '\x10');
+        }
+        word.clear();
+    };
+    for (const char *p = text; *p; p++) {
+        switch (*p) {
+            case '\n': flush(); out += "\n" + start; break;
+            case '~': flush(); out += "\xff" + start; break;
+            case '|': flush(); out += "  \x0f"; break;
+            case '{': flush(); out += "\x1e\x03"; break;
+            case '}': flush(); out += "\x1e\x08"; break;
+            case '#': {
+                flush();
+                const bool number = p[1] >= '1' && p[1] <= '4';
+                out += '\x1f';
+                out += number ? static_cast<char>(*++p - '0') : '\x01';
+                break;
+            }
+            default: word += *p; break;
+        }
+    }
+    flush();
+    return 0x1B0000 | (LEGACY_TEXT_SAY + count++ % static_cast<u32>(std::size(g_say)));
+}
+
 s32 partyboard_legacy_event(s32 space)
 {
     const Row *r = row(space);
@@ -563,6 +668,24 @@ BOOL partyboard_legacy_file(s32 dataNum, void **data, u32 *size)
     if (legacy < 0 || g_open.board != legacy) {
         return FALSE;
     }
+    if ((dataNum & ~0xFFF) == (s32)(DATADIR_BOARD | kPropFile) && (dataNum & 0xFFF) < LEGACY_PROP_NUM) {
+        auto &file = g_files[dataNum];
+        const PropSource &source = kProps[dataNum & 0xFFF];
+        const auto rom = n64::rom(1);
+        if (file.empty() && rom != nullptr) {
+            n64::Form form;
+            if (!form.load(rom->file(source.directory, source.file)) || !n64::prop_build(form, source.look, file)) {
+                Log.error("Cannot read the model {}/{} of Mario Party", source.directory, source.file);
+                file.clear();
+            }
+        }
+        if (file.empty()) {
+            return FALSE;
+        }
+        *data = file.data();
+        *size = (u32)file.size();
+        return TRUE;
+    }
     if (dataNum != (s32)(DATADIR_BOARD | (0x57 + kBoards[legacy].theme))) { // the sign of the board that lends its host
         return FALSE;
     }
@@ -592,10 +715,29 @@ const void *partyboard_legacy_plate(s32 legacy, u32 *size)
 
 const char *partyboard_legacy_message(u32 id)
 {
+    if (id >> 16 == 0x1B && (id & 0xFFFF) >= LEGACY_TEXT_SAY && (id & 0xFFFF) < LEGACY_TEXT_SAY + std::size(g_say)) {
+        return g_say[(id & 0xFFFF) - LEGACY_TEXT_SAY].c_str();
+    }
     if ((id & 0xFFFF) >= LEGACY_TEXT_NAME && (id & 0xFFFF) <= LEGACY_TEXT_HINT) {
         return menu_text(id & 0xFFFF);
     }
     const s32 legacy = GWLegacyGet();
+    if (legacy == LEGACY_ETERNAL_STAR && id >> 16 == 0xC && (id & 0xFFFF) < 54 && (id & 0xFFFF) % 9 < 5) { // Baby Bowser has the Star here
+        // built once per price: the window keeps the pointer while it writes
+        static std::string baby[5];
+        static s32 built = -1;
+        if (built != BoardModsStarPriceGet()) {
+            built = BoardModsStarPriceGet();
+            const std::string price = letters(std::to_string(built));
+            const std::string star = "\x1e\x07" + letters("Star") + "\x1e\x08", coins = "\x1e\x05" + price + "\x10" + letters("coins") + "\x1e\x08";
+            baby[0] = "\x0b    " + letters("Nyah nyah! I've got the") + "\x10" + star + "\x82\n    " + letters("and you don't!") + "\xff";
+            baby[1] = "\x0b    " + letters("Want to play dice for it?") + "\n    " + letters("That's") + "\x10" + coins + "\xc2\n      \x0f" + letters("Yes") + "  \x0e\x13\x10x\x10" + price
+                + "\n      \x0f" + letters("No") + "\n      \x0f" + letters("View Map");
+            baby[2] = "\x0b    " + letters("Without") + "\x10" + coins + "\x10" + letters("I won't play with") + "\n    " + letters("you. Come back when you're rich!") + "\xff";
+            baby[4] = "\x0b    " + letters("Scared? Ha! I knew it!") + "\xff";
+        }
+        return baby[(id & 0xFFFF) % 9].empty() ? nullptr : baby[(id & 0xFFFF) % 9].c_str();
+    }
     if (id >> 16 != 0x15 || legacy < 0 || g_open.board != legacy) {
         return nullptr;
     }

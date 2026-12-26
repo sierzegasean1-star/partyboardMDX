@@ -204,10 +204,9 @@ void GWCharColorGet(s32 character, GXColor *color)
         { 146, 85, 55, 255 }, { 227, 228, 68, 255 }, { 40, 40, 40, 255 } };
     *color = char_color[character];
 #ifdef TARGET_PC
-    if (partyboard_genie_is(character)) {
-        color->r = 0;
-        color->g = 170;
-        color->b = 160;
+    if (partyboard_guest_is(character)) {
+        const s16 guest = partyboard_guest_at(character);
+        *color = partyboard_guest_color(character, *color, guest == GUEST_GENIE ? 170 : 240);
     }
 #endif
 }
@@ -257,7 +256,7 @@ s32 GWBoardMaxCoinsGet(s32 board)
 s32 GWBoardWinCountInc(s32 character, s32 board)
 {
 #ifdef TARGET_PC
-    if (partyboard_genie_is(character)) { // his wins aren't those of the character whose place he has
+    if (partyboard_guest_is(character)) { // his wins aren't those of the character whose place he has
         return 0;
     }
 #endif

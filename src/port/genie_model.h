@@ -24,17 +24,29 @@ struct GenieTriangle {
     int picture; // -1: only the color
     int part; // 0 body, 1 arms, 2 face, 3 lamp
 };
+// What belongs to somebody besides his body
+struct GuestStyle {
+    const char *name = "GENIE"; // in capital letters
+    float color[3] = { 0, 170, 160 }; // of his things
+    float hand[3] = { 255, 225, 140 };
+    float shadow[4] = { -62, -10, 800, 1210 }; // in his START sign: how far he is turned, and the middle and the height of the view
+    bool round = false; // no body below his head
+};
 struct GenieShape {
+    GuestStyle style;
     bool clamp = false; // outside of a picture its edge goes on, instead of the picture again
     std::vector<GeniePicture> pictures;
     std::vector<GenieTriangle> triangles;
 };
-// His look from Mario Party 3 (n64/skins.cpp). Without that game's file there is none.
-const GenieShape *genie_old_shape();
-bool genie_old_model(const std::vector<uint8_t> &base, std::vector<uint8_t> &out);
-void genie_look_changed(); // his files have to be made again
+// The guests' looks from Mario Party 3 (n64/skins.cpp). Without that game's file there are none.
+const GenieShape *guest_old_shape(int guest);
+bool guest_old_model(int guest, const std::vector<uint8_t> &base, std::vector<uint8_t> &out);
+void guest_look_changed(); // their files have to be made again
+const GuestStyle &guest_style(int guest);
 // kind: how HSF files number their formats, 8 and 9 are pictures with a palette of 16 and 256 colors
 bool genie_texture_decode(int kind, int width, int height, const uint8_t *data, size_t size, const uint8_t *pal, size_t palNum, bool pal5a3, GeniePicture &out);
 bool genie_shape_read(const uint8_t *genie, size_t genieSize, GenieShape &out);
+// Only the pictures, and one triangle for every material with its color and picture
+bool genie_paint_read(const std::vector<uint8_t> &file, GenieShape &out);
 
 #endif

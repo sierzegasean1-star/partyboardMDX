@@ -1120,18 +1120,31 @@ EXPORTS
     partyboard_game_time
     partyboard_game_tick
     partyboard_art_replace
-    partyboard_genie_slot
-    partyboard_genie_slot_set
-    partyboard_genie_is
-    partyboard_genie_place
-    partyboard_genie_color
     partyboard_n64_game
+    partyboard_guest_slot
+    partyboard_guest_slot_set
+    partyboard_guests_clear
+    partyboard_guest_at
+    partyboard_guest_message
+    partyboard_guest_name
+    partyboard_guests_place
+    partyboard_guest_color
+    partyboard_guest_voice
+    partyboard_guest_file
+    partyboard_select_column
+    partyboard_select_row
+    partyboard_select_next
+    partyboard_select_move
     partyboard_legacy_theme
     partyboard_legacy_rom
     partyboard_legacy_name
     partyboard_legacy_ready
     partyboard_legacy_open
     partyboard_legacy_event
+    partyboard_legacy_space
+    partyboard_legacy_original
+    partyboard_legacy_prop
+    partyboard_legacy_say
     partyboard_legacy_ground
     partyboard_legacy_depth_reset
     partyboard_legacy_menu

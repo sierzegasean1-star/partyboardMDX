@@ -36,9 +36,11 @@ struct GenieFigure {
     uint8_t color[3] = { 255, 255, 255 };
 };
 GeniePicture genie_figure(const GenieShape &shape, const GenieFigure &figure, int width, int height);
-float genie_letter(char letter, float x, float y); // the distance to a letter of GENIE in a box from -9 to 9 and -13 to 13
-void genie_hand(GeniePicture &picture, int fromY = 0); // turns Donkey Kong's into his
-bool genie_tint(uint8_t *rgb); // turns Wario's purple into the genie's color
+// The distance to a word in capital letters that is 26 high, with its middle at 0. The letters of the names are there.
+float genie_text(const char *text, float x, float y);
+float genie_text_width(const char *text);
+void genie_hand(GeniePicture &picture, const GuestStyle &style, int fromY = 0); // turns Donkey Kong's into his
+bool genie_tint(uint8_t *rgb, const GuestStyle &style); // turns Wario's purple into his color
 bool genie_art_decode(const std::vector<uint8_t> &file, int bmpNo, GeniePicture &out);
 bool genie_art_encode(std::vector<uint8_t> &file, int bmpNo, const GeniePicture &picture); // of the same size
 

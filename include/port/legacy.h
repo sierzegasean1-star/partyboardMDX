@@ -15,6 +15,7 @@ extern "C" {
 
 #define BOARD_ID_LEGACY 9 // the first one: GWSystem.board has them after the game's own boards
 #define LEGACY_BOARD_NUM 20
+#define LEGACY_ETERNAL_STAR 7
 // The game's own board (one of the first five) whose host, music and texts a board uses
 s32 partyboard_legacy_theme(s32 board);
 s32 partyboard_legacy_rom(s32 legacy); // the game that it is from: 1 to 3
@@ -50,11 +51,47 @@ void partyboard_legacy_view(const Vec *target, f32 zoom, f32 fov, f32 aspect, f3
 f32 partyboard_legacy_depth(void);
 void partyboard_legacy_depth_reset(void);
 
+// ---- What happens on the boards of the first Mario Party, see src/REL/w30Dll/events.c
+s32 partyboard_legacy_space(s32 original); // the space that has this number in the old game, 0: none
+s32 partyboard_legacy_original(s32 space); // and the other way round, -1: none
+
+typedef enum { // things that stand on those boards, from the player's own ROM
+    LEGACY_PROP_WHOMP,
+    LEGACY_PROP_COIN_STONE,
+    LEGACY_PROP_BOULDER,
+    LEGACY_PROP_GOOMBA,
+    LEGACY_PROP_FLOWER_BOWSER,
+    LEGACY_PROP_FLOWER_TOAD,
+    LEGACY_PROP_PIRANHA,
+    LEGACY_PROP_THWOMP,
+    LEGACY_PROP_BUBBA,
+    LEGACY_PROP_CANNON,
+    LEGACY_PROP_BOWSER_CANNON,
+    LEGACY_PROP_BOBOMB_RED,
+    LEGACY_PROP_BOBOMB_BLACK,
+    LEGACY_PROP_FLY_GUY,
+    LEGACY_PROP_DOOR_RED,
+    LEGACY_PROP_DOOR_BLUE,
+    LEGACY_PROP_BOWSER,
+    LEGACY_PROP_BOWSER_SMALL,
+    LEGACY_PROP_STAR,
+    LEGACY_PROP_ROCK,
+    LEGACY_PROP_DICE,
+    LEGACY_PROP_NUM
+} LegacyProp;
+s32 partyboard_legacy_prop(LegacyProp prop); // for BoardModelCreate
+
+// A text for a window, as the number of a message. Letters as they are, and: \n the next line, ~ the next page, | a
+// choice, { and } around words in color, # (or #1, #2, ...) the names that are inserted. portrait: the lines leave room for one.
+// The last few stay valid.
+u32 partyboard_legacy_say(const char *text, BOOL portrait);
+
 // ---- For the board select. The texts are numbers to add to the ones of any group of messages.
 #define LEGACY_TEXT_NAME 0x200 // + the board
 #define LEGACY_TEXT_LINE 0x220 // + the board
 #define LEGACY_TEXT_MISSING 0x240 // + the game (1 to 3)
 #define LEGACY_TEXT_HINT 0x244
+#define LEGACY_TEXT_SAY 0x280 // see partyboard_legacy_say
 
 typedef enum {
     LEGACY_PICTURE_BOARD, // all of it, 4:3

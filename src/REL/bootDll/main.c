@@ -81,7 +81,7 @@ void ObjectSetup(void)
     omOvlHisData *history;
     OSReport("******* Boot ObjectSetup *********\n");
 #ifdef TARGET_PC
-    partyboard_genie_slot_set(GENIE_SLOT_NONE);
+    partyboard_guests_clear();
     partyboard_skins_set(0);
 #endif
     objman = omInitObjMan(50, 8192);
@@ -202,13 +202,15 @@ void ObjectSetup(void)
                  charNo[i] = c[i];
              }
          }
-         if (getenv("PARTYBOARD_GENIE_TEST")) { // the first player is the genie, in the place of this character
-             s32 slot = atoi(getenv("PARTYBOARD_GENIE_TEST"));
-             if (slot < 4) {
-                 charNo[slot] = 4;
+         if (getenv("PARTYBOARD_GUEST_TEST")) { // the first players are these guests, such as 0,1,2,3
+             s32 guest[4] = { -1, -1, -1, -1 };
+             sscanf(getenv("PARTYBOARD_GUEST_TEST"), "%d,%d,%d,%d", &guest[0], &guest[1], &guest[2], &guest[3]);
+             for (i = 0; i < 4; i++) {
+                 if (guest[i] >= 0) {
+                     charNo[i] = GUEST_CHARNO(guest[i]);
+                 }
              }
-             charNo[0] = slot;
-             partyboard_genie_slot_set(slot);
+             partyboard_guests_place(charNo);
          }
          if (getenv("PARTYBOARD_SKIN_TEST")) {
              partyboard_skins_set(atoi(getenv("PARTYBOARD_SKIN_TEST")));

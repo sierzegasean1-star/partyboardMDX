@@ -126,7 +126,7 @@ void fn_1_6928(omObjData *arg0)
     fn_1_E2A8(var_r30, 0, DATA_MAKE_NUM(DATADIR_M409, 0x2B), 0x40, 0x40);
 #ifdef TARGET_PC
     {
-        const GXColor color = partyboard_genie_color(var_r31->unk1, lbl_1_data_158[var_r31->unk1], 200);
+        const GXColor color = partyboard_guest_color(var_r31->unk1, lbl_1_data_158[var_r31->unk1], 200);
         fn_1_F098(var_r30, color.r, color.g, color.b, color.a);
         fn_1_F024(var_r30, 1, color.r, color.g, color.b, 0x98);
     }

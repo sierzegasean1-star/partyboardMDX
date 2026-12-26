@@ -340,10 +340,8 @@ bool genie_texture_decode(int kind, int width, int height, const uint8_t *d, siz
     return false;
 }
 
-bool genie_shape_read(const uint8_t *genie, size_t genieSize, GenieShape &out)
+static bool pictures_read(const Model &g, GenieShape &out)
 {
-    Model g;
-    if (!g.load(genie, genieSize) || !g.num[FACE]) return false;
     for (uint32_t i = 0; i < g.num[BITMAP]; i++) {
         const uint8_t *b = g.entry(BITMAP, i);
         const uint8_t *d = g.data(BITMAP) + rd32(b + 28), *pal = nullptr;
@@ -359,6 +357,37 @@ bool genie_shape_read(const uint8_t *genie, size_t genieSize, GenieShape &out)
         if (d > g.b + g.size || !genie_texture_decode(kind, rd16(b + 10), rd16(b + 12), d, (size_t)(g.b + g.size - d), pal, palNum, b[8] == 10, picture)) return false;
         out.pictures.push_back(std::move(picture));
     }
+    return true;
+}
+
+static void look_read(const Model &g, int mat, GenieTriangle &r)
+{
+    mat &= 0xfff;
+    if (mat >= (int)g.num[MATERIAL]) return;
+    const uint8_t *m = g.entry(MATERIAL, (uint32_t)mat);
+    memcpy(r.color, m + 14, 3);
+    if (rd32(m + 52) && rd32(m + 56) < g.num[SYMBOL] && g.symbol(rd32(m + 56)) < g.num[ATTRIBUTE]) {
+        uint32_t bmp = rd32(g.entry(ATTRIBUTE, g.symbol(rd32(m + 56))) + 0x80);
+        if (bmp < g.num[BITMAP]) r.picture = (int)bmp;
+    }
+}
+
+bool genie_paint_read(const std::vector<uint8_t> &file, GenieShape &out)
+{
+    Model g;
+    if (!g.load(file.data(), file.size()) || !g.num[MATERIAL] || !pictures_read(g, out)) return false;
+    for (uint32_t i = 0; i < g.num[MATERIAL]; i++) {
+        GenieTriangle t = { {}, { 255, 255, 255 }, -1, 0 };
+        look_read(g, (int)i, t);
+        out.triangles.push_back(t);
+    }
+    return true;
+}
+
+bool genie_shape_read(const uint8_t *genie, size_t genieSize, GenieShape &out)
+{
+    Model g;
+    if (!g.load(genie, genieSize) || !g.num[FACE] || !pictures_read(g, out)) return false;
     const uint8_t *strips = g.data(FACE) + rd32(g.entry(FACE, g.num[FACE] - 1) + 8) + 48 * (size_t)rd32(g.entry(FACE, g.num[FACE] - 1) + 4);
     for (uint32_t oi = 0; oi < g.num[OBJECT]; oi++) {
         const uint8_t *o = g.entry(OBJECT, oi);
@@ -393,15 +422,7 @@ bool genie_shape_read(const uint8_t *genie, size_t genieSize, GenieShape &out)
         };
         auto triangle = [&](int mat, const GenieCorner &a, const GenieCorner &b, const GenieCorner &c) {
             GenieTriangle r = { { a, b, c }, { 255, 255, 255 }, -1, part };
-            mat &= 0xfff;
-            if (mat < (int)g.num[MATERIAL]) {
-                const uint8_t *m = g.entry(MATERIAL, (uint32_t)mat);
-                memcpy(r.color, m + 14, 3);
-                if (rd32(m + 52) && rd32(m + 56) < g.num[SYMBOL] && g.symbol(rd32(m + 56)) < g.num[ATTRIBUTE]) {
-                    uint32_t bmp = rd32(g.entry(ATTRIBUTE, g.symbol(rd32(m + 56))) + 0x80);
-                    if (bmp < g.num[BITMAP]) r.picture = (int)bmp;
-                }
-            }
+            look_read(g, mat, r);
             out.triangles.push_back(r);
         };
         for (uint32_t i = 0, n = rd32(fh + 4); i < n; i++) {

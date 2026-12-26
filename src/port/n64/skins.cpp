@@ -20,12 +20,13 @@ aurora::Module Log("partyboard::skins");
 u16 sSkins = 0;
 std::map<s32, std::vector<u8>> sFiles;
 
-constexpr s16 kGenie = 8;
+constexpr s16 kGuests = 8; // from here on
+constexpr s16 kLooks = kGuests + GUEST_NUM;
 
 const GenieShape *shape(s16 charNo)
 {
-    static GenieShape shapes[9];
-    static bool tried[9];
+    static GenieShape shapes[kLooks];
+    static bool tried[kLooks];
     const auto rom = n64::rom(3);
     if (rom == nullptr) {
         return nullptr;
@@ -36,21 +37,24 @@ const GenieShape *shape(s16 charNo)
             Log.error("Cannot read the old look of character {}", charNo);
             shapes[charNo] = {};
         }
+        if (charNo >= kGuests) {
+            shapes[charNo].style = guest_style(charNo - kGuests);
+        }
     }
     return shapes[charNo].triangles.empty() ? nullptr : &shapes[charNo];
 }
 
 } // namespace
 
-const GenieShape *genie_old_shape()
+const GenieShape *guest_old_shape(int guest)
 {
-    return shape(kGenie);
+    return shape(static_cast<s16>(kGuests + guest));
 }
 
-bool genie_old_model(const std::vector<u8> &base, std::vector<u8> &out)
+bool guest_old_model(int guest, const std::vector<u8> &base, std::vector<u8> &out)
 {
     const auto rom = n64::rom(3);
-    return rom != nullptr && n64::skin_build(*rom, kGenie, base.data(), base.size(), out);
+    return rom != nullptr && n64::skin_build(*rom, kGuests + guest, base.data(), base.size(), out);
 }
 
 namespace {
@@ -68,7 +72,7 @@ bool make(s32 dataNum, std::vector<u8> &out)
 {
     bool changed = false;
     for (s16 c = 0; c < 8; c++) {
-        if (!partyboard_skin_is(c) || partyboard_genie_is(c)) { // his files are made in genie.cpp
+        if (!partyboard_skin_is(c) || partyboard_guest_is(c)) { // his files are made in genie.cpp
             continue;
         }
         if (character_is_model(dataNum, c)) {
@@ -87,7 +91,7 @@ bool make(s32 dataNum, std::vector<u8> &out)
         if (out.empty()) {
             void *his = nullptr;
             u32 size = 0;
-            if (art->inOneFile && partyboard_genie_file(dataNum, &his, &size)) { // the genie is on it too
+            if (art->inOneFile && partyboard_guest_file(dataNum, &his, &size)) { // the genie is on it too
                 out.assign(static_cast<u8 *>(his), static_cast<u8 *>(his) + size);
             }
             else {
@@ -118,10 +122,11 @@ u16 partyboard_skins(void)
 void partyboard_skins_set(u16 characters)
 {
     if (characters != sSkins) {
-        if ((characters ^ sSkins) & N64_SKIN_GENIE) {
-            genie_look_changed();
-        }
+        const bool guests = (characters ^ sSkins) >> kGuests != 0;
         sSkins = characters;
+        if (guests) {
+            guest_look_changed();
+        }
         sFiles.clear();
         Log.info("Old looks: {:#x}", characters);
     }
@@ -129,20 +134,23 @@ void partyboard_skins_set(u16 characters)
 
 void partyboard_skin_toggle(s16 charNo)
 {
-    if (charNo == GENIE_CHARNO) {
-        charNo = kGenie;
+    if (GUEST_CHARNO_CHECK(charNo)) {
+        charNo = kGuests + charNo - GUEST_CHARNO(0);
     }
-    if (charNo >= 0 && charNo <= kGenie) {
+    if (charNo >= 0 && charNo < kLooks) {
         partyboard_skins_set(static_cast<u16>(sSkins ^ 1 << charNo));
     }
 }
 
 BOOL partyboard_skin_is(s16 charNo)
 {
-    if (charNo == GENIE_CHARNO || partyboard_genie_is(charNo)) {
-        charNo = kGenie;
+    if (GUEST_CHARNO_CHECK(charNo)) {
+        charNo = kGuests + charNo - GUEST_CHARNO(0);
     }
-    return charNo >= 0 && charNo <= kGenie && (sSkins & 1 << charNo) != 0;
+    else if (partyboard_guest_is(charNo)) {
+        charNo = kGuests + partyboard_guest_at(charNo);
+    }
+    return charNo >= 0 && charNo < kLooks && (sSkins & 1 << charNo) != 0;
 }
 
 BOOL partyboard_skin_file(s32 dataNum, void **data, u32 *size)

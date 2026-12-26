@@ -7,6 +7,8 @@
 #include "skin_model.hpp"
 
 #include "../hsf_build.hpp"
+#include "../puppet.hpp"
+#include "prop.hpp"
 #include "form.hpp"
 
 #include <algorithm>
@@ -358,78 +360,145 @@ Vec3 normal(const Mat &m, const Vec3 &n)
     return l > 1e-9 && l < 1e9 ? Vec3 { r.x / l, r.y / l, r.z / l } : Vec3 { 0, 1, 0 };
 }
 
-// The materials and pictures of the old model, as a model file with nothing else in it
-Bytes paint(const Form &form, const std::vector<std::array<int, 4>> &materials)
+// ---- Toad, Boo and Koopa Kid: their pieces as they are, for a skeleton with their proportions (see ../puppet.hpp)
+
+struct OldGuest {
+    uint32_t directory, file;
+    int head, arm[2], forearm[2], foot[2]; // right side first
+    double hip, body; // heights: below the first one he follows his hips, above the second one his chest
+};
+constexpr OldGuest kOldGuests[3] = {
+    { 10, 0, 1, { 5, 3 }, { -1, -1 }, { 4, 2 }, 14, 28 }, // Toad
+    { 10, 196, -1, { -1, -1 }, { -1, -1 }, { -1, -1 }, -500, -400 }, // Boo
+    { 10, 238, 3, { 5, 4 }, { 7, 10 }, { 2, 1 }, 25, 50 }, // Koopa Kid
+};
+
+bool old_puppet(const Rom &mp3, int guest, Puppet &out)
 {
-    Bytes head[SECTIONS], data[SECTIONS];
-    Bytes &strings = head[STRING];
-    strings = { 'n', '6', '4', 0 };
-    for (const Form::Image &im : form.images) {
-        const int w = (im.width + 3) & ~3, h = (im.height + 3) & ~3;
-        while (data[BITMAP].size() % 32) data[BITMAP].push_back(0);
-        const size_t at = data[BITMAP].size(), e = head[BITMAP].size();
-        data[BITMAP].resize(at + (size_t)w * h * 4);
-        for (int y = 0; y < h; y++) {
-            for (int x = 0; x < w; x++) {
-                const uint8_t *q = &im.rgba[4 * ((size_t)std::min(y, im.height - 1) * im.width + std::min(x, im.width - 1))];
-                uint8_t *o = &data[BITMAP][at + 64 * ((size_t)(y / 4) * (w / 4) + x / 4)];
-                const int i = y % 4 * 4 + x % 4;
-                o[2 * i] = 255; o[2 * i + 1] = q[0]; o[2 * i + 32] = q[1]; o[2 * i + 33] = q[2];
+    const OldGuest &old = kOldGuests[guest];
+    Form form;
+    if (mp3.game() != 3 || !form.load(mp3.file(old.directory, old.file))) return false;
+    const Look look = { old.directory, old.file, old.head, { old.arm[0], old.arm[1] }, { old.forearm[0], old.forearm[1] }, { -1, -1 }, { -1, -1 }, { old.foot[0], old.foot[1] }, -1, -1,
+        { -1, -1 }, 1, 1 };
+    const Pieces pieces(form, look);
+    out = {};
+    std::vector<std::array<int, 4>> materials;
+    const auto joint = [&](Role r, int s) {
+        const int j = pieces.joint(r, s);
+        return j < 0 ? Vec3 {} : pieces.of[(size_t)j].at;
+    };
+    out.head = joint(HEAD, 0);
+    double reach[2] = {}, start[2] = { 1e9, 1e9 }; // how long an arm is; with two pieces, where the second one is
+    for (int s = 0; s < 2; s++) {
+        const bool two = old.forearm[s] >= 0;
+        const double side = s ? 1 : -1;
+        out.arm[s] = joint(ARM, s);
+        const Vec3 from = two ? joint(FOREARM, s) : out.arm[s];
+        for (size_t i = 0; i < form.nodes.size(); i++) {
+            const Form::Node &node = form.nodes[i];
+            if (node.group || node.faces < 3 || pieces.of[i].role != (two ? FOREARM : ARM) || pieces.of[i].side != s) continue;
+            for (int f = 0; f < node.faces; f++) {
+                const Form::Face &face = form.faces[(size_t)node.firstFace + f];
+                for (int k = 0; k < face.count; k++) {
+                    const Vec3 p = pieces.place((int)i, face.corner[k].vertex);
+                    reach[s] = std::max(reach[s], two ? std::fabs(p.x) : length(minus(p, from)));
+                    start[s] = std::min(start[s], std::fabs(p.x));
+                }
             }
         }
-        head[BITMAP].resize(e + 32);
-        uint8_t *b = &head[BITMAP][e];
-        b[8] = 6; // RGBA8
-        b[9] = 32;
-        wr16(b + 10, (uint32_t)w);
-        wr16(b + 12, (uint32_t)h);
-        wr32(b + 20, 0xFFFFFFFF);
-        wr32(b + 28, (uint32_t)at);
-
-        const size_t a = head[ATTRIBUTE].size();
-        head[ATTRIBUTE].resize(a + kEntry[ATTRIBUTE]);
-        uint8_t *t = &head[ATTRIBUTE][a];
-        wr32(t, 0xFFFFFFFF);
-        wr32(t + 8, 0x200);
-        for (int k : { 3, 8, 9, 10, 11, 14, 15, 22, 23, 24 }) wrf(t + 4 * k, 1);
-        wr32(t + 16, 1);
-        wr32(t + 4 * 27, 1);
-        wr32(t + 4 * 28, 0x4F);
-        wr32(t + 4 * 30, 1);
-        wr32(t + 4 * 32, (uint32_t)(e / 32));
-    }
-    for (const auto &m : materials) {
-        const size_t e = head[MATERIAL].size();
-        head[MATERIAL].resize(e + 60);
-        uint8_t *q = &head[MATERIAL][e];
-        q[10] = 1; // lit
-        for (int k = 0; k < 3; k++) {
-            q[11 + k] = (uint8_t)(m[k] / 2);
-            q[14 + k] = q[17 + k] = (uint8_t)m[k];
+        if (two) { // to the side as well
+            out.elbow[s] = { side * start[s], out.arm[s].y, out.arm[s].z };
+            out.hand[s] = { side * (start[s] + (reach[s] - start[s]) * 0.6), out.arm[s].y, out.arm[s].z };
         }
-        wrf(q + 20, 50);
-        wrf(q + 44, 1);
-        wr32(q + 52, m[3] >= 0 ? 1 : 0);
-        wr32(q + 56, (uint32_t)(head[SYMBOL].size() / 4));
-        if (m[3] >= 0) put32(head[SYMBOL], (uint32_t)m[3]);
+        else if (old.arm[s] >= 0) { // to the side
+            out.elbow[s] = { from.x + side * reach[s] * 0.42, from.y, from.z };
+            out.hand[s] = { from.x + side * reach[s] * 0.72, from.y, from.z };
+        }
+        else { // Boo's are a part of him
+            out.arm[s] = { side * 74, -30, -10 };
+            out.elbow[s] = { side * 100, -42, -10 };
+            out.hand[s] = { side * 120, -50, -10 };
+        }
+        const Vec3 foot = joint(FOOT, s);
+        out.foot[s] = { foot.x, foot.y * 0.7, foot.z };
     }
-    if (head[SYMBOL].empty()) put32(head[SYMBOL], 0);
-    Bytes out(176);
-    memcpy(out.data(), "HSFV037", 8);
-    for (int s = 0; s < SECTIONS; s++) {
-        while (out.size() % 32) out.push_back(0);
-        wr32(&out[8 + 8 * s], (uint32_t)out.size());
-        wr32(&out[12 + 8 * s], kEntry[s] ? (uint32_t)(head[s].size() / kEntry[s]) : 0);
-        put(out, head[s]);
-        put(out, data[s]);
+    out.middle = pieces.of[0].at.z;
+    for (size_t i = 0; i < form.nodes.size(); i++) {
+        const Form::Node &node = form.nodes[i];
+        if (node.group || node.faces < 3) continue;
+        const Piece &piece = pieces.of[i];
+        const int s = piece.side * PUPPET_ROLES;
+        std::map<int, int> known;
+        const auto point = [&](int vertex) {
+            const auto it = known.find(vertex);
+            if (it != known.end()) return it->second;
+            PuppetPoint p;
+            p.p = pieces.place((int)i, vertex);
+            const float *n = form.vertices[(size_t)vertex].n;
+            p.n = { n[0] / piece.scale.x, n[1] / piece.scale.y, n[2] / piece.scale.z };
+            const double l = length(p.n);
+            if (l > 1e-9) p.n = { p.n.x / l, p.n.y / l, p.n.z / l };
+            const auto split = [&](int a, int b, double t) { // from a to b
+                p.weight[a] += (float)(1 - t);
+                p.weight[b] += (float)t;
+            };
+            const int side = piece.side;
+            switch (piece.role) {
+                case HEAD: p.weight[PUPPET_HEAD] = 1; break;
+                case FOOT: p.weight[s + PUPPET_FOOT] = 1; break;
+                case ARM:
+                    if (old.forearm[side] >= 0) p.weight[s + PUPPET_ARM] = 1;
+                    else {
+                        const double t = std::fabs(p.p.x - out.arm[side].x) / reach[side];
+                        if (t < 0.6) split(s + PUPPET_ARM, s + PUPPET_FOREARM, smooth(0.3, 0.55, t));
+                        else split(s + PUPPET_FOREARM, s + PUPPET_HAND, smooth(0.65, 0.8, t));
+                    }
+                    break;
+                case FOREARM: split(s + PUPPET_FOREARM, s + PUPPET_HAND, smooth(0.5, 0.7, (std::fabs(p.p.x) - start[side]) / (reach[side] - start[side]))); break;
+                default:
+                    if (guest == 1) {
+                        const int half = p.p.x > 0 ? PUPPET_ROLES : 0;
+                        split(PUPPET_BODY, half + PUPPET_ARM, p.p.y < 0 ? smooth(78, 112, std::fabs(p.p.x)) : 0);
+                    }
+                    else split(PUPPET_HIP, PUPPET_BODY, smooth(old.hip, old.body, p.p.y));
+                    break;
+            }
+            out.points.push_back(p);
+            const int at = (int)out.points.size() - 1;
+            known.emplace(vertex, at);
+            return at;
+        };
+        for (int f = 0; f < node.faces; f++) {
+            const Form::Face &face = form.faces[(size_t)node.firstFace + f];
+            if (!face.count) continue;
+            std::array<int, 4> m = { 255, 255, 255, face.picture };
+            if (face.picture < 0 && face.material >= 0) {
+                for (int k = 0; k < 3; k++) m[(size_t)k] = form.colors[(size_t)face.material][(size_t)k];
+            }
+            auto it = std::find(materials.begin(), materials.end(), m);
+            if (it == materials.end()) it = materials.insert(it, m);
+            Face q = { (int)(it - materials.begin()), face.count, {} };
+            for (int k = 0; k < face.count; k++) {
+                Corner &to = q.c[face.count == 4 && k >= 2 ? 5 - k : k]; // here a square is a strip of two triangles
+                to.point = point(face.corner[k].vertex);
+                to.st = (int)out.st.size();
+                out.st.push_back({ face.corner[k].u, face.corner[k].v });
+            }
+            out.faces.push_back(q);
+        }
     }
-    return out;
+    out.paint = form_paint(form, materials);
+    return !out.faces.empty();
 }
 
 } // namespace
 
 bool skin_build(const Rom &mp3, int charNo, const uint8_t *base, size_t baseSize, n64::Bytes &out)
 {
+    if (charNo > kGenie && charNo <= kGenie + 3) {
+        Puppet puppet;
+        return old_puppet(mp3, charNo - kGenie - 1, puppet) && puppet_build(puppet, puppet_plan(charNo - kGenie, true), base, baseSize, out);
+    }
     Form form;
     Model c;
     if (!look_form(mp3, charNo, false, form) || !c.load(base, baseSize)) return false;
@@ -606,13 +675,20 @@ bool skin_build(const Rom &mp3, int charNo, const uint8_t *base, size_t baseSize
             mesh[0].faces.push_back(r);
         }
     }
-    const n64::Bytes painted = paint(form, materials);
+    const n64::Bytes painted = form_paint(form, materials);
     Model g;
     return g.load(painted.data(), painted.size()) && assemble(c, g, root, mesh, genie ? kGenieSize : 0, "n64", out);
 }
 
 bool skin_shape(const Rom &mp3, int charNo, GenieShape &out)
 {
+    if (charNo > kGenie && charNo <= kGenie + 3) {
+        Puppet puppet;
+        if (!old_puppet(mp3, charNo - kGenie - 1, puppet)) return false;
+        out = {};
+        out.clamp = true;
+        return puppet_shape(puppet, charNo == kGenie + 1 ? 40 : charNo == kGenie + 3 ? 58 : 0, out);
+    }
     Form form;
     if (!look_form(mp3, charNo, true, form)) return false;
     const Pieces pieces(form, kLooks[charNo]);

@@ -121,6 +121,10 @@ static HU3DPARMANPARAM starEffParam = {
     }
 };
 
+#ifdef TARGET_PC
+SHARED_SYM s32 (*boardStarDuelHook)(s32 player);
+#endif
+
 void BoardStarHostSet(s16 arg0)
 {
     hostMdl = arg0;
@@ -182,7 +186,12 @@ static void ExecStar(void)
     temp_r30 = BoardStarHostMdlGet();
     HuAudFXPlay(0x33A);
     for (i = 0; i < 2; i++) {
+#ifdef TARGET_PC
+        // Baby Bowser on Eternal Star: he is the one from Bowser's own board
+        hostMot[i] = BoardModelMotionCreate(temp_r30, hostMotTbl[boardStarDuelHook ? 5 : temp_r27][i]);
+#else
         hostMot[i] = BoardModelMotionCreate(temp_r30, hostMotTbl[temp_r27][i]);
+#endif
     }
     BoardPlayerPosGet(temp_r31, &sp24);
     temp_r24 = GWPlayer[temp_r31].space_curr;
@@ -320,10 +329,30 @@ static void ExecStar(void)
             temp_r29 = MAKE_MESSID(0x37, 0x99);
             doubleStarF = TRUE;
         }
+#ifdef TARGET_PC
+        if (boardStarDuelHook) {
+            if (!boardStarDuelHook(temp_r31)) {
+                doubleStarF = FALSE;
+                BoardStatusShowSet(temp_r31, 0);
+                while (!BoardStatusStopCheck(temp_r31)) {
+                    HuPrcVSleep();
+                }
+                BoardStatusShowSetAll(1);
+                goto block_B;
+            }
+        }
+        else
+#endif
+        {
         BoardWinCreate(2, temp_r29, BoardWinPortraitGetStar());
         BoardWinWait();
         BoardWinKill();
+        }
+#ifdef TARGET_PC
+        if (GWSystem.last5_effect != 4 && !boardStarDuelHook) {
+#else
         if (GWSystem.last5_effect != 4) {
+#endif
             for (i = 0; i < BoardModsStarPriceGet(); i++) {
                 BoardPlayerCoinsAdd(temp_r31, -1);
                 HuAudFXPlay(0xE);

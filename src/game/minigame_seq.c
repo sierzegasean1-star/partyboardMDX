@@ -2714,7 +2714,7 @@ static char *winCharNameTbl[] = {
 };
 
 #ifdef TARGET_PC
-#define WIN_NAME(winner) (partyboard_genie_is(winner) ? "GENIE" : winCharNameTbl[((winner) * 2) + GET_LANG_IDX()])
+#define WIN_NAME(winner) (partyboard_guest_is(winner) ? partyboard_guest_name(winner) : winCharNameTbl[((winner) * 2) + GET_LANG_IDX()])
 #else
 #define WIN_NAME(winner) winCharNameTbl[((winner) * 2) + GET_LANG_IDX()]
 #endif

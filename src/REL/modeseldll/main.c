@@ -54,7 +54,7 @@ void ObjectSetup(void)
     s32 light;
     OSReport("******* MS ObjectSetup *********\n");
 #ifdef TARGET_PC
-    partyboard_genie_slot_set(GENIE_SLOT_NONE); // the party is over
+    partyboard_guests_clear(); // the party is over
     partyboard_skins_set(0);
 #endif
     lbl_1_bss_78 = omInitObjMan(50, 8192);

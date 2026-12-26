@@ -715,9 +715,14 @@ static int HuSePlay(int seId, MSM_SEPARAM *param)
 {
     s32 result;
 #ifdef TARGET_PC
-    if (partyboard_genie_pitch(seId) != 0) {
+    s16 pitch;
+    seId = partyboard_guest_voice(seId, &pitch);
+    if (seId < 0) {
+        return -1;
+    }
+    if (pitch != 0) {
         param->flag |= MSM_SEPARAM_PITCH;
-        param->pitch = partyboard_genie_pitch(seId);
+        param->pitch = pitch;
     }
 #endif
 

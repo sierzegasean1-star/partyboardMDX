@@ -1,3 +1,4 @@
+#include "game/board/star.h"
 #include "game/board/window.h"
 #include "game/board/main.h"
 #include "game/board/player.h"
@@ -408,6 +409,11 @@ s32 BoardWinPortraitGet(void) {
 
 s32 BoardWinPortraitGetStar(void) {
     s32 temp = GWBoardGet();
+#ifdef TARGET_PC
+    if (boardStarDuelHook) { // Baby Bowser
+        return 6;
+    }
+#endif
     return StarPortraitTbl[temp];
 }
 

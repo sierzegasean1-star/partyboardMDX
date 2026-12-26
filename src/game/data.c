@@ -308,7 +308,9 @@ static void GetFileInfo(HUDATASTAT *readStat, s32 fileNum)
 {
 #ifdef TARGET_PC
     const s32 wanted = fileNum;
-    fileNum &= 0x7FFF; // see GENIE_DATANUM
+    if (fileNum & 0x8000) { // see GUEST_DATANUM
+        fileNum &= GUEST_DATANUM_FILE;
+    }
 #endif
     u32 *temp_ptr = (u32 *)PTR_OFFSET(readStat->dirP, (fileNum * 4))+1;
 #ifdef BYTESWAPPING
@@ -330,7 +332,7 @@ static void GetFileInfo(HUDATASTAT *readStat, s32 fileNum)
         void *data;
         u32 size;
         if (partyboard_skin_file((readStat->dirId << 16) | wanted, &data, &size)
-            || partyboard_genie_file((readStat->dirId << 16) | wanted, &data, &size)
+            || partyboard_guest_file((readStat->dirId << 16) | wanted, &data, &size)
             || partyboard_ticket_file((readStat->dirId << 16) | wanted, &data, &size)
             || partyboard_legacy_file((readStat->dirId << 16) | wanted, &data, &size)) {
             readStat->fileDataP = data;

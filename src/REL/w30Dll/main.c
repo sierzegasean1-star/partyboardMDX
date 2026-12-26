@@ -1,5 +1,6 @@
 // The boards of the Nintendo 64 games, all of them: a picture as the ground, with this game's spaces and rules on it.
 #include "game/audio.h"
+#include "events.h"
 #include "game/board/basic_space.h"
 #include "game/board/boo_house.h"
 #include "game/board/lottery.h"
@@ -48,6 +49,8 @@ static s32 starHostMdlTbl[5] = {
     DATA_MAKE_NUM(DATADIR_W01, 29), DATA_MAKE_NUM(DATADIR_W02, 3), DATA_MAKE_NUM(DATADIR_W03, 27), DATA_MAKE_NUM(DATADIR_W04, 7),
     DATA_MAKE_NUM(DATADIR_W05, 5),
 };
+
+static s32 babyBowserMot[] = { DATA_MAKE_NUM(DATADIR_W06, 18), DATA_NUM_LISTEND };
 
 static s16 starHostMdl = -1;
 static s16 hostMdl = -1;
@@ -124,7 +127,7 @@ static void DrawGround(HU3DMODEL *model, Mtx matrix)
     }
 }
 
-static f32 GroundHeightGet(Vec *pos) // of the nearest space
+static f32 GroundHeightGet(const Vec *pos) // of the nearest space
 {
     f32 best = 1e12f;
     f32 height = 0;
@@ -143,8 +146,30 @@ static f32 GroundHeightGet(Vec *pos) // of the nearest space
     return height;
 }
 
+static void ShadowPut(const Vec *pos, f32 size)
+{
+    f32 y = GroundHeightGet(pos);
+
+    if (pos->y > y) { // smaller the higher they are
+        size *= 1.0f - 0.6f * (pos->y - y) / (pos->y - y + 500.0f);
+    }
+    y += 5.0f;
+    GXBegin(GX_QUADS, GX_VTXFMT0, 4);
+    GXPosition3f32(pos->x - size, y, pos->z - size);
+    GXTexCoord2f32(0, 0);
+    GXPosition3f32(pos->x + size, y, pos->z - size);
+    GXTexCoord2f32(1, 0);
+    GXPosition3f32(pos->x + size, y, pos->z + size);
+    GXTexCoord2f32(1, 1);
+    GXPosition3f32(pos->x - size, y, pos->z + size);
+    GXTexCoord2f32(0, 1);
+    GXEnd();
+}
+
 static void DrawShadows(HU3DMODEL *model, Mtx matrix)
 {
+    f32 size;
+    Vec pos;
     s32 i;
 
     DrawSetup(&shadowTex, matrix);
@@ -154,30 +179,19 @@ static void DrawShadows(HU3DMODEL *model, Mtx matrix)
     for (i = 0; i < 6; i++) {
         const s16 board = i < 4 ? BoardPlayerModelGet(i) : i == 4 ? starHostMdl : hostMdl;
         const s16 id = BoardModelIDGet(board);
-        f32 size, y;
-        Vec pos;
 
         if (id < 0 || Hu3DData[id].hsf == NULL || (Hu3DData[id].attr & (HU3D_ATTR_DISPOFF | HU3D_ATTR_HOOK))) {
             continue;
         }
         BoardModelPosGet(board, &pos);
-        y = GroundHeightGet(&pos);
-        size = 78.0f * Hu3DData[id].scale.x;
-        if (pos.y > y) { // smaller the higher they are
-            size *= 1.0f - 0.6f * (pos.y - y) / (pos.y - y + 500.0f);
-        }
-        y += 5.0f;
-        GXBegin(GX_QUADS, GX_VTXFMT0, 4);
-        GXPosition3f32(pos.x - size, y, pos.z - size);
-        GXTexCoord2f32(0, 0);
-        GXPosition3f32(pos.x + size, y, pos.z - size);
-        GXTexCoord2f32(1, 0);
-        GXPosition3f32(pos.x + size, y, pos.z + size);
-        GXTexCoord2f32(1, 1);
-        GXPosition3f32(pos.x - size, y, pos.z + size);
-        GXTexCoord2f32(0, 1);
-        GXEnd();
+        ShadowPut(&pos, 78.0f * Hu3DData[id].scale.x);
     }
+    for (i = 0; EventsShadowGet(i, &pos, &size); i++) {
+        if (size > 0) {
+            ShadowPut(&pos, size);
+        }
+    }
+    EventsDraw();
     GXSetZMode(GX_TRUE, GX_LEQUAL, GX_TRUE);
 }
 
@@ -224,7 +238,7 @@ static void LightResetHook(void) { }
 
 static s32 WalkEvent(void)
 {
-    return 0;
+    return EventsWalk();
 }
 
 static s32 WalkMiniEvent(void)
@@ -266,7 +280,7 @@ static void CoinsFind(s32 player, s32 coins)
     BoardPlayerIdleSet(player);
 }
 
-// Happening Spaces: some always lead to the same place. The others hide coins, or a spring that throws the player onto
+// Happening Spaces with an event of their board first, see events.c. Of the others some always lead to the same place. The others hide coins, or a spring that throws the player onto
 // another Happening Space.
 static s32 LandEvent(void)
 {
@@ -276,6 +290,9 @@ static s32 LandEvent(void)
     s32 others = 0;
     s32 i;
 
+    if (EventsLand()) {
+        return 0;
+    }
     PlayerLookFront(player);
     if (target == 0 && BoardRandMod(100) < 45) {
         for (i = 1; i <= BoardSpaceCountGet(0); i++) {
@@ -308,9 +325,15 @@ void BoardCreate(void)
     TexturesInit();
     groundMdl = Hu3DHookFuncCreate(DrawGround); // before the spaces, which are drawn on top
     BoardSpaceInit(0);
+    EventsCreate();
     shadowMdl = Hu3DHookFuncCreate(DrawShadows);
 
-    starHostMdl = BoardModelCreate(starHostMdlTbl[theme], starHostMotTbl[theme], 0);
+    if (GWLegacyGet() == LEGACY_ETERNAL_STAR) { // Baby Bowser has it
+        starHostMdl = BoardModelCreate(DATA_MAKE_NUM(DATADIR_W06, 17), babyBowserMot, 0);
+    }
+    else {
+        starHostMdl = BoardModelCreate(starHostMdlTbl[theme], starHostMotTbl[theme], 0);
+    }
     BoardModelMotionStart(starHostMdl, 1, HU3D_MOTATTR_LOOP);
     hostMdl = BoardModelCreate(hostMdlTbl[theme], hostMotTbl[theme], 0);
     BoardModelMotionStart(hostMdl, 1, HU3D_MOTATTR_LOOP);
@@ -327,6 +350,7 @@ void BoardCreate(void)
 
 void BoardDestroy(void)
 {
+    EventsDestroy();
     if (hostMdl != -1) {
         BoardModelKill(hostMdl);
         hostMdl = -1;

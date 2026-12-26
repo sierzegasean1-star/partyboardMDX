@@ -1,6 +1,7 @@
 #include "port/mods.h"
 #include "port/legacy.h"
 #ifdef TARGET_PC
+#include <stdlib.h>
 #include "port/netplay.h"
 #endif
 #include "game/board/main.h"
@@ -1301,9 +1302,15 @@ static void UpdateCamera(omObjData *object)
 
         x = camera->rot.x;
         y = camera->rot.y;
-        camera->pos.x = target->x+(sind(y)*cosd(x)*camera->zoom);
-        camera->pos.y = target->y+(-sind(x)*camera->zoom);
-        camera->pos.z = target->z+(cosd(y)*cosd(x)*camera->zoom);
+        float zoom = camera->zoom;
+#ifdef TARGET_PC
+        if(getenv("PARTYBOARD_DX_TEST_ZOOM")) { // closer, such as 0.4
+            zoom *= atof(getenv("PARTYBOARD_DX_TEST_ZOOM"));
+        }
+#endif
+        camera->pos.x = target->x+(sind(y)*cosd(x)*zoom);
+        camera->pos.y = target->y+(-sind(x)*zoom);
+        camera->pos.z = target->z+(cosd(y)*cosd(x)*zoom);
         camera->up.x = sind(y)*sind(x);
         camera->up.y = cosd(x);
         camera->up.z = cosd(y)*sind(x);

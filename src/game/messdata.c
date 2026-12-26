@@ -95,11 +95,11 @@ void *MessData_MesPtrGet(void *messdata, u32 id)
 #ifdef TARGET_PC
     if(bank) {
         void *mess = _MessData_MesPtrGet(bank, id);
-        const char *genie = partyboard_legacy_message(id);
-        if(!genie) {
-            genie = partyboard_genie_message(id, mess);
+        const char *guest = partyboard_legacy_message(id);
+        if(!guest) {
+            guest = partyboard_guest_message(id, mess);
         }
-        return genie ? (void *)genie : mess;
+        return guest ? (void *)guest : mess;
     }
 #else
     if(bank) {

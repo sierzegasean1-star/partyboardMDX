@@ -30,20 +30,21 @@ Both are in **F1 → Settings → Video**, and both only change what is drawn. P
 
 `PARTYBOARD_FRAME_RATE_TEST=n` draws n pictures per step, however long that takes.
 
-## The Lamp Genie as a character
+## The new characters: Genie, Toad, Boo and Koopa Kid
 
-The genie from the Magic Lamp has a place of his own next to the eight characters when a party is set up, for players and for the computer. Nothing of him is in this repository: he is made at run time from the player's own disc.
+The genie from the Magic Lamp and three of the boards' hosts have places of their own next to the eight characters when a party is set up, for players and for the computer. Nothing of them is in this repository: they are made at run time from the player's own disc. The code calls them guests (`include/port/genie.h`).
 
-- **Whose place he takes.** Hundreds of the game's tables have eight entries, one per character. At most four play, so there is always a character nobody uses: once all four are chosen the genie takes the place of Wario, or of Mario, Luigi or Waluigi if that one is taken (`partyboard_genie_place`). `src/port/genie.cpp` then swaps every file that is read for that character (`GetFileInfo` in `src/game/data.c`). A bit in the saved player says that he is the genie, so a saved party brings him back.
-- **His body** (`src/port/genie_model.cpp`). The disc has him as a 3D model, but with a skeleton that no animation of the players fits. A new model file is put together in memory: skeleton and item hooks of the character whose place he has, with the genie's vertices moved limb by limb into that pose and tied to those bones. That is why every animation works, the ones that belong to a single minigame too.
-- **His pictures** (`src/port/genie_art.cpp`) are drawn from the same model in the style of the originals: status bar, turn sign, character select, results, lottery, minigame scores.
-- **His voice** is that of the character whose place he has, only lower.
-- Wins on the boards aren't counted for the character whose place he has.
-- **His things in the minigames** (`src/port/genie_props.cpp`, the table `kProps` in `genie.cpp`): crayons, skis, balloons, balls, dragster, slot machine pictures, the head in the snow and so on. They are made from Wario's, in the genie's color (`genie_tint`) and with his face or letter. The names and colors that are written in the code ask `partyboard_genie_is` or `partyboard_genie_color`.
-- **His size**: `kGenieSize` in `genie_model.cpp` is how much larger he is than the character whose skeleton he has. Only the looks change, the minigames' rules don't.
-- He can be chosen in Party Mode and in all four kinds of Mini-Game Mode. Story Mode and the Extra Room have only the eight.
+- **Whose place they take.** Hundreds of the game's tables have eight entries, one per character. At most four play, so there are always characters nobody uses: once all four are chosen, every guest takes the place of one of them (`partyboard_guests_place`). `src/port/genie.cpp` then swaps every file that is read for that character (`GetFileInfo` in `src/game/data.c`). Three bits in the saved player say which guest he is, so a saved party brings him back.
+- **The genie's body** (`src/port/genie_model.cpp`). The disc has him as a 3D model, but with a skeleton that no animation of the players fits. A new model file is put together in memory: skeleton and item hooks of the character whose place he has, with the genie's vertices moved limb by limb into that pose and tied to those bones. That is why every animation works, the ones that belong to a single minigame too. `kGenieSize` is how much larger he is than that character.
+- **The bodies of Toad, Boo and Koopa Kid** (`src/port/puppet.cpp`). They have other proportions than any of the eight, so here the joints of the skeleton are moved to where the new body has its own. The animations keep turning them (`PUPPET_JOINT_STAY` and `PUPPET_JOINT_NEAR` in `src/game/hsfmotion.c`). `kPlans` has the measurements of all of them.
+- **Their pictures** (`src/port/genie_art.cpp`) are drawn from the same models in the style of the originals: status bar, turn sign, character select, results, lottery, minigame scores.
+- **Their voices.** Toad, Boo and Koopa Kid have the ones that they have as hosts. The genie's is that of the character whose place he has, only lower.
+- Wins on the boards aren't counted for the character whose place they have.
+- **Their things in the minigames** (`src/port/genie_props.cpp`, the table `kProps` in `genie.cpp`): crayons, skis, balloons, balls, dragster, slot machine pictures, the head in the snow and so on. They are made from Wario's, in the guest's color (`genie_tint`) and with his face or letter. The names and colors that are written in the code ask `partyboard_guest_at` or `partyboard_guest_color`.
+- Only the looks change, the minigames' rules don't.
+- They can be chosen in Party Mode and in all four kinds of Mini-Game Mode. Story Mode and the Extra Room have only the eight.
 
-`PARTYBOARD_GENIE_TEST=n` makes the first player of a test game (`PARTYBOARD_DX_TEST`) the genie in the place of character n. `PARTYBOARD_DX_TEST_SOLO=n` says who is alone in 1 vs. 3 minigames.
+`PARTYBOARD_GUEST_TEST=0,1,2,3` makes the players of a test game (`PARTYBOARD_DX_TEST`) genie, Toad, Boo and Koopa Kid, -1 leaves a player as he is. `PARTYBOARD_DX_TEST_SOLO=n` says who is alone in 1 vs. 3 minigames.
 
 ## The Nintendo 64 games: looks and boards
 
@@ -51,14 +52,15 @@ Both need the player's own ROM files of Mario Party, Mario Party 2 and Mario Par
 
 ### Looks
 
-X on the character select screens of Party Mode and Mini-Game Mode changes the character under the cursor to the one from Mario Party 3, and back.
+X on the character select screens of Party Mode and Mini-Game Mode changes the character under the cursor to the one from Mario Party 3, and back. Every character has his own switch, and the line at the bottom says so ("X Change Skin").
 
 - `src/port/n64/rom.cpp` reads the games' file systems and unpacks their formats, `form.cpp` reads their models: stiff pieces that hang on each other.
 - `src/port/n64/skin_model.cpp` puts every piece on the bone of this game's skeleton that it belongs to. That is why all animations work. The genie of the old Magic Lamp is a single piece with crossed arms. In the pictures he stays like that; to play he gets arms that move.
+- Toad, Boo and Koopa Kid come from Mario Party 3 as well (`old_puppet` in `skin_model.cpp`) and get their skeleton from `puppet.cpp`, like their looks from the disc.
 - Pictures of the character (status bar, results and so on) are drawn from the old model as well (`skins.cpp`).
 - Only what is drawn changes. Online, everybody sees the looks for which they have the file.
 
-`PARTYBOARD_SKIN_TEST=n` sets the looks for a test game, one bit for each character (256: the genie).
+`PARTYBOARD_SKIN_TEST=n` sets the looks for a test game, one bit for each character (256: genie, 512: Toad, 1024: Boo, 2048: Koopa Kid, 65535: everybody).
 
 ### Legacy Boards
 
@@ -68,10 +70,25 @@ The arrow with the N64 logo, left of the hosts on the board select, leads to the
 - **Board numbers.** `GWSystem.board` 9 to 28 are these boards. `GWBoardGet()` answers with one of the five normal boards for them (the one that lends its host and music), so that every table of the game fits. `GWLegacyGet()` says which one it really is (-1: none). All of them are one overlay, `src/REL/w30Dll`.
 - **Ground and spaces.** The boards of the old games are pictures, painted for one camera. `src/port/n64/legacy.cpp` lays the picture on the ground as seen from that camera, and the camera of the board always looks from there. The positions of the spaces come from the ROM, so they are where the old game has them. `legacy_data.inc` says which space leads where, what kind it is, and where shops, lottery, Boo and stars are.
 - **Paths.** Forks, one-way paths and connections that change during a game in the old games are all open here. Characters jump over gaps where the old games carry them.
-- **Happening Spaces** don't have the events of the old boards yet. They carry a player to another place of the board, or give him a few coins.
+- **Events** of the eight boards from Mario Party are in `src/REL/w30Dll/events.c`, see below. On the boards from Mario Party 2 and 3, Happening Spaces only carry a player to another place of the board, or give him a few coins.
 - **Online**, every PC tells the others which ROM files it has, and only boards that everybody has can be chosen.
 
 `PARTYBOARD_DX_TEST=9` to `28` starts a test game on one of them, `PARTYBOARD_DX_TEST_LEGACY=0` to `19` chooses one in the menu instead of the host's board.
+
+### Events on the boards from Mario Party
+
+`src/REL/w30Dll/events.c` has all of them. They change where a space leads (`BoardSpace.link`) or what color it has while the game runs, so forks, computer players and items all go by it. What has to be kept is in `GWSystem.board_data` and is saved with the game. The Whomps, plants and stones are read from the player's ROM (`kProps` in `legacy.cpp`, `prop.cpp`). Numbers of spaces are those of the old game, `Space()` translates them.
+
+- **DK's Jungle Adventure**: Whomps close one way of three forks and want 10 coins to step aside. Coin Stones only let players with 20 coins through. Happening Spaces send a boulder down the path, and who doesn't get away lands near the start.
+- **Peach's Birthday Cake**: the Flower Lottery decides between the cake's upper floor and Bowser. Happening Spaces plant a Piranha Plant for 30 coins, and it steals a star from the next one who lands there.
+- **Yoshi's Tropical Island**: the Thwomps at the bridges want a coin more than the last one paid. On Happening Spaces Bubba carries the star to the other island.
+- **Wario's Battle Canyon**: cannons shoot players to a space of the next hill, and Happening Spaces turn them around. The Fly Guy brings somebody to Bowser's hill for 10 coins. Bowser's cannon costs 20.
+- **Luigi's Engine Room**: red and blue doors, one color is open. They change every turn and on Happening Spaces. Pisudon changes them for 20 coins, and steam throws players back.
+- **Mario's Rainbow Castle**: at the top is Toad with a star, or Bowser with a false one for 40 coins. The tower turns after every visit and on Happening Spaces.
+- **Bowser's Magma Mountain**: the heads at the shortcuts let players try their luck for 10 coins. Happening Spaces make the volcano erupt, and Blue Spaces are Red Spaces for two turns.
+- **Eternal Star**: warps that lead somewhere else after every visit to Bowser. Baby Bowser has the star and only gives it to a player who beats him at dice. Happening Spaces send everybody back to the start.
+
+`PARTYBOARD_DX_TEST_FROM=o26` starts the first turn on that space of the old game (with `PARTYBOARD_DX_TEST_FROM_ALL=1` every turn of everybody), `PARTYBOARD_DX_TEST_ZOOM=0.35` shows more of a board. Test games write what the events say to the log ("DX says").
 
 ## Multiplayer tab
 

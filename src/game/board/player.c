@@ -310,7 +310,8 @@ void BoardPlayerModelInit(void)
         temp_r27->player_idx = var_r31;
         GWPlayer[var_r31].character = temp_r29;
 #ifdef TARGET_PC
-        GWPlayer[var_r31].genie = partyboard_genie_is(temp_r29);
+        GWPlayer[var_r31].guest = partyboard_guest_is(temp_r29);
+        GWPlayer[var_r31].guest_who = partyboard_guest_is(temp_r29) ? partyboard_guest_at(temp_r29) : 0;
         GWPlayer[var_r31].skin = partyboard_skin_is(temp_r29);
 #endif
         GWPlayerCfg[var_r31].character = temp_r29;

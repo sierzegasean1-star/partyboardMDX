@@ -1265,7 +1265,7 @@ void fn_1_57A4(s32 arg0, GXColor *arg1)
 
     *arg1 = sp8[arg0];
 #ifdef TARGET_PC
-    *arg1 = partyboard_genie_color(arg0, *arg1, 190);
+    *arg1 = partyboard_guest_color(arg0, *arg1, 190);
 #endif
 }
 

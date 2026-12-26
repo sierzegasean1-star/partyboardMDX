@@ -182,6 +182,7 @@ bool Form::load(const Bytes &b)
     }
     { // how the pieces hang on each other
         std::map<int, std::vector<int>> byId;
+        std::vector<std::pair<int, int>> skeletons; // nodes and the numbers of their joints
         std::vector<std::vector<uint32_t>> ids;
         for (const Chunk &c : chunks["OBJ1"]) {
             Reader r { c };
@@ -205,6 +206,11 @@ bool Form::load(const Bytes &b)
                     node.faces = (int)r.u16();
                     if (node.firstFace + node.faces > (int)faces.size()) node.faces = 0;
                 }
+                else if (type == 0x10) { // a skeleton, see below
+                    node.group = true;
+                    node.id = -1;
+                    skeletons.push_back({ (int)nodes.size(), (int)r.u16() });
+                }
                 else {
                     placed = false;
                 }
@@ -222,6 +228,39 @@ bool Form::load(const Bytes &b)
                 for (int k : byId[(int)c]) {
                     if (k != (int)i) nodes[i].children.push_back(k);
                 }
+            }
+        }
+        // Joints that place other nodes: every one knows how far away the next one of the same parent is, and whether the
+        // following one is its first child
+        for (const auto [root, number] : skeletons) {
+            for (const Chunk &c : chunks["SKL1"]) {
+                Reader r { c };
+                if ((int)r.u16() != number) continue;
+                const uint32_t count = r.u8();
+                const int first = (int)nodes.size();
+                std::vector<uint32_t> next, down;
+                for (uint32_t i = 0; i < count && r.good; i++) {
+                    r.at = 3 + 56 * i + 1;
+                    Node joint;
+                    joint.id = -1;
+                    joint.group = true;
+                    const int placed = (int)r.u16();
+                    for (float &f : joint.place) f = r.f32();
+                    r.at = 3 + 56 * i + 0x33;
+                    next.push_back(r.u16());
+                    down.push_back(r.u16());
+                    if (byId.count(placed)) joint.children = byId[placed];
+                    nodes.push_back(joint);
+                }
+                if (!r.good || next.empty()) break;
+                nodes[(size_t)root].children.push_back(first);
+                for (size_t i = 0; i < next.size(); i++) {
+                    for (size_t k = i + 1; down[i] && k < next.size(); k += next[k]) {
+                        nodes[(size_t)first + i].children.push_back(first + (int)k);
+                        if (!next[k]) break;
+                    }
+                }
+                break;
             }
         }
     }
