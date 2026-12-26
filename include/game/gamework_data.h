@@ -385,7 +385,7 @@ static inline s32 GWSaveModeGet(void)
 
 #ifdef TARGET_PC
 #define GW_BOARD_LEGACY 9 // from here on the boards in port/legacy.h
-SHARED_SYM s32 partyboard_legacy_theme(s32 board);
+s32 partyboard_legacy_theme(s32 board); // as in port/legacy.h
 #endif
 
 // On a board from another game: the board of this game that lends its host, music and texts.

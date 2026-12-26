@@ -92,12 +92,12 @@ bool Form::load(const Bytes &b)
                 const auto &p = palettes[r.u16()];
                 r.at = 15;
                 const uint32_t n = r.u16();
-                const bool small = n * 8 / (w * h) <= 4;
+                const bool packed = n * 8 / (w * h) <= 4;
                 const uint8_t *d = r.take(n);
                 if (!r.good) continue;
                 for (size_t i = 0; i < (size_t)w * h; i++) {
-                    const size_t at = small ? i / 2 : i;
-                    const uint32_t v = at >= n ? 0 : small ? (i & 1 ? d[at] & 15 : d[at] >> 4) : d[at];
+                    const size_t at = packed ? i / 2 : i;
+                    const uint32_t v = at >= n ? 0 : packed ? (i & 1 ? d[at] & 15 : d[at] >> 4) : d[at];
                     if (v >= p.second.size()) continue;
                     if (p.first == 16) color5551(p.second[v], &im.rgba[4 * i]);
                     else for (int k = 0; k < 4; k++) im.rgba[4 * i + k] = (uint8_t)(p.second[v] >> (24 - 8 * k));

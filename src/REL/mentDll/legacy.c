@@ -338,13 +338,13 @@ static f32 CardPlace(s32 legacy, Place *p) // returns how bright it is
 {
     const f32 away = legacy - shown;
     const f32 side = away < 0 ? 1 : -1; // the next ones are farther left
-    const f32 far = away < 0 ? -away : away;
-    const f32 near = far < 1 ? far : 1;
-    const f32 more = far < 1 ? 0 : far - 1;
+    const f32 apart = away < 0 ? -away : away;
+    const f32 close = apart < 1 ? apart : 1;
+    const f32 more = apart < 1 ? 0 : apart - 1;
 
-    PlaceSet(p, STAGE_X + side * (near * 338 + more * 212), CARD_Y - near * 22 - more * 8 + (1 - near) * 3 * sind(timer * 1.5f), 500 - near * 130 - more * 70, 0,
-        -side * near * 38, 0, 1 - 0.32f * near - 0.10f * (more > 2 ? 2 : more));
-    return 1 - 0.36f * near - 0.16f * more;
+    PlaceSet(p, STAGE_X + side * (close * 338 + more * 212), CARD_Y - close * 22 - more * 8 + (1 - close) * 3 * sind(timer * 1.5f), 500 - close * 130 - more * 70, 0,
+        -side * close * 38, 0, 1 - 0.32f * close - 0.10f * (more > 2 ? 2 : more));
+    return 1 - 0.36f * close - 0.16f * more;
 }
 
 static void CardFrame(const Place *p, GXColor color, f32 bright, BOOL ready)
@@ -399,10 +399,10 @@ static void DrawSection(void)
     for (i = 0; i < LEGACY_BOARD_NUM; i++) {
         const s32 game = partyboard_legacy_rom(i);
         const f32 off = i - shown;
-        const f32 near = off > -1 && off < 1 ? 1 - (off < 0 ? -off : off) : 0;
+        const f32 close = off > -1 && off < 1 ? 1 - (off < 0 ? -off : off) : 0;
 
-        PlaceSet(&p, STAGE_X + 226 - 21 * i - 18 * (game - 1), 66, 600, 0, near * timer * 3.0f, 0, 1 + 0.5f * near);
-        Cube(&p, 6, kGame[game], 0.75f + 0.5f * near);
+        PlaceSet(&p, STAGE_X + 226 - 21 * i - 18 * (game - 1), 66, 600, 0, close * timer * 3.0f, 0, 1 + 0.5f * close);
+        Cube(&p, 6, kGame[game], 0.75f + 0.5f * close);
     }
     SignPost(STAGE_X + SIGN_X, 1);
 

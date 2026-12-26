@@ -488,14 +488,14 @@ void partyboard_legacy_view(const Vec *target, f32 zoom, f32 fov, f32 aspect, f3
     const V eye = o.eye * std::min(1.f, 23000 / length(o.eye));
     const V line = at - eye;
     const float distance = length(line);
-    const float far = distance / zoom;
-    g_depth = far;
+    const float farther = distance / zoom;
+    g_depth = farther;
     view->pos = out(eye);
     view->up = out(o.up);
     view->target = out(at);
     view->fov = 2 * std::atan(tall / distance) / kDegree;
-    view->nnear = nnear * far;
-    view->ffar = ffar * far;
+    view->nnear = nnear * farther;
+    view->ffar = ffar * farther;
     view->rot = { std::asin(line.y / distance) / kDegree, std::atan2(-line.x, -line.z) / kDegree, 0 };
 }
 

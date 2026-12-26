@@ -88,10 +88,10 @@ static void GroundPoint(const LegacyGround *ground, s32 x, s32 y)
     const Vec *p = ground->points + (y + ground->over) * (ground->columns + 2 * ground->side + 1) + x + ground->side;
     const f32 h = BeyondGet(x, ground->columns, ground->side);
     const f32 v = BeyondGet(y, ground->rows, ground->over);
-    const f32 far = h > v ? h : v;
+    const f32 beyond = h > v ? h : v;
 
     GXPosition3f32(p->x, p->y, p->z);
-    GXColor4u8(255, 255, 255, (u8)(255 * (1.0f - (far > 0 ? powf(far, 0.6f) : 0))));
+    GXColor4u8(255, 255, 255, (u8)(255 * (1.0f - (beyond > 0 ? powf(beyond, 0.6f) : 0))));
     GXTexCoord2f32((f32)x / ground->columns, (f32)y / ground->rows);
 }
 
