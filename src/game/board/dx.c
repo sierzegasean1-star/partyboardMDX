@@ -1209,6 +1209,11 @@ static void BlockPosUpdate(void)
     }
 }
 
+BOOL BoardDXReverseCheck(s32 player)
+{
+    return dxStatus[player].reverse != 0;
+}
+
 // What the hidden block on a space holds. The block is used up by this.
 s32 BoardDXBlockTake(s32 space)
 {

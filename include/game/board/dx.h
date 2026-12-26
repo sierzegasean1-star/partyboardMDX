@@ -104,6 +104,7 @@ s32 BoardDXComTargetGet(s32 player, s32 item);
 // Hidden blocks
 enum { DX_BLOCK_NONE, DX_BLOCK_COINS, DX_BLOCK_STAR, DX_BLOCK_ITEM };
 s32 BoardDXBlockTake(s32 space);
+BOOL BoardDXReverseCheck(s32 player); // walks backwards
 s32 BoardDXBlockItemPick(void);
 void BoardDXBlockTypeSet(s32 type); // contents of the next block to appear, in block.c
 

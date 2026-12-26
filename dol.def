@@ -489,6 +489,8 @@ EXPORTS
     BoardDXMGItemCardSet
     BoardDXMGItemMix
     BoardDXMGItemWorthGet
+    BoardDXReverseCheck
+    BoardModsStarPriceGet
     GXGetTexBufferSize
     GXGetViewportv
     GXInitLightAttn

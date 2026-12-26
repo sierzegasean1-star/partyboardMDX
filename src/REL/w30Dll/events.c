@@ -1442,7 +1442,7 @@ s32 EventsWalk(void)
         LinksApply(forced);
         forced = 0;
     }
-    if (dxStatus[player].reverse) {
+    if (BoardDXReverseCheck(player)) {
         return 0;
     }
     switch (board) {
