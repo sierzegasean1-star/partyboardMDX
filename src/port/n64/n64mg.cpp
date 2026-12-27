@@ -1,3 +1,6 @@
+#ifndef NOMINMAX
+#define NOMINMAX // windows.h comes with one of these
+#endif
 #include "port/n64mg.h"
 
 #include "console/minigame.hpp"
@@ -28,6 +31,9 @@ extern "C" {
 #include <map>
 #include <memory>
 #include <thread>
+
+#undef min
+#undef max
 
 using namespace partyboard;
 
