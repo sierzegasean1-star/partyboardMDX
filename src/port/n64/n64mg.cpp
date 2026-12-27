@@ -16,9 +16,9 @@
 #include "game/object.h"
 extern "C" {
 #include "game/objsub.h"
+#include "game/pad.h"
 }
 #include "game/data.h"
-#include "game/pad.h"
 #include "game/board/dx.h"
 #include "game/board/player.h"
 
