@@ -130,6 +130,8 @@ void BoardDXDuelExec(s32 player);
 void BoardDXDuelConfigRestore(void);
 void BoardDXTurnEndDuelExec(s32 player);
 BOOL BoardDXDuelReturnExec(void);
+void BoardDXSoloClear(void);
+BOOL BoardDXSoloExec(s32 player); // on an Item Space: FALSE if it is the turn of the boxes
 
 // Options from the Mods tab, in mods.c
 s32 BoardModsStarPriceGet(void);

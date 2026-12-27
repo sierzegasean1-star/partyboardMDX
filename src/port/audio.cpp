@@ -249,6 +249,54 @@ void partyboard_audio_net_render(u32 frame) {
 
 void partyboard_audio_net_step(void) { net_render(kNetRate / 200); }
 
+void partyboard_audio_guest(const s16 *samples, u32 frames, u32 rate) {
+    static SDL_AudioStream *stream;
+    static u32 streamRate;
+    static bool failed;
+    if (rate == 0) {
+        if (stream != nullptr) {
+            SDL_DestroyAudioStream(stream);
+        }
+        stream = nullptr;
+        return;
+    }
+    if (stream != nullptr && rate != streamRate) {
+        SDL_DestroyAudioStream(stream);
+        stream = nullptr;
+    }
+    if (stream == nullptr && !failed) {
+        const SDL_AudioSpec spec{SDL_AUDIO_S16, 2, static_cast<int>(rate)};
+        streamRate = rate;
+        if (SDL_InitSubSystem(SDL_INIT_AUDIO)) {
+            stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
+        }
+        if (stream == nullptr) {
+            Log.warn("Unable to open an audio device for the old game: {}", SDL_GetError());
+            failed = true;
+            return;
+        }
+        SDL_ResumeAudioStreamDevice(stream);
+    }
+    if (stream == nullptr || frames == 0) {
+        return;
+    }
+    const auto &audio = partyboard::getSettings().audio;
+    // It mixes its music and its other sounds itself, so the louder one of the two settings counts for both
+    SDL_SetAudioStreamGain(stream, std::clamp(audio.masterVolume.getValue(), 0, 100) / 100.0f
+        * std::clamp(std::max(audio.mainMusicVolume.getValue(), audio.soundEffectsVolume.getValue()), 0, 100) / 100.0f);
+    // It makes its sound in time with the pictures, which are a little faster or slower than the sound device
+    const float ahead = static_cast<float>(SDL_GetAudioStreamQueued(stream)) / (4.0f * static_cast<float>(rate)); // seconds
+    if (ahead > 0.25f) {
+        SDL_ClearAudioStream(stream);
+    }
+    if (ahead < 0.005f) { // some time in hand
+        const std::vector<s16> silence(rate / 25 * 2);
+        SDL_PutAudioStreamData(stream, silence.data(), static_cast<int>(silence.size() * sizeof(s16)));
+    }
+    SDL_SetAudioStreamFrequencyRatio(stream, std::clamp(1.0f + (ahead - 0.06f) * 0.2f, 0.99f, 1.01f));
+    SDL_PutAudioStreamData(stream, samples, static_cast<int>(frames * 4));
+}
+
 void AIInit(u8 *stack) { (void)stack; }
 
 AIDCallback AIRegisterDMACallback(AIDCallback callback) {

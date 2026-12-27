@@ -141,6 +141,7 @@ u32 partyboard_legacy_say(const char *text, BOOL portrait);
 #define LEGACY_TEXT_MISSING 0x240 // + the game (1 to 3)
 #define LEGACY_TEXT_HINT 0x244
 #define LEGACY_TEXT_SAY 0x280 // see partyboard_legacy_say
+#define LEGACY_TEXT_MINIGAME 0x400 // + the number of an old minigame: its name
 
 typedef enum {
     LEGACY_PICTURE_BOARD, // all of it, 4:3

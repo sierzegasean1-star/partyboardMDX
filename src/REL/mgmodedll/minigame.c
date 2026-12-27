@@ -1,3 +1,4 @@
+#include "port/n64mg.h"
 #include "REL/mgmodedll.h"
 #include "game/audio.h"
 #include "game/disp.h"
@@ -11,15 +12,15 @@
 
 s16 lbl_1_bss_2C80[13];
 s16 lbl_1_bss_2C66[13];
-s16 lbl_1_bss_2C2C[29];
+s16 lbl_1_bss_2C2C[32];
 s16 lbl_1_bss_2C24[4];
 s16 lbl_1_bss_2C1C[4];
 s16 lbl_1_bss_2C14[4];
 s16 lbl_1_bss_2BC4[4][10];
-s16 lbl_1_bss_264C[10][70];
-s16 lbl_1_bss_2638[10];
-s16 lbl_1_bss_20C0[10][70];
-s16 lbl_1_bss_20AC[10];
+s16 lbl_1_bss_264C[MG_LIST_NUM][MG_LIST_MAX];
+s16 lbl_1_bss_2638[MG_LIST_NUM];
+s16 lbl_1_bss_20C0[MG_LIST_NUM][MG_LIST_MAX];
+s16 lbl_1_bss_20AC[MG_LIST_NUM];
 s16 lbl_1_bss_20AA;
 s16 lbl_1_bss_20A8;
 
@@ -251,8 +252,21 @@ void fn_1_279FC(s32 coinSkipF)
     for (i = 0; i < 9; i++) {
         lbl_1_bss_2638[i] = lbl_1_bss_20AC[i] = 0;
     }
+    for (i = MG_LIST_N64; i < MG_LIST_NUM; i++) {
+        lbl_1_bss_2638[i] = lbl_1_bss_20AC[i] = 0;
+    }
+    for (i = 0; i < partyboard_n64mg_num(); i++) {
+        if (partyboard_n64mg_ready(i)) {
+            s16 list = MG_LIST_N64 - 1 + partyboard_n64mg_game(i);
+            lbl_1_bss_264C[list][lbl_1_bss_2638[list]++] = MG_NO_N64 + i;
+            lbl_1_bss_20C0[list][lbl_1_bss_20AC[list]++] = MG_NO_N64 + i;
+        }
+    }
     for (i = 0; i < mgNum; i++) {
         s16 type = mgInfoTbl[i].type;
+        if (partyboard_n64mg_is(i)) {
+            continue;
+        }
         if (type >= 0 && type < 9) {
             if (coinSkipF) {
                 s16 ovl = mgInfoTbl[i].ovl;

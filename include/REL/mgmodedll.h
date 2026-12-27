@@ -64,16 +64,21 @@ typedef struct struct_bss8 {
 
 extern s16 lbl_1_bss_2C80[13];
 extern s16 lbl_1_bss_2C66[13];
-extern s16 lbl_1_bss_2C2C[29];
+extern s16 lbl_1_bss_2C2C[32]; // 29 to 31: the pages of the Nintendo 64 games
 extern s16 lbl_1_bss_2C24[4];
 extern s16 lbl_1_bss_2C1C[4];
 extern s16 lbl_1_bss_2C14[4];
 extern s16 lbl_1_bss_2BC4[4][10];
 
-extern s16 lbl_1_bss_264C[10][70];
-extern s16 lbl_1_bss_2638[10];
-extern s16 lbl_1_bss_20C0[10][70];
-extern s16 lbl_1_bss_20AC[10];
+// Lists of minigames: by their type, 9 the custom ones, 10 to 12 those of the Nintendo 64 games (see port/n64mg.h)
+#define MG_LIST_N64 10
+#define MG_LIST_NUM 13
+#define MG_LIST_MAX 90
+#define MG_NO_N64 1000 // + the number of an old minigame, in these lists
+extern s16 lbl_1_bss_264C[MG_LIST_NUM][MG_LIST_MAX];
+extern s16 lbl_1_bss_2638[MG_LIST_NUM];
+extern s16 lbl_1_bss_20C0[MG_LIST_NUM][MG_LIST_MAX];
+extern s16 lbl_1_bss_20AC[MG_LIST_NUM];
 extern s16 lbl_1_bss_20AA;
 
 extern Process *objman;

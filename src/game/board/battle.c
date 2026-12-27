@@ -1,3 +1,4 @@
+#include "port/n64mg.h"
 #include "port/mods.h"
 #include "game/board/battle.h"
 #include "game/audio.h"
@@ -72,7 +73,7 @@ static s32 GetBattleBombState(void);
 static void SetBattleBombState(s32 arg0);
 static void SetBattleCoinValue(void);
 
-static s16 battleMGList[8];
+static s16 battleMGList[8]; // 6 and 7: minigames of the Nintendo 64 games
 
 static s8 currPlayer;
 static s8 coinTakeMax;
@@ -167,13 +168,25 @@ static void ExecBattle(void) {
 
     var_r29 = mgInfoTbl;
     for (var_r31 = var_r30 = 0; var_r29->ovl != (u16) DLL_NONE; var_r29++, var_r31++) {
-        if (var_r29->type == 4) {
+        if (var_r29->type == 4 && !partyboard_n64mg_is(var_r31)) {
             battleMGList[var_r30] = var_r31 + 401;
             var_r30++;
         }
     }
     for (var_r30 = 0; var_r30 < 2; var_r30++) {
+        s32 tries = 0;
         while (1) {
+            s32 old = BoardOldMinigamePick(N64MG_BATTLE);
+
+            if (old >= 0) {
+                temp_r28 = BOARD_OLD_MINIGAME + old;
+                if (++tries < 100 && (BoardMGSetupPlaySearch(4, temp_r28) != 0 || (var_r30 == 1 && battleMGList[6] == temp_r28))) {
+                    continue;
+                }
+                var_r31 = 6 + var_r30;
+                battleMGList[var_r31] = temp_r28;
+                break;
+            }
             var_r31 = BoardRandMod(6);
             temp_r28 = battleMGList[var_r31];
             if (GWMGListGet() == 2) {
@@ -288,12 +301,16 @@ static void ExecBattle(void) {
             HuDataDirClose(sp8[GWBoardGet()]);
             HuPrcSleep(2);
             temp_r28 = battleMGList[battleMGIdx[mgChoice]];
-            GWMGAvailSet(temp_r28);
-            GWSystem.mg_next = temp_r28 - 401;
+            if (temp_r28 >= BOARD_OLD_MINIGAME) {
+                GWSystem.mg_next = partyboard_n64mg_set(temp_r28 - BOARD_OLD_MINIGAME);
+            } else {
+                GWMGAvailSet(temp_r28);
+                GWSystem.mg_next = temp_r28 - 401;
+            }
             if (_CheckFlag(FLAG_ID_MAKE(0, 11))) {
                 var_r24 = DATADIR_INST;
             } else {
-                var_r24 = mgInfoTbl[temp_r28 - 401].data_dir;
+                var_r24 = mgInfoTbl[GWSystem.mg_next].data_dir;
             }
             var_r21 = BoardDataDirReadAsync(var_r24);
         }
@@ -496,6 +513,15 @@ static void UpdateExplode(omObjData *arg0) {
     BoardModelPosSet(temp_r30->unk02, arg0->trans.x, arg0->trans.y, arg0->trans.z);
 }
 
+// Computers play it in the picture's place
+static void OldMinigameDraw(HUSPRITE *sprite) {
+    Mtx *place = sprite->groupMtx;
+    float x = (*place)[0][0] * sprite->pos.x + (*place)[0][1] * sprite->pos.y + (*place)[0][3];
+    float y = (*place)[1][0] * sprite->pos.x + (*place)[1][1] * sprite->pos.y + (*place)[1][3];
+
+    partyboard_n64mg_show_draw(sprite->work[0], (x - 80.0f) * 640.0f / 576.0f, y - 60.0f, 160.0f * 640.0f / 576.0f, 120.0f);
+}
+
 static void CreateBattleMain(void) {
     s16 sp8;
     s32 var_r29;
@@ -528,13 +554,22 @@ static void CreateBattleMain(void) {
     battleCoinSpeed = 1.0f;
     battleCoinPosF = 5.0f * BoardRandFloat();
     coinTakeMax = 0;
-    temp_r31->unk08 = HuSprGrpCreate(11);
+    temp_r31->unk08 = HuSprGrpCreate(13);
     for (i = 0; i < 11; i++) {
         var_r29 = spC[i];
         BoardSpriteCreate(var_r29, battleSprPrioTbl[i], 0, &sp8);
         HuSprGrpMemberSet(temp_r31->unk08, i, sp8);
         HuSprAttrSet(temp_r31->unk08, i, 9);
         HuSprAttrSet(temp_r31->unk08, i, 4);
+    }
+    for (i = 0; i < 2; i++) {
+        sp8 = HuSprFuncCreate(OldMinigameDraw, 970);
+        HuSprData[sp8].work[0] = i;
+        HuSprGrpMemberSet(temp_r31->unk08, 11 + i, sp8);
+        HuSprAttrSet(temp_r31->unk08, 11 + i, HUSPR_ATTR_DISPOFF);
+        if (battleMGIdx[i] >= 6) {
+            partyboard_n64mg_show(i, battleMGList[battleMGIdx[i]] - BOARD_OLD_MINIGAME);
+        }
     }
     HuSprGrpPosSet(temp_r31->unk08, 288.0f, 240.0f);
     battleObj->trans.x = -308.0f;
@@ -549,6 +584,8 @@ static void UpdateBattleMain(omObjData *arg0) {
     temp_r30 = OM_GET_WORK_PTR(arg0, BattleWork);
     if (temp_r30->unk00_field0 != 0 || BoardIsKill()) {
         HuSprGrpKill(temp_r30->unk08);
+        partyboard_n64mg_show(0, -1);
+        partyboard_n64mg_show(1, -1);
         battleObj = NULL;
         omDelObjEx(HuPrcCurrentGet(), arg0);
         return;
@@ -744,7 +781,7 @@ static void HideBattleSpr(void) {
     BattleWork *temp_r30 = OM_GET_WORK_PTR(battleObj, BattleWork);
     s32 i;
 
-    for (i = 0; i < 11; i++) {
+    for (i = 0; i < 13; i++) {
         HuSprAttrSet(temp_r30->unk08, i, 4);
     }
 }

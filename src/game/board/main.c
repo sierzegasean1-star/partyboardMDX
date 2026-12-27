@@ -38,6 +38,7 @@
 #include "game/board/roll.h"
 #include "game/board/window.h"
 #include "game/chrman.h"
+#include "port/n64mg.h"
 
 extern void BoardLast5Exec(void);
 
@@ -107,6 +108,9 @@ static void DestroyBoard(void);
 void BoardObjectSetup(BoardFunc create, BoardFunc destroy)
 {
     omSysPauseEnable(FALSE);
+    if (partyboard_mod(MOD_OLD_MINIGAMES) != 1) {
+        partyboard_n64mg_prepare(); // so that the first old minigame doesn't have to wait
+    }
     if(!_CheckFlag(FLAG_ID_MAKE(1, 0))) {
         _SetFlag(FLAG_ID_MAKE(1, 0));
         _ClearFlag(FLAG_ID_MAKE(2, 1));

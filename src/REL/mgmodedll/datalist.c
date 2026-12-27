@@ -1,3 +1,4 @@
+#include "port/n64mg.h"
 #include "REL/mgmodedll.h"
 
 #ifndef __MWERKS__
@@ -51,6 +52,9 @@ DataListSprite lbl_1_data_768[] = {
     { DATA_MAKE_NUM(DATADIR_MGMODE, 0x29), 4, 4, 288, 240, { 255, 255, 255, 255 } },
     { DATA_MAKE_NUM(DATADIR_MGMODE, 0x33), 4, 50, 288, 240, { 255, 255, 255, 255 } },
     { DATA_MAKE_NUM(DATADIR_MGMODE, 0x34), 4, 50, 288, 256, { 255, 255, 255, 255 } },
+    { DATA_MAKE_NUM(DATADIR_MGMODE, N64MG_PAGE_FILE), 4, 50, 288, 240, { 255, 255, 255, 255 } },
+    { DATA_MAKE_NUM(DATADIR_MGMODE, N64MG_PAGE_FILE + 1), 4, 50, 288, 240, { 255, 255, 255, 255 } },
+    { DATA_MAKE_NUM(DATADIR_MGMODE, N64MG_PAGE_FILE + 2), 4, 50, 288, 240, { 255, 255, 255, 255 } },
     { 0, 0, 0, 0, 0, { 0, 0, 0, 0 } },
 };
 
@@ -110,7 +114,7 @@ void fn_1_26A78(DataListSprite *sprite_list)
     s16 clear_i;
     s16 i;
     list = sprite_list;
-    for (clear_i = 0; clear_i < 29; clear_i++) {
+    for (clear_i = 0; clear_i < 32; clear_i++) {
         lbl_1_bss_2C2C[clear_i] = -1;
     }
     for (i = 0; list->datanum; i++, list++) {
@@ -127,7 +131,7 @@ void fn_1_26A78(DataListSprite *sprite_list)
 void fn_1_26BB0(void)
 {
     s16 i;
-    for (i = 0; i < 29; i++) {
+    for (i = 0; i < 32; i++) {
         if (lbl_1_bss_2C2C[i] != -1) {
             espKill(lbl_1_bss_2C2C[i]);
         }

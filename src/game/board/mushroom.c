@@ -38,6 +38,9 @@ static Process* mushroomProc;
 
 void BoardMushroomExec(s32 arg0) {
     omVibrate(arg0, 0xC, 6, 6);
+    if (BoardDXSoloExec(arg0)) {
+        return;
+    }
     mushroomProc = HuPrcChildCreate(MushroomMain, 0x2003U, 0x3800U, 0, boardMainProc);
     HuPrcDestructorSet2(mushroomProc, KillMushroom);
     

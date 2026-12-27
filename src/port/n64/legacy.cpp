@@ -1,5 +1,6 @@
 // The boards of the three Nintendo 64 games: where their spaces are, their pictures, and the camera for these.
 #include "port/legacy.h"
+#include "port/n64mg.h"
 
 #include "legacy_art.hpp"
 #include "prop.hpp"
@@ -720,6 +721,8 @@ u32 partyboard_legacy_say(const char *text, BOOL portrait)
         }
     }
     flush();
+    // The last page waits for a button like the others, unless it asks something
+    if (out.back() != '\xff' && std::strchr(text, '|') == nullptr) out += '\xff';
     return 0x1B0000 | (LEGACY_TEXT_SAY + count++ % static_cast<u32>(std::size(g_say)));
 }
 
@@ -876,6 +879,12 @@ const void *partyboard_legacy_plate(s32 legacy, u32 *size)
 
 const char *partyboard_legacy_message(u32 id)
 {
+    if (id >> 16 == 0x1B && (id & 0xFFFF) >= LEGACY_TEXT_MINIGAME && (id & 0xFFFF) < LEGACY_TEXT_MINIGAME + (u32)partyboard_n64mg_num()) {
+        static std::map<u32, std::string> names;
+        std::string &name = names[id & 0xFFFF];
+        if (name.empty()) name = "\x0b" + letters(partyboard_n64mg_name((s32)(id & 0xFFFF) - LEGACY_TEXT_MINIGAME));
+        return name.c_str();
+    }
     if (id >> 16 == 0x1B && (id & 0xFFFF) >= LEGACY_TEXT_SAY && (id & 0xFFFF) < LEGACY_TEXT_SAY + std::size(g_say)) {
         return g_say[(id & 0xFFFF) - LEGACY_TEXT_SAY].c_str();
     }

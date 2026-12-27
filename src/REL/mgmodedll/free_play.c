@@ -1,3 +1,4 @@
+#include "port/n64mg.h"
 #include "REL/mgmodedll.h"
 #include "game/gamework.h"
 
@@ -18,7 +19,7 @@ s16 lbl_1_bss_352[2][7];
 s16 lbl_1_bss_34A[4];
 s16 lbl_1_bss_348;
 s16 lbl_1_bss_340[4];
-s16 lbl_1_bss_318[10][2];
+s16 lbl_1_bss_318[12][2];
 s16 lbl_1_bss_316;
 s16 lbl_1_bss_30E[4];
 s16 lbl_1_bss_30C;
@@ -63,6 +64,11 @@ s32 fn_1_BB24(void);
 void fn_1_BFA0(s16 arg0);
 s32 fn_1_C0C8(s32 arg0);
 
+// The numbers in the lists are places in the game's table, or MG_NO_N64 + an old minigame
+static BOOL MgAvail(s16 no) { return no >= MG_NO_N64 ? TRUE : no >= 0 && GWMGAvailGet(no + 401); }
+static u32 MgName(s16 no) { return no >= MG_NO_N64 ? partyboard_n64mg_mess(no - MG_NO_N64) : mgInfoTbl[no].name_mess; }
+static s16 teamType; // 1: one against three, otherwise two against two
+
 s32 fn_1_6D28(void)
 {
     s16 temp_r31;
@@ -78,11 +84,13 @@ s32 fn_1_6D28(void)
     s16 winId;
     
     float winSize[2];
-    s16 spC[6];
+    s16 spC[12];
     s16 spA;
     s16 sp8;
     float temp_f31;
+    s16 listHeld = 0;
     temp_r25 = 1;
+    partyboard_n64mg_prepare();
     fn_1_279FC(0);
     fn_1_A6A8();
     fn_1_9E44();
@@ -300,6 +308,26 @@ s32 fn_1_6D28(void)
         else if ((HuPadDStkRep[0] & PAD_BUTTON_RIGHT) || (HuPadBtnRep[0] & PAD_BUTTON_TRIGGER_R)) {
             temp_r27 = 1;
         }
+        // The lists of the old games are long: whoever keeps holding the stick goes on by whole pages
+        listHeld = (HuPadStkY[0] > 20 || HuPadStkY[0] < -20 || (HuPadBtn[0] & (PAD_BUTTON_UP | PAD_BUTTON_DOWN))) ? listHeld + (temp_r29 != 0) : 0;
+        if (temp_r29 != 0 && listHeld > 7 && lbl_1_bss_318[mgTypeCurr][0] >= MG_LIST_N64) {
+            s16 to = spA + temp_r29 * 7;
+            s16 last = lbl_1_bss_2638[lbl_1_bss_318[mgTypeCurr][0]] - 7;
+
+            to = to > last ? last : to;
+            to = to < 0 ? 0 : to;
+            if (to != spA) {
+                spA = to;
+                HuAudFXPlay(772);
+                fn_1_9F64(0, lbl_1_bss_318[mgTypeCurr][0], spA);
+                fn_1_AE20(lbl_1_bss_264C[lbl_1_bss_318[mgTypeCurr][0]][spA + sp8], 5, 450, 216);
+                HuPrcSleep(12);
+                if (lbl_1_bss_2A4 == 0) {
+                    fn_1_BFA0(lbl_1_bss_264C[lbl_1_bss_318[mgTypeCurr][0]][spA + sp8]);
+                }
+                continue;
+            }
+        }
         if (temp_r29 != 0) {
             if (sp8 + temp_r29 < 0 && spA != 0) {
                 spA--;
@@ -398,7 +426,7 @@ s32 fn_1_6D28(void)
         }
         if ((HuPadBtnDown[0] & PAD_BUTTON_A) && lbl_1_bss_2A6 == 2) {
             temp_r31 = lbl_1_bss_318[mgTypeCurr][0];
-            if (!GWMGAvailGet(lbl_1_bss_264C[temp_r31][spA + sp8] + 401)) {
+            if (!MgAvail(lbl_1_bss_264C[temp_r31][spA + sp8])) {
                 HuAudFXPlay(4);
                 continue;
             }
@@ -450,12 +478,28 @@ s32 fn_1_6D28(void)
             continue;
         }
         temp_r31 = lbl_1_bss_318[mgTypeCurr][0];
-        if (!GWMGAvailGet(lbl_1_bss_264C[temp_r31][spA + sp8] + 401)) {
+        if (!MgAvail(lbl_1_bss_264C[temp_r31][spA + sp8])) {
             HuAudFXPlay(4);
             continue;
         }
         HuAudFXPlay(773);
+        if (temp_r31 >= MG_LIST_N64) {
+            static const s8 groups[N64MG_KINDS][4] = { { 0, 1, 2, 3 }, { 0, 1, 1, 1 }, { 0, 0, 1, 1 }, { 0, 1, 2, 3 }, { 0, 1, 1, 1 }, { 0, 1, 2, 2 } };
+            s16 old = lbl_1_bss_264C[temp_r31][spA + sp8] - MG_NO_N64;
+            s16 kind = partyboard_n64mg_kind(old);
+
+            for (temp_r30 = 0; temp_r30 < 4; temp_r30++) {
+                GWPlayerCfg[temp_r30].group = groups[kind][temp_r30];
+            }
+            teamType = kind;
+            if ((kind == N64MG_1VS3 || kind == N64MG_2VS2) && !fn_1_C0C8(0)) {
+                continue;
+            }
+            GWSystem.mg_next = partyboard_n64mg_set(old);
+            fn_1_2783C(1);
+        }
         GWSystem.mg_next = lbl_1_bss_264C[temp_r31][spA + sp8];
+        teamType = mgTypeCurr;
         if (lbl_1_bss_2A4 == 0) {
             GWPlayerCfg[0].group = 0;
             GWPlayerCfg[1].group = 1;
@@ -604,8 +648,8 @@ void fn_1_9F64(s16 arg0, s16 arg1, s16 arg2)
             }
             else {
                 no = lbl_1_bss_264C[arg1][i + arg2];
-                if (GWMGAvailGet(no + 401)) {
-                    HuWinMesSet(window, mgInfoTbl[no].name_mess);
+                if (MgAvail(no)) {
+                    HuWinMesSet(window, MgName(no));
                 }
                 else {
                     HuWinMesSet(window, MAKE_MESSID(0x23, 0x00));
@@ -774,6 +818,11 @@ void fn_1_ADA0(s32 arg0)
 
 void fn_1_AED0(void);
 
+static void OldPictureDraw(HUSPRITE *sprite)
+{
+    partyboard_n64mg_show_draw(0, (450 - 96) * 640.0f / 576.0f, 216 - 96, 192 * 640.0f / 576.0f, 192);
+}
+
 void fn_1_AE20(s16 arg0, s16 arg1, s16 arg2, s16 arg3)
 {
     lbl_1_bss_2F0 = arg0;
@@ -793,6 +842,7 @@ void fn_1_AED0(void)
     s32 temp_r26;
     temp_r27 = lbl_1_data_A0;
     if (lbl_1_bss_2F0 < 0) {
+        partyboard_n64mg_show(0, -1);
         for (temp_r30 = 1; temp_r30 <= lbl_1_bss_2E8; temp_r30++) {
             HuSprGrpTPLvlSet(temp_r27, 1.0 - (temp_r30 / lbl_1_bss_2E8));
             HuPrcVSleep();
@@ -807,6 +857,21 @@ void fn_1_AED0(void)
         }
     }
     lbl_1_data_A0 = HuSprGrpCreate(4);
+    if (lbl_1_bss_2F0 >= MG_NO_N64) { // computers play it there
+        partyboard_n64mg_show(0, lbl_1_bss_2F0 - MG_NO_N64);
+        temp_r28 = HuSprFuncCreate(OldPictureDraw, 190);
+        HuSprGrpMemberSet(lbl_1_data_A0, 0, temp_r28);
+        HuPrcVSleep();
+        if (temp_r27 != -1) {
+            HuSprGrpKill(temp_r27);
+        }
+        lbl_1_bss_348 = lbl_1_bss_2F0;
+        HuPrcEnd();
+        while (1) {
+            HuPrcVSleep();
+        }
+    }
+    partyboard_n64mg_show(0, -1);
     temp_r26 = mgInfoTbl[lbl_1_bss_2F0].mg_pic[0];
     if (GWMGAvailGet(lbl_1_bss_2F0 + 401)) {
         temp_r29 = HuSprAnimRead(HuDataReadNumHeapShortForce(temp_r26, MEMORY_DEFAULT_NUM, HEAP_DATA));
@@ -866,6 +931,10 @@ s16 fn_1_B5A8(s16 *arg0, s16 *arg1)
     s16 mgType = mgInfoTbl[mgNo].type;
     s16 ret;
     s16 i;
+    if (partyboard_n64mg_is(mgNo) && partyboard_n64mg_get() >= 0) {
+        mgNo = MG_NO_N64 + partyboard_n64mg_get();
+        mgType = MG_LIST_N64 - 1 + partyboard_n64mg_game(partyboard_n64mg_get());
+    }
     for (i = ret = 0; i < lbl_1_bss_316; i++) {
         if (mgType == lbl_1_bss_318[i][0]) {
             ret = i;
@@ -925,6 +994,16 @@ void fn_1_B770(void)
         lbl_1_bss_318[5][1] = 10;
         lbl_1_bss_318[6][0] = 8;
         lbl_1_bss_318[6][1] = 12;
+        if (lbl_1_bss_2A6 == 0) {
+            s16 i;
+            for (i = 0; i < 3; i++) {
+                if (lbl_1_bss_2638[MG_LIST_N64 + i] > 0) {
+                    lbl_1_bss_318[lbl_1_bss_316][0] = MG_LIST_N64 + i;
+                    lbl_1_bss_318[lbl_1_bss_316][1] = 29 + i;
+                    lbl_1_bss_316++;
+                }
+            }
+        }
     }
     else if (lbl_1_bss_2A4 == 1) {
         lbl_1_bss_316 = 1;
@@ -1033,6 +1112,13 @@ void fn_1_BFA0(s16 arg0)
     for (i = 0; i < 4; i++) {
         HuSprGrpTPLvlSet(lbl_1_bss_34A[i], 1.0f);
     }
+    if (arg0 >= MG_NO_N64) {
+        s16 kind = partyboard_n64mg_kind(arg0 - MG_NO_N64);
+        for (i = kind == N64MG_SINGLE ? 1 : kind == N64MG_DUEL ? 2 : 4; i < 4; i++) {
+            HuSprGrpTPLvlSet(lbl_1_bss_34A[i], 0.0f);
+        }
+        return;
+    }
     if (mgInfoTbl[arg0].ovl == DLL_m450dll) {
         HuSprGrpTPLvlSet(lbl_1_bss_34A[1], 0.0f);
     }
@@ -1079,7 +1165,7 @@ s32 fn_1_C0C8(s32 arg0)
     float temp_f31 = 0.0;
     float temp_f30;
     float temp_f29;
-    if (mgTypeCurr == 1) {
+    if (teamType == 1) {
         temp_r29 = &lbl_1_data_E0[0][0];
         temp_f29 = 216;
     }
@@ -1093,7 +1179,7 @@ s32 fn_1_C0C8(s32 arg0)
         temp_r26 = HuSprCreate(temp_r27, 4, 0);
         HuSprGrpMemberSet(temp_r28, 4 * temp_r31, temp_r26);
         HuSprPosSet(temp_r28, 4 * temp_r31, temp_r29[temp_r31], 0);
-        if (mgTypeCurr == 1) {
+        if (teamType == 1) {
             if (temp_r31 == 0) {
                 temp_r27 = HuSprAnimReadFile(DATA_MAKE_NUM(DATADIR_MGMODE, 0x75));
             }
@@ -1196,7 +1282,7 @@ s32 fn_1_C0C8(s32 arg0)
                 HuPrcVSleep();
             }
             temp_r30--;
-            if (mgTypeCurr == 1) {
+            if (teamType == 1) {
                 if (temp_r30 < 0) {
                     temp_r30 = 3;
                 }
@@ -1236,7 +1322,7 @@ s32 fn_1_C0C8(s32 arg0)
                 HuPrcVSleep();
             }
             temp_r30++;
-            if (mgTypeCurr == 1) {
+            if (teamType == 1) {
                 if (temp_r30 < 0) {
                     temp_r30 = 3;
                 }
@@ -1273,7 +1359,7 @@ s32 fn_1_C0C8(s32 arg0)
         }
     }
     HuAudFXPlay(773);
-    if (mgTypeCurr == 1) {
+    if (teamType == 1) {
         GWPlayerCfg[lbl_1_data_100[temp_r30 * 4]].group = 0;
         for (temp_r31 = 1; temp_r31 < 4; temp_r31++) {
             GWPlayerCfg[lbl_1_data_100[(temp_r30 * 4) + temp_r31]].group = 1;

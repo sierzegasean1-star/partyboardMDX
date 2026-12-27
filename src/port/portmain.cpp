@@ -30,6 +30,7 @@
 
 #include <aurora/dvd.h>
 #include <aurora/lib/logging.hpp>
+#include "port/n64mg.h"
 #include <game/card.h>
 #include <stdio.h>
 #include <math.h>
@@ -563,6 +564,7 @@ static int run(int argc, char* argv[]) {
 
     partyboard::net::shutdown();
 
+    partyboard_n64mg_shutdown();
     partyboard_audio_shutdown();
 
     // partyboard::MoviePlayerShutdown();

@@ -1,5 +1,6 @@
 #include "port/legacy.h"
 #include "port/mods.h"
+#include "port/n64mg.h"
 #include "game/board/dx.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -158,6 +159,23 @@ void BoardDXTestTurnStart(s32 player)
     }
     if (getenv("PARTYBOARD_DX_TEST_LAST5") && player == 0) {
         BoardLast5Exec();
+    }
+    if (getenv("PARTYBOARD_DX_TEST_MG64") && player == 0 && GWSystem.turn <= 2) { // game,number: one of the old games' minigames
+        static const s8 groups[N64MG_KINDS][4] = { { 0, 1, 2, 3 }, { 0, 1, 1, 1 }, { 0, 0, 1, 1 }, { 0, 1, 2, 3 }, { 0, 1, 1, 1 }, { 0, 1, 2, 2 } };
+        s32 no = atoi(getenv("PARTYBOARD_DX_TEST_MG64"));
+        s32 i;
+
+        for (i = 0; i < 4; i++) {
+            GWPlayerCfg[i].group = groups[partyboard_n64mg_kind(no)][i];
+        }
+        printf("DX test: old minigame %d: %s\n", no, partyboard_n64mg_name(no));
+        GWSystem.mg_next = partyboard_n64mg_set(no);
+        _SetFlag(FLAG_ID_MAKE(1, 2));
+        if (!getenv("PARTYBOARD_DX_TEST_RULES")) {
+            _ClearFlag(FLAG_ID_MAKE(0, 11));
+        }
+        BoardNextOvlSet(DLL_instdll);
+        HuPrcSleep(-1);
     }
     if (getenv("PARTYBOARD_DX_TEST_MG") && player == 0 && GWSystem.turn <= 2) {
         s32 game = atoi(getenv("PARTYBOARD_DX_TEST_MG")) - 401;
@@ -344,6 +362,7 @@ void BoardDXGameInit(void)
     memset(blockSpace, 0, sizeof(blockSpace));
     blockSpaceLast = 0;
     memset(&duel, 0, sizeof(duel));
+    BoardDXSoloClear();
 }
 
 void BoardDXStatusCancelBad(s32 player)
@@ -1778,7 +1797,9 @@ static BOOL DuelSetup(s32 player, BOOL sameSpace)
 static void DuelStart(s32 player, BOOL sameSpace)
 {
     static s8 played[5]; // each duel minigame comes up once before any repeats
+    static s16 lastOld = -1;
     s32 game;
+    s32 old;
     s32 i;
 
     if (!DuelSetup(player, sameSpace)) {
@@ -1790,14 +1811,30 @@ static void DuelStart(s32 player, BOOL sameSpace)
     GWPlayerCfg[1] = duel.config[duel.rival];
     GWPlayerCfg[0].group = 0;
     GWPlayerCfg[1].group = 1;
+    for (i = 0; i < 20; i++) {
+        old = BoardOldMinigamePick(N64MG_DUEL);
+        if (old < 0 || old != lastOld) {
+            break;
+        }
+    }
+    if (getenv("PARTYBOARD_DX_TEST_DUEL")) {
+        old = -1;
+    }
+    if (old >= 0) {
+        lastOld = old;
+        GWPlayerCfg[2].group = GWPlayerCfg[3].group = 2;
+    }
     for (i = 0; i < 5 && played[i]; i++) { }
     if (i == 5) {
         memset(played, 0, sizeof(played));
     }
-    do {
+    game = 0;
+    if (old < 0) do {
         game = getenv("PARTYBOARD_DX_TEST_DUEL") ? atoi(getenv("PARTYBOARD_DX_TEST_DUEL")) : BoardRandMod(5);
     } while (played[game]);
-    played[game] = 1;
+    if (old < 0) {
+        played[game] = 1;
+    }
 
     duel.active = 1;
     duel.turnEnd = sameSpace;
@@ -1813,10 +1850,16 @@ static void DuelStart(s32 player, BOOL sameSpace)
     }
     HuAudFXAllStop();
     _SetFlag(FLAG_ID_MAKE(1, 28));
-    GWMGAvailSet(445 + game);
-    GWSystem.mg_next = 44 + game;
+    if (old >= 0) {
+        GWSystem.mg_next = partyboard_n64mg_set(old);
+        OSReport("DX duel: %d vs %d, old minigame %s\n", duel.player, duel.rival, partyboard_n64mg_name(old));
+    }
+    else {
+        GWMGAvailSet(445 + game);
+        GWSystem.mg_next = 44 + game;
+        OSReport("DX duel: %d vs %d, minigame %d\n", duel.player, duel.rival, 445 + game);
+    }
     _SetFlag(FLAG_ID_MAKE(1, 3));
-    OSReport("DX duel: %d vs %d, minigame %d\n", duel.player, duel.rival, 445 + game);
     BoardNextOvlSet(DLL_instdll);
     HuPrcSleep(-1);
 }
@@ -1860,12 +1903,141 @@ void BoardDXDuelConfigRestore(void)
     }
 }
 
+// The minigames of the Nintendo 64 games that somebody plays alone, for an item or for coins. They come up on Item Spaces.
+static struct {
+    BOOL active;
+    s32 player;
+} solo;
+
+void BoardDXSoloClear(void)
+{
+    memset(&solo, 0, sizeof(solo));
+}
+
+static void SoloSay(const char *text)
+{
+    BoardWinCreate(2, partyboard_legacy_say(text, TRUE), 1);
+    BoardWinWait();
+    BoardWinKill();
+}
+
+BOOL BoardDXSoloExec(s32 player)
+{
+    char text[96];
+    s32 no = -1;
+    s32 i;
+
+    solo.active = FALSE;
+    if (!BoardDXCheck() || _CheckFlag(FLAG_ID_MAKE(1, 11)) || BoardPlayerItemCount(player) >= 3) {
+        return FALSE;
+    }
+    if (getenv("PARTYBOARD_DX_TEST_SOLO64")) {
+        no = atoi(getenv("PARTYBOARD_DX_TEST_SOLO64"));
+    }
+    else if (partyboard_mod(MOD_OLD_MINIGAMES) == 2 || BoardRandMod(2) == 0) {
+        no = BoardOldMinigamePick(N64MG_SINGLE);
+    }
+    if (no < 0) {
+        return FALSE;
+    }
+    solo.active = TRUE;
+    solo.player = player;
+    sprintf(text, partyboard_n64mg_game(no) == 1 ? "Time for a 1-Player Mini-Game!\n%s" : "Time for an Item Mini-Game!\n%s", partyboard_n64mg_name(no));
+    SoloSay(text);
+    for (i = 0; i < 4; i++) {
+        GWPlayerCfg[i].group = i != player;
+    }
+    BoardAudSeqFadeOut(0, 1000);
+    _SetFlag(FLAG_ID_MAKE(1, 14));
+    WipeColorSet(255, 255, 255);
+    WipeCreate(WIPE_MODE_OUT, WIPE_TYPE_NORMAL, -1);
+    while (WipeStatGet()) {
+        HuPrcVSleep();
+    }
+    HuAudFXAllStop();
+    _SetFlag(FLAG_ID_MAKE(1, 28));
+    GWSystem.mg_next = partyboard_n64mg_set(no);
+    _SetFlag(FLAG_ID_MAKE(1, 3));
+    OSReport("DX solo: player %d, %s\n", player, partyboard_n64mg_name(no));
+    BoardNextOvlSet(DLL_instdll);
+    HuPrcSleep(-1);
+    return TRUE;
+}
+
+static void SoloReturnExec(void)
+{
+    static const struct {
+        s8 item;
+        const char *name;
+    } names[] = { { DX_ITEM_MUSHROOM, "a Mushroom" }, { DX_ITEM_SKELETON_KEY, "a Skeleton Key" }, { DX_ITEM_PLUNDER_CHEST, "a Plunder Chest" },
+        { DX_ITEM_BOWSER_PHONE, "a Bowser Phone" }, { DX_ITEM_DUELING_SWORDS, "the Dueling Swords" }, { DX_ITEM_WARP_BLOCK, "a Warp Block" },
+        { DX_ITEM_GOLDEN_MUSHROOM, "a Golden Mushroom" }, { BOARD_ITEM_BOOS_CRYSTAL_BALL, "Boo's Crystal Ball" }, { BOARD_ITEM_BOWSER_SUIT, "a Bowser Suit" },
+        { BOARD_ITEM_MAGIC_LAMP, "a Magic Lamp" }, { DX_ITEM_POISON_MUSHROOM, "a Poison Mushroom" }, { DX_ITEM_REVERSE_MUSHROOM, "a Reverse Mushroom" },
+        { DX_ITEM_CELLULAR_SHOPPER, "a Cellular Shopper" }, { DX_ITEM_MYSTERY_SPHERE, "a Mystery Sphere" }, { BOARD_ITEM_GADDLIGHT, "a Gaddlight" },
+        { DX_ITEM_FLY_GUY, "a Fly Guy" }, { DX_ITEM_BARTER_BOX, "a Barter Box" }, { DX_ITEM_CHANCE_CHARM, "a Chance Charm" }, { DX_ITEM_WACKY_WATCH, "a Wacky Watch" } };
+    N64MgResult result;
+    char text[96];
+    s32 player = solo.player;
+    s32 coins;
+    s32 i;
+
+    solo.active = FALSE;
+    partyboard_n64mg_result(&result);
+    coins = result.coins[player];
+    OSReport("DX solo result: player %d, item %d, coins %d\n", player, result.item, coins);
+    BoardCameraMoveSet(0);
+    BoardCameraTargetPlayerSet(player);
+    BoardCameraViewSet(2);
+    BoardCameraMotionWait();
+    BoardCameraMoveSet(1);
+    WipeCreate(WIPE_MODE_IN, WIPE_TYPE_NORMAL, 21);
+    while (WipeStatGet()) {
+        HuPrcVSleep();
+    }
+    _ClearFlag(FLAG_ID_MAKE(1, 28));
+    BoardStatusShowSetAll(1);
+    if (result.item >= 0) {
+        const char *name = "an item";
+
+        for (i = 0; i < ARRAY_COUNT(names); i++) {
+            if (names[i].item == result.item) {
+                name = names[i].name;
+            }
+        }
+        HuAudFXPlay(54);
+        BoardPlayerItemAdd(player, result.item);
+        sprintf(text, "You've won %s!", name);
+        SoloSay(text);
+    }
+    else if (coins > 0) {
+        HuAudFXPlay(54);
+        DuelPay(player, coins, 0, 1);
+        sprintf(text, "You've won %d coins!", (int)coins);
+        SoloSay(text);
+    }
+    else if (coins < 0) {
+        HuAudFXPlay(56);
+        DuelPay(player, -coins, 0, -1);
+        sprintf(text, "Too bad! That costs you %d coins.", (int)-coins);
+        SoloSay(text);
+    }
+    else {
+        HuAudFXPlay(56);
+        SoloSay("Too bad! Better luck next time.");
+    }
+    GWPlayer[player].color = 3;
+}
+
 // Runs when the board reloads after the duel minigame. Returns FALSE if no duel was on.
 BOOL BoardDXDuelReturnExec(void)
 {
     s32 winner = -1;
     s32 player = duel.player;
 
+    if (solo.active) {
+        SoloReturnExec();
+        return TRUE;
+    }
     if (!duel.active) {
         return FALSE;
     }

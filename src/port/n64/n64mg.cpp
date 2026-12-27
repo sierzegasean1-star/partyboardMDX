@@ -1,0 +1,446 @@
+#include "port/n64mg.h"
+
+#include "console/minigame.hpp"
+#include "console/screen.hpp"
+#include "library.hpp"
+#include "legacy_art.hpp"
+#include "../disc_file.h"
+#include "../genie_art.h"
+#include "port/audio.h"
+#include "port/legacy.h"
+#include "port/netplay.h"
+
+#include "game/object.h"
+extern "C" {
+#include "game/objsub.h"
+}
+#include "game/data.h"
+#include "game/pad.h"
+#include "game/board/dx.h"
+#include "game/board/player.h"
+
+#include <aurora/lib/logging.hpp>
+
+#include <algorithm>
+#include <cstdlib>
+#include <cmath>
+#include <map>
+#include <memory>
+#include <thread>
+
+using namespace partyboard;
+
+namespace {
+aurora::Module Log("partyboard::n64mg");
+
+s32 g_next = -1;
+std::unique_ptr<n64::Minigame> g_game;
+s16 g_pads[4];
+N64MgResult g_result;
+
+const n64::MinigameInfo &info(s32 no) { return n64::minigames()[(size_t)std::clamp<s32>(no, 0, (s32)n64::minigames().size() - 1)]; }
+
+// The places in the game's own table, one for each kind
+s32 place(s32 kind)
+{
+    s32 first = 0;
+    while (mgInfoTbl[first].ovl != DLL_n64mgdll) first++;
+    return first + kind;
+}
+
+bool there(int game) { return partyboard_net_active() ? partyboard_net_game(game) != FALSE : n64::rom(game) != nullptr; }
+
+// What somebody has won, by the numbers of the old games
+s16 item_of(int game, int item)
+{
+    static constexpr s16 kSecond[] = { DX_ITEM_MUSHROOM, DX_ITEM_SKELETON_KEY, DX_ITEM_PLUNDER_CHEST, DX_ITEM_BOWSER_PHONE, DX_ITEM_DUELING_SWORDS, DX_ITEM_WARP_BLOCK,
+        DX_ITEM_GOLDEN_MUSHROOM, BOARD_ITEM_BOOS_CRYSTAL_BALL, BOARD_ITEM_BOWSER_SUIT, BOARD_ITEM_MAGIC_LAMP };
+    static constexpr s16 kThird[] = { DX_ITEM_MUSHROOM, DX_ITEM_SKELETON_KEY, DX_ITEM_POISON_MUSHROOM, DX_ITEM_REVERSE_MUSHROOM, DX_ITEM_CELLULAR_SHOPPER, DX_ITEM_WARP_BLOCK,
+        DX_ITEM_PLUNDER_CHEST, DX_ITEM_BOWSER_PHONE, DX_ITEM_DUELING_SWORDS, DX_ITEM_MYSTERY_SPHERE, DX_ITEM_GOLDEN_MUSHROOM, BOARD_ITEM_BOOS_CRYSTAL_BALL, BOARD_ITEM_GADDLIGHT,
+        BOARD_ITEM_BOWSER_SUIT, BOARD_ITEM_MAGIC_LAMP, DX_ITEM_FLY_GUY, DX_ITEM_BARTER_BOX, DX_ITEM_CHANCE_CHARM, DX_ITEM_WACKY_WATCH };
+    if (game == 2 && item >= 0 && item < (int)std::size(kSecond)) return kSecond[item];
+    if (game == 3 && item >= 0 && item < (int)std::size(kThird)) return kThird[item];
+    return -1;
+}
+
+void read_pad(n64::ConsolePad &to, s16 pad)
+{
+    to.buttons = 0;
+    to.x = to.y = 0;
+    if (pad < 0 || pad > 3) return;
+    const u16 b = HuPadBtn[pad];
+    static constexpr std::pair<u16, u16> kButtons[] = { { PAD_BUTTON_A, 0x8000 }, { PAD_BUTTON_B, 0x4000 }, { PAD_TRIGGER_Z, 0x2000 }, { PAD_TRIGGER_L, 0x2000 },
+        { PAD_BUTTON_START, 0x1000 }, { PAD_BUTTON_UP, 0x800 }, { PAD_BUTTON_DOWN, 0x400 }, { PAD_BUTTON_LEFT, 0x200 }, { PAD_BUTTON_RIGHT, 0x100 },
+        { PAD_BUTTON_Y, 0x20 }, { PAD_TRIGGER_R, 0x10 } };
+    for (const auto &[from, bit] : kButtons) {
+        if (b & from) to.buttons |= bit;
+    }
+    // The four yellow buttons
+    const int cx = HuPadSubStkX[pad], cy = HuPadSubStkY[pad];
+    if (cy > 30) to.buttons |= 8;
+    if (cy < -30) to.buttons |= 4;
+    if (cx < -30) to.buttons |= 2;
+    if (cx > 30) to.buttons |= 1;
+    // The old stick goes a little farther
+    to.x = (s8)std::clamp(HuPadStkX[pad] * 80 / 72, -80, 80);
+    to.y = (s8)std::clamp(HuPadStkY[pad] * 80 / 72, -80, 80);
+}
+} // namespace
+
+s32 partyboard_n64mg_num(void) { return (s32)n64::minigames().size(); }
+s32 partyboard_n64mg_game(s32 no) { return info(no).game; }
+s32 partyboard_n64mg_kind(s32 no) { return (s32)info(no).kind; }
+const char *partyboard_n64mg_name(s32 no) { return info(no).name; }
+u32 partyboard_n64mg_mess(s32 no) { return 0x1B0000 | (LEGACY_TEXT_MINIGAME + (u32)no); }
+
+BOOL partyboard_n64mg_ready(s32 no)
+{
+    if (no < 0 || no >= partyboard_n64mg_num()) return FALSE;
+    return there(info(no).game);
+}
+
+BOOL partyboard_n64mg_party(s32 no)
+{
+    const n64::MinigameInfo &i = info(no);
+    if (i.kind != n64::MinigameKind::Single) return TRUE;
+    return i.course < 0 && !(i.game == 3 && i.id > 0x40) && !(i.game == 1 && (i.id == 0x1B || i.id == 0x24 || i.id == 0x35));
+}
+
+s32 partyboard_n64mg_set(s32 no)
+{
+    g_next = no;
+    if (no < 0) return -1;
+    const s32 at = place(partyboard_n64mg_kind(no));
+    mgInfoTbl[at].name_mess = partyboard_n64mg_mess(no);
+    return at;
+}
+
+s32 partyboard_n64mg_get(void) { return g_next; }
+
+BOOL partyboard_n64mg_is(s32 mg) { return mgInfoTbl[mg].ovl == DLL_n64mgdll; }
+
+BOOL partyboard_n64mg_open(const N64MgPlayer players[4], u32 seed, BOOL rules, s32 pot)
+{
+    partyboard_n64mg_close();
+    g_result = { { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, -1, -1 };
+    if (g_next < 0) return FALSE;
+    const n64::MinigameInfo &what = info(g_next);
+    const auto rom = n64::rom(what.game);
+    if (rom == nullptr) return FALSE;
+    n64::Minigame::prepare(rom);
+    if (!n64::Minigame::prepared(*rom)) {
+        Log.error("Mario Party {} doesn't start", what.game);
+        return FALSE;
+    }
+
+    n64::MinigameSetup setup;
+    setup.seed = seed;
+    setup.rules = rules != FALSE;
+    setup.pot = (int16_t)pot;
+    // Daisy and Waluigi came with the third game. In the others somebody who isn't there plays for them.
+    u32 taken = 0;
+    for (int i = 0; i < 4; i++) {
+        if (players[i].character < 6 && !(what.kind == n64::MinigameKind::Duel && players[i].group == 2)) taken |= 1u << players[i].character;
+    }
+    for (int i = 0; i < 4; i++) {
+        const N64MgPlayer &from = players[i];
+        auto &to = setup.players[i];
+        s16 c = from.character;
+        if (what.kind == n64::MinigameKind::Duel && from.group == 2) { // only watches, and may be a copy of somebody
+            for (c = 0; c < 5 && (taken >> c & 1); c++) {}
+            taken |= 1u << c;
+        }
+        if (c >= 6) {
+            if (what.game == 3) c = c == 6 ? 7 : 6;
+            else {
+                static constexpr s16 kInstead[2][6] = { { 2, 3, 0, 1, 4, 5 }, { 1, 4, 5, 0, 3, 2 } };
+                for (const s16 other : kInstead[c - 6]) {
+                    if (!(taken >> other & 1)) {
+                        c = other;
+                        break;
+                    }
+                }
+                taken |= 1u << c;
+            }
+        }
+        to.character = (u8)c;
+        to.group = (u8)from.group;
+        to.port = (u8)i;
+        to.computer = from.pad < 0;
+        to.difficulty = (u8)from.diff;
+        to.coins = from.coins;
+        to.stars = from.stars;
+        g_pads[i] = from.pad;
+    }
+    // Those who don't take part come last in the groups
+    s32 first = -1, second = -1;
+    for (int i = 0; i < 4; i++) {
+        if (setup.players[i].group == 0 && first < 0) first = i;
+        if (setup.players[i].group == 1 && second < 0) second = i;
+    }
+    setup.player = (u8)std::max(first, 0);
+    setup.opponent = (u8)std::max(second, 0);
+    Log.info("{} (Mario Party {}), seed {:08x}", what.name, what.game, seed);
+    g_game = std::make_unique<n64::Minigame>(rom, what, setup);
+    if (!g_game->error().empty()) {
+        Log.error("The old program doesn't start: {}", g_game->error());
+        g_game.reset();
+        return FALSE;
+    }
+    return TRUE;
+}
+
+s32 partyboard_n64mg_step(void)
+{
+    if (g_game == nullptr) return -1;
+    n64::Console &c = g_game->console();
+    for (int i = 0; i < 4; i++) read_pad(c.pads[i], g_pads[i]);
+    const bool on = g_game->frame();
+    for (int i = 0; i < 4; i++) {
+        if (c.rumble[i] && g_pads[i] >= 0) omVibrate((s16)i, 3, 30, 0);
+    }
+    partyboard_audio_guest(c.sound.data(), c.sound.size() / 2, c.sound_rate());
+    c.sound.clear();
+    if (on) return 0;
+    if (g_game->over()) {
+        const n64::MinigameResult &r = g_game->result();
+        for (int i = 0; i < 4; i++) {
+            g_result.coins[i] = r.coins[i];
+            g_result.place[i] = r.place[i];
+        }
+        g_result.winner = r.winner;
+        g_result.item = partyboard_n64mg_party(g_next) ? item_of(info(g_next).game, r.item) : (s16)-1;
+        return 1;
+    }
+    Log.error("The old program has stopped: {}", g_game->error());
+    return -1;
+}
+
+BOOL partyboard_n64mg_started(void) { return g_game != nullptr && g_game->playing(); }
+
+void partyboard_n64mg_draw(f32 bright)
+{
+    if (g_game == nullptr) return;
+    static const n64::Scene nothing;
+    const n64::Scene *s = g_game->console().picture();
+    n64::draw_scene(s != nullptr ? *s : nothing, bright);
+}
+
+void partyboard_n64mg_result(N64MgResult *result) { *result = g_result; }
+
+void partyboard_n64mg_close(void)
+{
+    for (s32 i = 0; i < 2; i++) partyboard_n64mg_show(i, -1);
+    g_game.reset();
+    partyboard_audio_guest(nullptr, 0, 0);
+    n64::forget_scenes();
+}
+
+// ---- The book in the Mini-Game Mode
+
+namespace {
+constexpr int kPitch = 31, kOldPitch = 36, kFirstTab = 17; // from one tab to the next, in the picture of a page
+constexpr uint8_t kPageColors[3][3] = { { 205, 35, 60 }, { 95, 115, 155 }, { 200, 50, 165 } };
+
+uint8_t *dot(GeniePicture &p, int x, int y) { return &p.rgba[4 * ((size_t)y * (size_t)p.width + (size_t)x)]; }
+
+// A word like those on the tabs: yellow with a dark blue border. size: the height of its letters
+void tab_word(GeniePicture &p, const char *word, float cx, float cy, float size)
+{
+    constexpr int kFine = 4;
+    const float scale = 26 / size;
+    for (int y = std::max(0, (int)(cy - size)); y < std::min(p.height, (int)(cy + size) + 1); y++) {
+        for (int x = 0; x < p.width; x++) {
+            int in = 0, near_ = 0;
+            for (int k = 0; k < kFine * kFine; k++) {
+                const float fx = (float)x + ((float)(k % kFine) + 0.5f) / kFine, fy = (float)y + ((float)(k / kFine) + 0.5f) / kFine;
+                const float d = genie_text(word, (fx - cx) * scale, (fy - cy) * scale) / scale;
+                if (d < size * 0.085f) in++;
+                else if (d < size * 0.085f + 1.8f) near_++;
+            }
+            if (in + near_ == 0) continue;
+            uint8_t *c = dot(p, x, y);
+            constexpr float all = kFine * kFine;
+            const float rest = 1 - (float)(in + near_) / all;
+            constexpr float kIn[3] = { 255, 250, 0 }, kNear[3] = { 0, 0, 165 };
+            for (int i = 0; i < 3; i++) c[i] = (uint8_t)((float)c[i] * rest + kIn[i] * (float)in / all + kNear[i] * (float)near_ / all);
+            c[3] = std::max<uint8_t>(c[3], (uint8_t)(255 * (1 - rest)));
+        }
+    }
+}
+
+GeniePicture page_of(s32 file)
+{
+    GeniePicture p;
+    genie_art_decode(disc_file(DATADIR_MGMODE | file), 0, p);
+    return p;
+}
+
+// Takes the tab at one height off the page's edge and puts it to another height
+void move_tab(GeniePicture &p, int from, int to, bool last)
+{
+    constexpr int kWidth = 58, kHalf = 27;
+    const GeniePicture old = p;
+    const int clean = from > p.height / 2 ? p.height / 3 : p.height * 2 / 3;
+    const auto row = [&](GeniePicture &onto, int y, const GeniePicture &source, int sy) {
+        if (y >= 0 && y < p.height && sy >= 0 && sy < p.height) std::copy_n(&source.rgba[4 * (size_t)sy * (size_t)p.width], 4 * kWidth, dot(onto, 0, y));
+    };
+    for (int y = from - kHalf; y <= from + kHalf; y++) row(p, y, old, clean);
+    for (int k = -kHalf; k <= (last ? 16 : kHalf); k++) {
+        if (!last || k < 0) {
+            row(p, to + k, old, from + k);
+            continue;
+        }
+        // Next to the page's round corner: only what belongs to the tab itself
+        for (int x = 0; x < kWidth; x++) {
+            const uint8_t *c = &old.rgba[4 * ((size_t)(from + k) * (size_t)p.width + (size_t)x)];
+            if (to + k < p.height && c[3] > 0) std::copy_n(c, 4, dot(p, x, to + k));
+        }
+    }
+}
+
+// The page for one of the old games, from the page "etc."
+GeniePicture game_page(int game)
+{
+    GeniePicture p = page_of(0x21);
+    if (p.width < 300) return p;
+    constexpr int kTab = 234;
+    // Its color, with as much white and as much of the color as before
+    constexpr float kOld[3] = { 125, 65, 200 };
+    const auto &color = kPageColors[game - 1];
+    for (int y = kTab - 10; y <= kTab + 9; y++) { // without the word
+        for (int x = 9; x < 50; x++) std::copy_n(dot(p, 52, kTab), 4, dot(p, x, y));
+    }
+    for (int i = 0; i < p.width * p.height; i++) {
+        uint8_t *c = &p.rgba[4 * (size_t)i];
+        if (c[0] < 20 && c[1] > 40) continue; // the paper
+        float bb = 0, bw = 0, ww = 3, cb = 0, cw = 0;
+        for (int k = 0; k < 3; k++) {
+            const float b = kOld[k] / 255, v = (float)c[k] / 255;
+            bb += b * b, bw += b, cb += v * b, cw += v;
+        }
+        const float d = bb * ww - bw * bw, much = std::max((cb * ww - cw * bw) / d, 0.0f), white = std::max((cw * bb - cb * bw) / d, 0.0f);
+        for (int k = 0; k < 3; k++) c[k] = (uint8_t)std::clamp((float)color[k] * much + 255 * white, 0.0f, 255.0f);
+    }
+    const int to = kFirstTab + kPitch * (6 + game);
+    move_tab(p, kTab - 1, to, game == 3);
+    const char word[] = { 'M', 'P', (char)('0' + game), 0 };
+    tab_word(p, word, 30, (float)to + 0.5f, 13);
+    return p;
+}
+
+// ---- An old minigame plays by itself in the book
+
+struct Show {
+    std::unique_ptr<n64::Minigame> game;
+    s32 no = -1, time = 0;
+} g_shows[2];
+s32 g_showSeed;
+std::thread &g_prepare = *new std::thread; // stays if the game ends in some other way than partyboard_n64mg_shutdown
+} // namespace
+
+BOOL partyboard_n64mg_file(s32 dataNum, void **data, u32 *size)
+{
+    if ((dataNum & ~0xFFFF) != (s32)DATADIR_MGMODE) return FALSE;
+    const int file = dataNum & 0xFFFF;
+    static std::map<int, std::vector<uint8_t>> files;
+    if (file >= N64MG_PAGE_FILE && file < N64MG_PAGE_FILE + 3) {
+        auto &f = files[file];
+        if (f.empty()) f = n64::picture_file(game_page(file - N64MG_PAGE_FILE + 1));
+        *data = f.data();
+        *size = (u32)f.size();
+        return TRUE;
+    }
+    // The tabs of the others move together a little, to make room for three more
+    static constexpr int kTabs[] = { 0x1B, 0x1C, 0x1D, 0x1E, 0x1F, 0x21 };
+    const auto *at = std::find(std::begin(kTabs), std::end(kTabs), file);
+    if (at == std::end(kTabs) || !(there(1) || there(2) || there(3))) return FALSE;
+    auto &f = files[file];
+    if (f.empty()) {
+        const int no = (int)(at - kTabs) + 1;
+        GeniePicture p = page_of(file);
+        move_tab(p, kFirstTab + kOldPitch * no, kFirstTab + kPitch * no, false);
+        f = n64::picture_file(p);
+    }
+    *data = f.data();
+    *size = (u32)f.size();
+    return TRUE;
+}
+
+void partyboard_n64mg_prepare(void)
+{
+    if (g_prepare.joinable()) return;
+    std::vector<std::shared_ptr<const n64::Rom>> roms;
+    for (int game = 1; game <= 3; game++) {
+        if (there(game)) roms.push_back(n64::rom(game));
+    }
+    g_prepare = std::thread([roms] {
+        for (const auto &rom : roms) {
+            if (rom != nullptr) n64::Minigame::prepare(rom);
+        }
+    });
+}
+
+void partyboard_n64mg_shutdown(void)
+{
+    if (g_prepare.joinable()) g_prepare.join();
+    g_prepare = std::thread();
+}
+
+void partyboard_n64mg_show(s32 place, s32 no)
+{
+    Show &show = g_shows[place];
+    if (no != show.no) {
+        show.no = no;
+        show.time = 0;
+        show.game.reset();
+    }
+}
+
+BOOL partyboard_n64mg_show_draw(s32 place, f32 x, f32 y, f32 width, f32 height)
+{
+    Show &show = g_shows[place];
+    const n64::ScreenArea area = { x, y, width, height };
+    static const n64::Scene nothing;
+    if (show.no < 0) return FALSE;
+    show.time++;
+    if (show.game == nullptr) {
+        constexpr s32 kWait = 25; // whoever only passes by doesn't start it
+        const auto rom = show.time > kWait ? n64::rom(info(show.no).game) : nullptr;
+        if (rom != nullptr && n64::Minigame::prepared(*rom)) {
+            n64::MinigameSetup setup;
+            setup.rules = false;
+            setup.seed = (u32)++g_showSeed * 7919;
+            static constexpr uint8_t kGroups[N64MG_KINDS][4] = { { 0, 1, 2, 3 }, { 0, 1, 1, 1 }, { 0, 0, 1, 1 }, { 0, 1, 2, 3 }, { 0, 1, 1, 1 }, { 0, 1, 2, 2 } };
+            for (int i = 0; i < 4; i++) {
+                auto &p = setup.players[i];
+                p.character = (uint8_t)((i * 5 + g_showSeed) % 6);
+                p.group = kGroups[partyboard_n64mg_kind(show.no)][i];
+                p.port = (uint8_t)i;
+                p.computer = true;
+                p.difficulty = 1;
+                p.coins = 50;
+            }
+            setup.pot = 20;
+            show.game = std::make_unique<n64::Minigame>(rom, info(show.no), setup);
+            show.time = 0;
+        }
+    }
+    s32 visible = 0;
+    if (show.game != nullptr) {
+        // It loads and opens its curtain faster than it would
+        const int steps = show.time < 50 ? 4 : 1;
+        bool on = true;
+        for (int i = 0; i < steps && on; i++) on = show.game->frame();
+        show.game->console().sound.clear();
+        visible = show.time - 45;
+        if (!on) {
+            show.game.reset();
+            show.time = 0;
+            visible = 0;
+        }
+    }
+    const n64::Scene *s = visible > 0 ? show.game->console().picture() : nullptr;
+    n64::draw_scene(s != nullptr ? *s : nothing, s != nullptr ? std::min((f32)visible / 15.0f, 1.0f) : 1.0f, &area);
+    return s != nullptr;
+}

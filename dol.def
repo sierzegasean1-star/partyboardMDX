@@ -1171,3 +1171,22 @@ EXPORTS
     partyboard_set_scissor_2d
     partyboard_camera_raw_set
     partyboard_camera_raw
+    partyboard_n64mg_num
+    partyboard_n64mg_game
+    partyboard_n64mg_kind
+    partyboard_n64mg_name
+    partyboard_n64mg_mess
+    partyboard_n64mg_ready
+    partyboard_n64mg_set
+    partyboard_n64mg_get
+    partyboard_n64mg_is
+    partyboard_n64mg_open
+    partyboard_n64mg_step
+    partyboard_n64mg_started
+    partyboard_n64mg_draw
+    partyboard_n64mg_result
+    partyboard_n64mg_close
+    partyboard_n64mg_prepare
+    partyboard_n64mg_show
+    partyboard_n64mg_show_draw
+    partyboard_n64mg_party

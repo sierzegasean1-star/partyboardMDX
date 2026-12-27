@@ -245,11 +245,11 @@ void ObjectSetup(void)
          _SetFlag(FLAG_ID_MAKE(1, 1)); // skip the board intro
          GWSystem.player_curr = 0;
          OSReport("DXTEST start board %d item %d\n", board, item);
-         if (getenv("PARTYBOARD_DX_TEST_MENU")) { // the setup of Party Mode, or with 9 the Mini-Game Mode
+         if (getenv("PARTYBOARD_DX_TEST_MENU")) { // the setup of Party Mode, or with 9 the Mini-Game Mode, with 10 its book
              s32 menu = atoi(getenv("PARTYBOARD_DX_TEST_MENU"));
              _ClearFlag(FLAG_ID_MAKE(1, 1));
              GWGameStat.party_continue = 0;
-             omOvlCallEx(menu == 9 ? DLL_mgmodedll : DLL_mentdll, 1, menu == 9 ? 0 : menu, 0);
+             omOvlCallEx(menu >= 9 ? DLL_mgmodedll : DLL_mentdll, 1, menu >= 9 ? menu - 9 : menu, 0);
          }
          else {
              if (getenv("PARTYBOARD_DX_TEST_START")) { // with the opening

@@ -1,4 +1,5 @@
 #include "port/mods.h"
+#include "port/n64mg.h"
 #include "types.h"
 #include "game/board/mg_setup.h"
 #include "game/audio.h"
@@ -16,11 +17,12 @@
 
 #include "ext_math.h"
 #include <string.h>
+#include <stdlib.h>
 
 // structs
 typedef struct structActiveMG {
     s16 unk_00;
-    s8  unk_02;
+    s16 unk_02;
     s8  unk_03;
     s32 unk_04;
 } structActiveMG;
@@ -266,7 +268,7 @@ static void ExecMGSetup(void) {
     if (_CheckFlag(FLAG_ID_MAKE(0, 11)) != 0) {
         var_r23 = 0x140000;
     } else {
-        var_r23 = mgInfoTbl[mgNext].data_dir;
+        var_r23 = mgInfoTbl[mgNext >= BOARD_OLD_MINIGAME ? 0 : mgNext].data_dir;
     }
     var_r22 = BoardDataDirReadAsync(var_r23);
     BoardAudSeqFadeOut(0, 1000);
@@ -287,8 +289,12 @@ static void ExecMGSetup(void) {
     var_r24 = mgNext + 0x191;
     BoardMGSetupPlayPush(mgType, var_r24);
     GWMGTypeSet(-1);
-    GWMGAvailSet(var_r24);
-    GWSystem.mg_next = var_r24 - 0x191;
+    if (mgNext >= BOARD_OLD_MINIGAME) {
+        GWSystem.mg_next = partyboard_n64mg_set(mgNext - BOARD_OLD_MINIGAME);
+    } else {
+        GWMGAvailSet(var_r24);
+        GWSystem.mg_next = var_r24 - 0x191;
+    }
     _SetFlag(0x10002U);
     if (GWSystem.turn == GWSystem.max_turn) {
         _SetFlag(0xAU);
@@ -297,7 +303,51 @@ static void ExecMGSetup(void) {
     HuPrcEnd();
 }
 
+s32 BoardOldMinigamePick(s32 kind) {
+    s32 games[4];
+    s32 gameNum = 0;
+    s32 mode = partyboard_mod(MOD_OLD_MINIGAMES);
+    s32 i;
+    s32 game;
+    s32 num;
+
+    if (mode == 1 || GWMGListGet() == 2 || partyboard_n64mg_num() == 0) { // a list that somebody has made has none of them
+        return -1;
+    }
+    if (mode == 0) {
+        games[gameNum++] = 0;
+    }
+    for (game = 1; game <= 3; game++) {
+        for (i = 0; i < partyboard_n64mg_num(); i++) {
+            if (partyboard_n64mg_game(i) == game && partyboard_n64mg_kind(i) == kind && partyboard_n64mg_party(i) && partyboard_n64mg_ready(i)) {
+                games[gameNum++] = game;
+                break;
+            }
+        }
+    }
+    if (gameNum == 0 || (gameNum == 1 && games[0] == 0)) {
+        return -1;
+    }
+    game = games[BoardRandMod(gameNum)];
+    if (game == 0) {
+        return -1;
+    }
+    for (i = num = 0; i < partyboard_n64mg_num(); i++) {
+        if (partyboard_n64mg_game(i) == game && partyboard_n64mg_kind(i) == kind && partyboard_n64mg_party(i)) {
+            num++;
+        }
+    }
+    num = BoardRandMod(num);
+    for (i = 0; i < partyboard_n64mg_num(); i++) {
+        if (partyboard_n64mg_game(i) == game && partyboard_n64mg_kind(i) == kind && partyboard_n64mg_party(i) && num-- == 0) {
+            return i;
+        }
+    }
+    return -1;
+}
+
 static void DetermineMGList(bitcopy* arg0) {
+    s32 tries = 0;
     MgInfo* var_r31;
     s32 temp_r23;
     s32 var_r30;
@@ -328,7 +378,7 @@ static void DetermineMGList(bitcopy* arg0) {
     var_r31 = mgInfoTbl;
     
     for (var_r29 = var_r30 = 0; var_r30 < var_r27; var_r30++, var_r31++) {
-        if ((mgType == var_r31->type) && (var_r31->ovl != 0x29)) {
+        if ((mgType == var_r31->type) && (var_r31->ovl != 0x29) && !partyboard_n64mg_is(var_r30)) {
             if ((GWMGListGet() != 2) || (GWMGCustomGet(var_r30 + 0x191) != 0)) {
                 if (GWMGListGet() == 1) {
                     var_r21 = 0;
@@ -352,6 +402,26 @@ static void DetermineMGList(bitcopy* arg0) {
     var_r19 = var_r29;
     var_r30 = 0;
     while (var_r30 < arg0->field01_bit0) {
+        s32 old = BoardOldMinigamePick(mgType);
+
+        if (old >= 0) {
+            // Not one that has just been played, as long as there are others
+            if (++tries < 200 && BoardMGSetupPlaySearch(mgType, BOARD_OLD_MINIGAME + old + 0x191)) {
+                continue;
+            }
+            for (var_r29 = 0; var_r29 < var_r30; var_r29++) {
+                if (activeMG[var_r29].unk_02 == BOARD_OLD_MINIGAME + old) {
+                    break;
+                }
+            }
+            if (var_r29 == var_r30) {
+                activeMG[var_r30].unk_03 = 1;
+                activeMG[var_r30].unk_04 = partyboard_n64mg_mess(old);
+                activeMG[var_r30].unk_02 = BOARD_OLD_MINIGAME + old;
+                var_r30++;
+            }
+            continue;
+        }
         var_r29 = BoardRandMod(var_r19);
         temp_r20 = temp_r26[var_r29];
         temp_r23 = temp_r25[var_r29];
@@ -379,6 +449,12 @@ static void DetermineMGList(bitcopy* arg0) {
     }
     HuMemDirectFree(temp_r26);
     HuMemDirectFree(temp_r25);
+    if (getenv("PARTYBOARD_DX_TEST")) {
+        for (var_r30 = 0; var_r30 < arg0->field01_bit0; var_r30++) {
+            s32 no = activeMG[var_r30].unk_02;
+            OSReport("DX minigame choice, kind %d: %s\n", mgType, no >= BOARD_OLD_MINIGAME ? partyboard_n64mg_name(no - BOARD_OLD_MINIGAME) : "one of Mario Party 4");
+        }
+    }
 }
 
 static void SetupStatusLayout(void) {

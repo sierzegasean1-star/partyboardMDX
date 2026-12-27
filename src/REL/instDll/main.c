@@ -1,3 +1,4 @@
+#include "port/n64mg.h"
 #include "game/disp.h"
 #include "game/frand.h"
 #include "game/gamework_data.h"
@@ -106,7 +107,7 @@ void ObjectSetup(void)
         }
     }
     if (mgInfoTbl[instMgNo].type == 3 || mgInfoTbl[instMgNo].type == 5 || mgInfoTbl[instMgNo].type == 6
-        || mgInfoTbl[instMgNo].type == 8 || !_CheckFlag(FLAG_ID_MAKE(0, 11))) {
+        || mgInfoTbl[instMgNo].type == 8 || !_CheckFlag(FLAG_ID_MAKE(0, 11)) || partyboard_n64mg_is(instMgNo)) { // the old games explain theirs themselves
         HuDataDirClose(DATADIR_INST);
         omSysPauseEnable(1);
         omOvlCallEx(mgInfoTbl[instMgNo].ovl, 1, 0, 0);

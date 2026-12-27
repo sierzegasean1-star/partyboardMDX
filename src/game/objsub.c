@@ -1143,6 +1143,13 @@ SHARED_SYM MgInfo mgInfoTbl[] = {
         0, // inst_mess[2]
         0, // inst_mess[3]
     },
+    // The minigames of the Nintendo 64 games, one place for each kind (see port/n64mg.h)
+    { DLL_n64mgdll, 0, 0, 255, 0, DATADIR_M433, { 0 }, { 0 }, { 0 } }, // 4 players
+    { DLL_n64mgdll, 1, 0, 255, 0, DATADIR_M433, { 0 }, { 0 }, { 0 } }, // 1 vs. 3
+    { DLL_n64mgdll, 2, 0, 255, 0, DATADIR_M433, { 0 }, { 0 }, { 0 } }, // 2 vs. 2
+    { DLL_n64mgdll, 4, 0, 255, 0, DATADIR_M433, { 0 }, { 0 }, { 0 } }, // battle
+    { DLL_n64mgdll, 6, 0, 255, 0, DATADIR_M433, { 0 }, { 0 }, { 0 } }, // alone
+    { DLL_n64mgdll, 6, 0, 255, 0, DATADIR_M433, { 0 }, { 0 }, { 0 } }, // duel
     {
         ((u16)DLL_NONE), // ovl
         0, // type

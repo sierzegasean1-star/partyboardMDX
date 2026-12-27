@@ -20,6 +20,8 @@ void partyboard_msm_volume_set(s32 musicPercent, s32 sePercent);
 void partyboard_msm_volume_ready(void); // the sound driver is running now
 s32 partyboard_msm_volume_scale(s32 kind, s32 vol); // remembers the game's volume and returns the one to use
 void partyboard_audio_shutdown(void);
+// Sound of another program that runs inside of this one: left and right in turn. rate 0: it has ended
+void partyboard_audio_guest(const s16 *samples, u32 frames, u32 rate);
 BOOL partyboard_audio_read_async(DVDFileInfo *fileInfo, void *addr, s32 length, s32 offset, DVDCallback callback);
 
 #ifdef __cplusplus
