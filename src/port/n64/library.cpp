@@ -88,6 +88,9 @@ void find_roms()
         look_in(folder / "roms");
     }
     for (int game = 1; game <= 3; game++) {
+        // PARTYBOARD_N64_TEST_ONLY=2: as if only the file of the second game was there
+        static const char *only = std::getenv("PARTYBOARD_N64_TEST_ONLY");
+        if (only != nullptr && std::atoi(only) != game) sGames[game - 1] = {};
         Log.info("{}: {}", game_name(game), sGames[game - 1].path.empty() ? "no file" : text_of(sGames[game - 1].path));
     }
 }

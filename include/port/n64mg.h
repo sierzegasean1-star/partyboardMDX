@@ -42,6 +42,7 @@ typedef struct {
 } N64MgResult;
 BOOL partyboard_n64mg_open(const N64MgPlayer players[4], u32 seed, BOOL rules, s32 pot); // pot: the coins of a battle
 s32 partyboard_n64mg_step(void); // a sixtieth of a second. 0 as long as it goes on, 1 when it is over, -1 if it broke
+u64 partyboard_n64mg_state(void); // a number for everything in the old console's memory, 0 if there is none
 BOOL partyboard_n64mg_started(void); // past the explanation
 void partyboard_n64mg_draw(f32 bright);
 void partyboard_n64mg_result(N64MgResult *result); // of the last one, also after it has been closed

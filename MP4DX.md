@@ -46,9 +46,9 @@ The genie from the Magic Lamp and three of the boards' hosts have places of thei
 
 `PARTYBOARD_GUEST_TEST=0,1,2,3` makes the players of a test game (`PARTYBOARD_DX_TEST`) genie, Toad, Boo and Koopa Kid, -1 leaves a player as he is. `PARTYBOARD_DX_TEST_SOLO=n` says who is alone in 1 vs. 3 minigames.
 
-## The Nintendo 64 games: looks and boards
+## The Nintendo 64 games: looks, boards and minigames
 
-Both need the player's own ROM files of Mario Party, Mario Party 2 and Mario Party 3 (North American, `.z64`, `.n64` or `.v64`). Party Board looks for them next to the disc image and next to the program, and in folders called `n64` or `roms` there; **F1 → Settings → N64** shows what it found and takes other files. Nothing of these games is in this repository, except the picture on the arrow sign (`res/art/n64-logo.png`), which can be replaced.
+All of them need the player's own ROM files of Mario Party, Mario Party 2 and Mario Party 3 (North American, `.z64`, `.n64` or `.v64`). Party Board looks for them next to the disc image and next to the program, and in folders called `n64` or `roms` there; **F1 → Settings → N64** shows what it found and takes other files. Nothing of these games is in this repository, except the picture on the arrow sign (`res/art/n64-logo.png`), which can be replaced.
 
 ### Looks
 
@@ -117,13 +117,29 @@ The arrow with the N64 logo, left of the hosts on the board select, leads to the
 - **Creepy Cavern**: mine carts take players to the other end of the rails for 5 coins, if they jump on with A in time. On Happening Spaces by the rails one chases everybody there. The Whomp King lies on one of two ways and wants an item to turn over (Skeleton Key, Mushroom or Poison Mushroom).
 - **Waluigi's Island**: everybody who passes the island of dynamite counts down from 5, and at 0 the players there lose all of their coins. An arrow in the middle says where to go, and is stopped with A. One of two ways has a trap, pipes lead back to the start, Happening Spaces turn the bridges, and the spaces of the small island change every turn.
 
-The Skeleton Key gates of these boards are open.
+Each of these boards has its two **Skeleton Key gates** where the old game has them. They work like the gates of this game: with a key you are asked at the fork, and it is used up. Computer players open one if that brings them much nearer to the Star. On Spiny Desert two of the eight places of the Star, and Boo, are behind the gates, as in the old game; the first cactus is the other way in.
 
 `PARTYBOARD_DX_TEST_SKILL=100` is how often computer players press A in time.
 
 `PARTYBOARD_DX_TEST_EVENT=n,v` sets byte n of what is saved for these boards, such as `8,2`: night in Horror Land. `PARTYBOARD_DX_TEST_YES=1`: computer players take every offer. `PARTYBOARD_DX_TEST_ROLL=1,3,4,6` is a roll for each player.
 
 `PARTYBOARD_DX_TEST_FROM=o26` starts the first turn on that space of the old game (with `PARTYBOARD_DX_TEST_FROM_ALL=1` every turn of everybody), `PARTYBOARD_DX_TEST_ZOOM=0.35` shows more of a board, and `PARTYBOARD_DX_TEST_TOUR=1` stands at every shop, lottery, Boo's house and star of it in turn (2: goes into the first four). Test games write what the events say to the log ("DX says").
+
+### Minigames
+
+All minigames of the three games, 190 with the courses of Driver's Ed counted one by one: 51 from Mario Party, 69 from Mario Party 2 and 70 from Mario Party 3.
+
+- **Mini-Game Mode**: the book has three more tabs, **MP1**, **MP2** and **MP3**. A tab is there if the ROM file of its game is. The picture next to the list is the minigame itself, played by computers. Holding the stick scrolls by whole pages. Holding START leaves a minigame.
+- **Party Mode**: the roulette after a turn, the choice on Battle Spaces and the duels take from this game and from every old game that is there equally often. On Item Spaces it is sometimes an old one-player minigame instead of the two boxes: the item minigames of Mario Party 2 and 3 give the item of DX with the same meaning, the one-player minigames of Mario Party give coins. **Settings → Mods → Turns → Mario Party 1-3 Minigames** turns that off or leaves only the old ones. A list of minigames that you have put together yourself stays as it is, and so does the Story Mode.
+- **Only in the book**: Bumper Ball Mazes, Driver's Ed, Game Guy's four games, Stardust Battle and Dizzy Dinghies, which don't belong to a turn. Nobody ever made a computer player for Dizzy Dinghies.
+- **Buttons**: A, B, START, the stick, the D-pad and R are what they were. Z or L is the old Z, Y is L, and the C-stick is the four C buttons. The old explanation comes first, with its own practice.
+- **Characters**: Mario Party and Mario Party 2 have no Daisy and no Waluigi, so somebody else plays for them there. The four new characters play as the character whose place they have.
+
+How it works: `src/port/n64/console` is a small Nintendo 64. `cpu.cpp` runs the old program from the ROM file, `signal.cpp` the program that makes its sound, `display.cpp` turns its drawing commands into triangles and `screen.cpp` draws them with everything else. So a minigame plays as it did, with its own computer players and pauses. The console is started once for each game, up to the place where the old program opens its first menu, and that state is kept (nothing is written to the disk). A minigame begins from there: `minigame.cpp` writes who plays into the memory and asks the program for one minigame instead of its menu, and when it wants to leave, the result is read from the memory. `minigames.inc` lists them. `src/port/n64/n64mg.cpp` connects that with this game and `src/REL/n64mgDll` is the overlay they all play in.
+
+Online it is the same: everybody's console gets the same buttons and the same random numbers. Only old games that everybody has the ROM of are there.
+
+`PARTYBOARD_DX_TEST_MG64=n` starts entry n of `minigames.inc`, with `PARTYBOARD_DX_TEST_RULES=1` from its explanation. `PARTYBOARD_DX_TEST_SOLO64=n` is what comes up on Item Spaces. `PARTYBOARD_DX_TEST_MENU=10` opens the book. `PARTYBOARD_DX_TEST_MG64_TOUR=from,frames` shows them all in turn.
 
 ## Multiplayer tab
 
@@ -153,7 +169,7 @@ all unchanged.
 
 ## Mods tab
 
-Press F1 in the game and open Settings. Everything on the Mods tab is off by default, and most of it takes effect right away.
+Press F1 in the game and open Settings. Everything on the Mods tab is off by default, except that Party Mode mixes in the old minigames if there are ROM files, and most of it takes effect right away.
 Options about how a game starts (turns, coins, items) need a new game. Speedrun Mode turns all of them off.
 
 **Quality of Life**
@@ -172,6 +188,7 @@ Options about how a game starts (turns, coins, items) need a new game. Speedrun 
 - Double the Turns. A new game lasts twice as many turns as you pick, up to 99.
 - Hot Potato: Half of the Turns, Every Turn. Everyone trades places on the board at the end of the turn.
 - Skip Most Turn-End Minigames. Only the turn before the last five and the last turn end in a minigame. The game saves after minigames, so it saves less often too.
+- Mario Party 1-3 Minigames: Mixed In, Off, Only These. Whether Party Mode also plays the minigames of the Nintendo 64 games.
 - Last Five Turns Event: Random, Coins Doubled, Red to Bowser Spaces, Red to Fortune Spaces, Free Stars. Decides what the roulette lands on when the last five turns begin.
 - End the Game From the Pause Menu. Press Z on the board's pause screen to end the game.
 

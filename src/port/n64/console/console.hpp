@@ -42,6 +42,12 @@ public:
     uint8_t read8(uint32_t a) const { return reinterpret_cast<const uint8_t *>(m_ram.data())[(a & kRamMask) ^ 3]; }
     uint16_t read16(uint32_t a) const { return reinterpret_cast<const uint16_t *>(m_ram.data())[((a & kRamMask) ^ 2) >> 1]; }
     uint32_t read32(uint32_t a) const { return m_ram[(a & kRamMask) >> 2]; }
+    uint64_t sum() const // of all of it, to compare two of them
+    {
+        uint64_t h = m_cpu.pc;
+        for (size_t i = 0; i + 1 < m_ram.size(); i += 2) h = (h ^ (m_ram[i] | (uint64_t)m_ram[i + 1] << 32)) * 0x100000001B3ull;
+        return h;
+    }
     void write8(uint32_t a, uint8_t v) { reinterpret_cast<uint8_t *>(m_ram.data())[(a & kRamMask) ^ 3] = v; }
     void write16(uint32_t a, uint16_t v) { reinterpret_cast<uint16_t *>(m_ram.data())[((a & kRamMask) ^ 2) >> 1] = v; }
     void write32(uint32_t a, uint32_t v) { m_ram[(a & kRamMask) >> 2] = v; }

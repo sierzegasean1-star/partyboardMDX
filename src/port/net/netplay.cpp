@@ -1,5 +1,6 @@
 #include "port/netplay.h"
 #include "port/n64.h"
+#include "port/n64mg.h"
 #include "online.hpp"
 #include "port/imgui.h"
 #include "port/main.h"
@@ -146,6 +147,7 @@ u64 state_hash(u64 *models) {
     u64 hash = 0xCBF29CE484222325ull;
     hash = hash_bytes(hash, GWPlayer, sizeof(GWPlayer));
     hash = hash_bytes(hash, &GWSystem, sizeof(GWSystem));
+    hash ^= partyboard_n64mg_state();
     u64 m = hash;
     for (int i = 0; i < HU3D_MODEL_MAX; ++i) {
         const HU3DMODEL &model = Hu3DData[i];

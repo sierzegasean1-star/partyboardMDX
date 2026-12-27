@@ -22,6 +22,7 @@ extern "C" {
 #include <aurora/lib/logging.hpp>
 
 #include <algorithm>
+#include <atomic>
 #include <cstdlib>
 #include <cmath>
 #include <map>
@@ -216,6 +217,8 @@ s32 partyboard_n64mg_step(void)
     return -1;
 }
 
+u64 partyboard_n64mg_state(void) { return g_game != nullptr ? g_game->console().sum() : 0; }
+
 BOOL partyboard_n64mg_started(void) { return g_game != nullptr && g_game->playing(); }
 
 void partyboard_n64mg_draw(f32 bright)
@@ -369,15 +372,19 @@ BOOL partyboard_n64mg_file(s32 dataNum, void **data, u32 *size)
 
 void partyboard_n64mg_prepare(void)
 {
-    if (g_prepare.joinable()) return;
+    static std::atomic<bool> busy;
+    if (busy) return;
     std::vector<std::shared_ptr<const n64::Rom>> roms;
     for (int game = 1; game <= 3; game++) {
-        if (there(game)) roms.push_back(n64::rom(game));
+        const auto rom = there(game) ? n64::rom(game) : nullptr;
+        if (rom != nullptr && !n64::Minigame::prepared(*rom)) roms.push_back(rom);
     }
+    if (roms.empty()) return;
+    if (g_prepare.joinable()) g_prepare.join();
+    busy = true;
     g_prepare = std::thread([roms] {
-        for (const auto &rom : roms) {
-            if (rom != nullptr) n64::Minigame::prepare(rom);
-        }
+        for (const auto &rom : roms) n64::Minigame::prepare(rom);
+        busy = false;
     });
 }
 

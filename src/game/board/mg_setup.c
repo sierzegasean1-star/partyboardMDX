@@ -311,6 +311,9 @@ s32 BoardOldMinigamePick(s32 kind) {
     s32 game;
     s32 num;
 
+    if (GWPartyGet() != 1 || _CheckFlag(FLAG_ID_MAKE(1, 11))) { // the Story Mode and the tutorial stay as they are
+        return -1;
+    }
     if (mode == 1 || GWMGListGet() == 2 || partyboard_n64mg_num() == 0) { // a list that somebody has made has none of them
         return -1;
     }
