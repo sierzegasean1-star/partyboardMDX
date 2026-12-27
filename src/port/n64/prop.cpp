@@ -79,6 +79,8 @@ Bytes form_paint(const Form &form, const std::vector<std::array<int, 4>> &materi
 }
 
 namespace {
+constexpr double kGateHeight = 400; // of all of them
+
 // A model file with nothing but one joint
 Bytes joint_file()
 {
@@ -112,11 +114,15 @@ bool prop_build(const Form &form, const PropLook &look, Bytes &out)
     Mesh &m = mesh[0];
     m.name = "prop_body";
     std::vector<std::array<int, 4>> materials;
+    bool inDoor = false;
     std::function<void(int, const Mat &, int)> walk = [&](int i, const Mat &up, int depth) {
         if (i < 0 || i >= (int)form.nodes.size() || depth > 16) return;
         const Form::Node &node = form.nodes[(size_t)i];
+        const bool door = look.part != PropLook::WHOLE && node.group && std::fabs(node.place[0]) > 100;
+        if (door && look.part != (node.place[0] < 0 ? PropLook::DOOR_LEFT : PropLook::DOOR_RIGHT)) return;
+        if (!door && !node.group && !inDoor && look.part > PropLook::FRAME) return;
         uint8_t place[36];
-        for (int k = 0; k < 9; k++) wrf(place + 4 * k, node.place[k]);
+        for (int k = 0; k < 9; k++) wrf(place + 4 * k, door && k != 1 && k < 6 ? 0 : node.place[k]); // shut
         const Mat at = mul(up, transform(place)), t = inverse(at);
         std::map<int, int> known;
         for (int f = 0; !node.group && f < node.faces; f++) {
@@ -150,7 +156,10 @@ bool prop_build(const Form &form, const PropLook &look, Bytes &out)
             }
             m.faces.push_back(q);
         }
+        const bool before = inDoor;
+        inDoor |= door;
         for (int c : node.children) walk(c, at, depth + 1);
+        inDoor = before;
     };
     std::vector<bool> child(form.nodes.size());
     for (const Form::Node &n : form.nodes) {
@@ -164,6 +173,10 @@ bool prop_build(const Form &form, const PropLook &look, Bytes &out)
     for (const Point &p : m.points) {
         lo = { std::min(lo.x, p.p.x), std::min(lo.y, p.p.y), std::min(lo.z, p.p.z) };
         hi = { std::max(hi.x, p.p.x), std::max(hi.y, p.p.y), std::max(hi.z, p.p.z) };
+    }
+    if (look.part != PropLook::WHOLE) {
+        lo = { 0, 0, 0 };
+        hi = { 0, kGateHeight, 0 };
     }
     const double k = look.height / (hi.y - lo.y > 0.5 ? hi.y - lo.y : std::max(hi.x - lo.x, 1e-6)), a = look.turn * 3.14159265358979 / 180, c = std::cos(a), s = std::sin(a);
     for (Point &p : m.points) {

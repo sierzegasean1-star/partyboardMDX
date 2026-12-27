@@ -118,6 +118,7 @@ void BoardDXRollStart(s32 player); // re-enables the item button after Double Di
 s32 BoardDXRollValueGet(s32 player, s32 value);
 struct board_space *BoardDXJunctionSpaceGet(s32 player, struct board_space *space);
 void BoardDXGateKeyExec(s32 player);
+BOOL BoardDXGateOpenCheck(s32 player); // gates are open for this player right now
 BOOL BoardDXMinigameKeyExec(s32 player, s32 space);
 void BoardDXWinExec(s32 mess, s32 player);
 void BoardDXResumeSet(s32 player);

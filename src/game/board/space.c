@@ -705,7 +705,7 @@ s32 BoardSpaceWalkExec(s32 player, s32 space)
         BoardLotteryExec();
         return 1;
     }
-    if (space_ptr->flag & 0x20000000) {
+    if ((space_ptr->flag & 0x20000000) && GWLegacyGet() < 0) { // on a legacy board it is an ordinary space, with a gate behind it
         ExecPipeSpace(player, space);
         return 1;
     }

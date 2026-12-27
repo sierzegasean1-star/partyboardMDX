@@ -17,6 +17,9 @@ struct PropLook {
     float wide = 1; // as much wider than high as this
     std::array<float, 3> tint = { 1, 1, 1 };
     bool middle = false; // its middle is at 0, not its lowest point
+    // Of a gate only its frame, or one of its doors (the one on the left or on the right), which hangs at 0. The height
+    // is that of the whole gate.
+    enum Part { WHOLE, FRAME, DOOR_LEFT, DOOR_RIGHT } part = WHOLE;
 };
 bool prop_build(const Form &form, const PropLook &look, Bytes &out);
 

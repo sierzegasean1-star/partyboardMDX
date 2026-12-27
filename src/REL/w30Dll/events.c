@@ -178,7 +178,7 @@ s32 EvStepsGet(s32 from, s32 to) // on the shortest way
         }
         for (i = 0; i < s->link_cnt; i++) {
             const s32 next = s->link[i];
-            if (steps[next] == 0xFF && !(BoardSpaceFlagGet(0, next) & LINK_PSEUDO)) {
+            if (steps[next] == 0xFF && !(BoardSpaceFlagGet(0, next) & (LINK_PSEUDO | 0x20000000))) { // gates are shut
                 steps[next] = steps[at] + 1;
                 queue[tail++] = next;
             }

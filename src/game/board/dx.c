@@ -535,7 +535,7 @@ void BoardDXShopItemsGet(s32 player, s32 *items)
         }
         count++;
     }
-    if (GWLegacyGet() >= 0) {
+    if (GWLegacyGet() >= 0 && BoardSpaceFlagSearch(0, 0x20000000) <= 0) {
         weight[DX_ITEM_SKELETON_KEY] = 0; // nothing there has a lock
     }
     else if (fixed[2] != 0xFF && reserved != 3) {
@@ -1142,7 +1142,12 @@ s32 BoardDXComItemWeightGet(s32 player, s32 item)
                 return 0;
             }
             star = BoardSpaceStarGetCurr();
-            if (GWLegacyGet() < 0 && board >= 0 && board < 6 && star != 0 && (gateStar[board][0] == star || gateStar[board][1] == star)) {
+            if (GWLegacyGet() >= 0) { // is the Star behind a gate, or much nearer through one?
+                const s32 around = BoardComPathShortcutLenGet(GWPlayer[player].space_curr, 8, 0);
+                const s32 through = BoardComPathShortcutLenGet(GWPlayer[player].space_curr, 8, 1);
+                return BoardSpaceFlagSearch(0, 0x20000000) > 0 && through > 0 && (around == 0 || through + 5 < around) ? 53 : weight;
+            }
+            if (board >= 0 && board < 6 && star != 0 && (gateStar[board][0] == star || gateStar[board][1] == star)) {
                 return 53;
             }
             return weight;
@@ -1396,7 +1401,7 @@ void BoardDXResumeClear(void)
 
 // ---------------------------------------------------------------- Skeleton Key
 
-static BOOL KeyPromptExec(s32 player, s32 messAsk, s32 messYes, s32 messNo)
+static BOOL KeyPromptExec(s32 player, u32 messAsk, s32 messYes, s32 messNo)
 {
     BOOL used = FALSE;
     s32 choice;
@@ -1404,7 +1409,7 @@ static BOOL KeyPromptExec(s32 player, s32 messAsk, s32 messYes, s32 messNo)
     dxPortrait = DX_PORTRAIT_KEY;
     BoardPlayerIdleSet(player);
     while (1) {
-        BoardWinCreateChoice(1, DX_MESS(messAsk), 1, 0);
+        BoardWinCreateChoice(1, messAsk, 1, 0);
         if (GWPlayer[player].com) {
             BoardComKeySetLeft();
         }
@@ -1432,8 +1437,38 @@ static BOOL KeyPromptExec(s32 player, s32 messAsk, s32 messYes, s32 messNo)
     return used;
 }
 
+// On the boards of the old games: whether a computer player gets much nearer to the Star through the gate at this fork
+static BOOL KeyWorthCheck(s32 player)
+{
+    BoardSpace *space = BoardSpaceGet(0, GWPlayer[player].space_curr);
+    s32 through = 99, around = 99;
+    s32 i;
+
+    for (i = 0; i < space->link_cnt; i++) {
+        const u32 flag = BoardSpaceFlagGet(0, space->link[i]);
+        s32 steps = BoardComPathShortcutLenGet(space->link[i], 8, 0);
+
+        if (flag & 0x06000000) {
+            continue;
+        }
+        if (steps == 0 && BoardSpaceTypeGet(0, space->link[i]) != 8) {
+            steps = 99;
+        }
+        if (flag & 0x20000000) {
+            through = steps < through ? steps : through;
+        }
+        else {
+            around = steps < around ? steps : around;
+        }
+    }
+    return through + 4 < around;
+}
+
 static BOOL KeyUsableCheck(s32 player)
 {
+    if (GWPlayer[player].com && GWLegacyGet() >= 0 && BoardPlayerItemFind(player, DX_ITEM_SKELETON_KEY) != -1 && !KeyWorthCheck(player)) {
+        return FALSE;
+    }
     if (GWPlayer[player].com && GWLegacyGet() < 0 && GWBoardGet() == BOARD_ID_MAIN6 && GWPlayer[player].space_curr == 0x66 && BoardSpaceStarGetCurr() == 0x60) {
         return FALSE; // this pipe leads away from the Star
     }
@@ -1452,7 +1487,7 @@ void BoardDXGateKeyExec(s32 player)
     space = BoardSpaceGet(0, GWPlayer[player].space_curr);
     for (i = 0; i < space->link_cnt; i++) {
         if (BoardSpaceFlagGet(0, space->link[i]) & 0x20000000) {
-            KeyPromptExec(player, 0x7C, 0x7D, 0x81);
+            KeyPromptExec(player, GWLegacyGet() < 0 ? DX_MESS(0x7C) : partyboard_legacy_say("This gate seems to be locked.\nI could open it for you...\nWhat should I do?\n|Open it\n|Don't open it\n|View Map", TRUE), 0x7D, 0x81);
             return;
         }
     }
@@ -1467,7 +1502,7 @@ BOOL BoardDXMinigameKeyExec(s32 player, s32 space)
     if (GWLegacyGet() >= 0 || board < 0 || board >= 6 || itemGameSpace[board] != space || !KeyUsableCheck(player)) {
         return FALSE;
     }
-    return KeyPromptExec(player, 0x7E, 0x7F, 0x81);
+    return KeyPromptExec(player, DX_MESS(0x7E), 0x7F, 0x81);
 }
 
 // ---------------------------------------------------------------- Reverse Mushroom

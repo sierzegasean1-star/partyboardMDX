@@ -1348,6 +1348,64 @@ static void IsleShow(void)
 }
 
 // ---- All boards
+// ---- Skeleton Key gates, two on every board. Whether somebody may take the way is decided at the fork before it, like
+// everywhere in this game (the space after the fork has the flag of a gate). Here they only open and close.
+static const u8 gateAt[6][2][3] = { // the place before it, its own, and the one after it
+    { { 123, 109, 76 }, { 121, 147, 63 } },
+    { { 133, 106, 134 }, { 135, 107, 136 } },
+    { { 116, 125, 117 }, { 140, 126, 141 } },
+    { { 112, 111, 136 }, { 105, 106, 107 } },
+    { { 115, 117, 116 }, { 135, 137, 136 } },
+    { { 131, 136, 137 }, { 150, 141, 130 } },
+};
+#define GATE_HINGE (175.0f * 212.0f / 400.0f) // from its middle
+static s32 gateDoor[2][2];
+static f32 gateRot[2];
+static BOOL gateOpen[2];
+
+static void GatesCreate(void)
+{
+    s32 i, k;
+
+    for (i = 0; i < 2; i++) {
+        const u8 *at = gateAt[board - BOARD_CHILLY][i];
+        const LegacyProp prop = LEGACY_PROP3_GATE + 3 * (board - BOARD_CHILLY);
+        Vec pos, from, to;
+
+        EvPlaceGet(at[0], &from);
+        EvPlaceGet(at[1], &pos);
+        EvPlaceGet(at[2], &to);
+        gateRot[i] = EvDirection(&from, &to);
+        gateOpen[i] = FALSE;
+        EvPropNew(prop, &pos, gateRot[i], 0);
+        for (k = 0; k < 2; k++) {
+            const f32 side = k ? GATE_HINGE : -GATE_HINGE;
+            Vec hinge = pos;
+            hinge.x += side * cosd(gateRot[i]);
+            hinge.z -= side * sind(gateRot[i]);
+            gateDoor[i][k] = EvPropNew(prop + 1 + k, &hinge, gateRot[i], 0);
+        }
+    }
+}
+
+static void GatesWalk(s32 original) // somebody comes to one of its two sides
+{
+    s32 i;
+
+    for (i = 0; i < 2; i++) {
+        const u8 *at = gateAt[board - BOARD_CHILLY][i];
+        const f32 side = original == at[0] ? 1 : original == at[2] ? -1 : 0;
+
+        if (side == 0) {
+            continue;
+        }
+        gateOpen[i] = !gateOpen[i];
+        evThings[gateDoor[i][0]].rotTo = gateRot[i] - (gateOpen[i] ? 100.0f * side : 0);
+        evThings[gateDoor[i][1]].rotTo = gateRot[i] + (gateOpen[i] ? 100.0f * side : 0);
+        HuAudFXPlay(gateOpen[i] ? 842 : 829);
+    }
+}
+
 static void TurnBegin(void) // before the first player's turn. The screen is still dark.
 {
     if (state->turn == GWSystem.turn) {
@@ -1402,6 +1460,7 @@ s32 Events3Walk(s32 player, s32 original, BOOL big)
 {
     s32 i, k;
 
+    GatesWalk(original);
     switch (board) {
         case BOARD_CHILLY:
             if (!big && original == 143) {
@@ -1614,6 +1673,7 @@ void Events3Create(s32 legacy)
             IsleShow();
             break;
     }
+    GatesCreate();
     EvLinksApplyAll();
     boardTurnFunc = TurnBegin;
 }

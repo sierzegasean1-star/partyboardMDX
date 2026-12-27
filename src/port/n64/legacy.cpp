@@ -389,6 +389,12 @@ const PropSource kProps[LEGACY_PROP_NUM] = {
     { 19, 390, { 190 }, 3 },
     { 19, 391, { 340 }, 3 }, // drawbridge
     { 19, 392, { 230 }, 3 }, // an arrow that lies on the ground
+    { 19, 354, { 212, 0, 1, { 1, 1, 1 }, false, n64::PropLook::FRAME }, 3 }, { 19, 354, { 212, 0, 1, { 1, 1, 1 }, false, n64::PropLook::DOOR_LEFT }, 3 }, { 19, 354, { 212, 0, 1, { 1, 1, 1 }, false, n64::PropLook::DOOR_RIGHT }, 3 }, // gates
+    { 19, 359, { 212, 0, 1, { 1, 1, 1 }, false, n64::PropLook::FRAME }, 3 }, { 19, 359, { 212, 0, 1, { 1, 1, 1 }, false, n64::PropLook::DOOR_LEFT }, 3 }, { 19, 359, { 212, 0, 1, { 1, 1, 1 }, false, n64::PropLook::DOOR_RIGHT }, 3 },
+    { 19, 366, { 212, 0, 1, { 1, 1, 1 }, false, n64::PropLook::FRAME }, 3 }, { 19, 366, { 212, 0, 1, { 1, 1, 1 }, false, n64::PropLook::DOOR_LEFT }, 3 }, { 19, 366, { 212, 0, 1, { 1, 1, 1 }, false, n64::PropLook::DOOR_RIGHT }, 3 },
+    { 19, 373, { 212, 0, 1, { 1, 1, 1 }, false, n64::PropLook::FRAME }, 3 }, { 19, 373, { 212, 0, 1, { 1, 1, 1 }, false, n64::PropLook::DOOR_LEFT }, 3 }, { 19, 373, { 212, 0, 1, { 1, 1, 1 }, false, n64::PropLook::DOOR_RIGHT }, 3 },
+    { 19, 383, { 212, 0, 1, { 1, 1, 1 }, false, n64::PropLook::FRAME }, 3 }, { 19, 383, { 212, 0, 1, { 1, 1, 1 }, false, n64::PropLook::DOOR_LEFT }, 3 }, { 19, 383, { 212, 0, 1, { 1, 1, 1 }, false, n64::PropLook::DOOR_RIGHT }, 3 },
+    { 19, 387, { 212, 0, 1, { 1, 1, 1 }, false, n64::PropLook::FRAME }, 3 }, { 19, 387, { 212, 0, 1, { 1, 1, 1 }, false, n64::PropLook::DOOR_LEFT }, 3 }, { 19, 387, { 212, 0, 1, { 1, 1, 1 }, false, n64::PropLook::DOOR_RIGHT }, 3 },
 };
 
 std::string g_say[8];

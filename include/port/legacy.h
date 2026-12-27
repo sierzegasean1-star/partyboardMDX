@@ -124,6 +124,8 @@ typedef enum { // things that stand on those boards, from the player's own ROM
     LEGACY_PROP3_PIPE_GREEN,
     LEGACY_PROP3_BRIDGE,
     LEGACY_PROP3_ARROW,
+    LEGACY_PROP3_GATE, // frame, left and right door, for every one of the six boards
+    LEGACY_PROP3_GATE_LAST = LEGACY_PROP3_GATE + 17,
     LEGACY_PROP_NUM
 } LegacyProp;
 s32 partyboard_legacy_prop(LegacyProp prop); // for BoardModelCreate

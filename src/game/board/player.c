@@ -1016,7 +1016,7 @@ void BoardPlayerTurnMoveExec(s32 arg0)
     block_14:
         temp_r30 = BoardSpaceTypeGet(0, sp8);
         temp_r27 = BoardSpaceFlagGet(0, sp8);
-        if ((temp_r30 == 0 || temp_r30 == 8 || temp_r30 == 10) && ((temp_r27 & 0x20000000) == 0) || var_r28 != 0) {
+        if ((temp_r30 == 0 || temp_r30 == 8 || temp_r30 == 10) && ((temp_r27 & 0x20000000) == 0 || GWLegacyGet() >= 0) || var_r28 != 0) {
             var_r28 = 0;
             continue;
         }
@@ -1152,6 +1152,11 @@ static inline u32 BoardJunctionMaskGet(void)
 static inline BOOL GatePassCheck(s32 player)
 {
     return BoardPlayerSizeGet(player) == 1 || dxStatus[player].skeleton || partyboard_mod(MOD_MINI_GATES);
+}
+
+BOOL BoardDXGateOpenCheck(s32 player)
+{
+    return GatePassCheck(player);
 }
 
 static inline s32 GetLinkCount(s32 playerIdx, s32 boardIdx)

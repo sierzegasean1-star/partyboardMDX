@@ -1,7 +1,10 @@
 #include "game/board/com_path.h"
+#include "game/board/dx.h"
+#include "game/board/player.h"
 #include "game/board/space.h"
 #include "game/flag.h"
 #include "game/gamework_data.h"
+#include "port/mods.h"
 
 #include <string.h>
 
@@ -304,7 +307,8 @@ static inline void PopulateCandidates(s16 start, s16 len) {
 
 #ifdef TARGET_PC
 // The boards from other games have more loops than the search below can take: the steps from a space to every other one.
-static void StepsCount(s32 from, s16 steps[BOARD_SPACE_MAX + 1])
+// gates: also through the ones that need a Skeleton Key
+static void StepsCount(s32 from, BOOL gates, s16 steps[BOARD_SPACE_MAX + 1])
 {
     s16 list[2 * BOARD_SPACE_MAX + 2];
     s32 head = BOARD_SPACE_MAX;
@@ -324,7 +328,7 @@ static void StepsCount(s32 from, s16 steps[BOARD_SPACE_MAX + 1])
             const s32 to = space->link[i];
             const s32 type = BoardSpaceTypeGet(0, to);
 
-            if (steps[to] >= 0 || (BoardSpaceFlagGet(0, to) & 0x06000000)) {
+            if (steps[to] >= 0 || (BoardSpaceFlagGet(0, to) & (gates ? 0x06000000 : 0x26000000))) {
                 continue;
             }
             if (type == 0 || type == 8) {
@@ -348,15 +352,18 @@ static s16 StepsBestLinkGet(s16 from, u32 flag)
     s32 choices = 0;
     s16 best = -1;
     s32 i, j;
+    const s32 player = GWSystem.player_curr;
+    const BOOL now = player >= 0 && BoardDXGateOpenCheck(player);
+    const BOOL later = player >= 0 && (BoardPlayerItemFind(player, DX_ITEM_SKELETON_KEY) != -1 || BoardPlayerSizeGet(player) == 1 || partyboard_mod(MOD_MINI_GATES));
 
     for (i = 0; i < space->link_cnt; i++) {
         const s32 to = space->link[i];
 
-        if (BoardSpaceFlagGet(0, to) & 0x06000000) {
+        if (BoardSpaceFlagGet(0, to) & (now ? 0x06000000 : 0x26000000)) {
             continue;
         }
         choices++;
-        StepsCount(to, steps);
+        StepsCount(to, later, steps);
         for (j = 1; j <= BoardSpaceCountGet(0); j++) {
             if (steps[j] >= 0 && steps[j] < least && (flag ? (BoardSpaceFlagGet(0, j) & flag) != 0 : BoardSpaceTypeGet(0, j) == 8)) {
                 least = steps[j];
@@ -388,7 +395,7 @@ s16 BoardComPathShortcutLenGet(s16 space, u32 type, s32 block_pipe) {
     if (GWLegacyGet() >= 0) {
         s16 steps[BOARD_SPACE_MAX + 1];
 
-        StepsCount(space, steps);
+        StepsCount(space, block_pipe != 0, steps);
         len = 0;
         for (i = 1; i <= BoardSpaceCountGet(0); i++) {
             if (steps[i] > 0 && steps[i] <= 30 && BoardSpaceTypeGet(0, i) == type && (len == 0 || steps[i] < len)) {
@@ -505,7 +512,7 @@ s16 BoardComPathLenGet(s16 space, s16 space_other) {
     if (GWLegacyGet() >= 0) {
         s16 steps[BOARD_SPACE_MAX + 1];
 
-        StepsCount(space, steps);
+        StepsCount(space, FALSE, steps);
         return steps[space_other] > 0 && steps[space_other] <= 30 ? steps[space_other] : 0;
     }
 #endif
