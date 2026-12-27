@@ -996,7 +996,7 @@ void BoardPlayerTurnMoveExec(s32 arg0)
 #ifdef TARGET_PC
         {
             const s32 event = BoardSpaceWalkEventExec();
-            if (event == 2) { // he is on another space now, and this step counts there
+            if (event == 2 && GWLegacyGet() >= 0) { // he is on another space now, and this step counts there
                 sp8 = GWPlayer[arg0].space_curr;
             }
             else if (event != 0) {
