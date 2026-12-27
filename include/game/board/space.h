@@ -25,6 +25,10 @@ void BoardSpaceWalkMiniEventFuncSet(BoardSpaceEventFunc func);
 void BoardSpaceLandEventFuncSet(BoardSpaceEventFunc func);
 #ifdef TARGET_PC
 SHARED_SYM extern void (*boardSpaceBlueHook)(s32 player, s32 space); // after somebody got the Coins of a Blue Space
+// when somebody has stopped, before anything happens there; TRUE: he is on another space now, and that is the one that counts
+SHARED_SYM extern BOOL (*boardLandHook)(s32 player, s32 space);
+// 1: the player rolls once more after what happens on his space, 2: and walks backward
+SHARED_SYM extern s32 boardRollAgain;
 #endif
 s32 BoardSpaceWalkEventExec(void);
 s32 BoardSpaceWalkMiniEventExec(void);

@@ -88,6 +88,33 @@ void EvPlayerShow(s32 player, BOOL show);
 void EvPlaceOn(s32 player, s32 space);
 void EvFlyTo(s32 player, s32 space, f32 height, s32 frames);
 
+// ---- What drives and flies, see events_move.c
+#define EV_WAY_MAX 64
+extern Vec evWay[EV_WAY_MAX];
+extern f32 evWayAt[EV_WAY_MAX]; // how far it is from the start
+extern s32 evWayNum; // 0: a new one can begin
+void EvWayAddPos(const Vec *pos);
+void EvWayAdd(const u8 *list, s32 num); // places of the old game
+f32 EvWayLength(void);
+void EvWayPos(f32 at, Vec *pos); // straight on before the start and after the end
+f32 EvWayTurn(f32 at); // where something that drives there looks
+f32 EvWayNear(const Vec *pos); // the place on the way that is nearest
+void EvThingDrive(s32 thing, f32 at);
+u8 EvPlayersOn(const u8 *list, s32 num); // a bit for everybody who is on one of these spaces
+
+// Players who are thrown off the board
+void EvKnockClear(void);
+void EvKnockStart(s32 player, f32 turn);
+void EvKnockWait(s32 frames); // while they fly
+void EvHomeDrop(u8 who, s32 start);
+void EvHop(s32 player, const Vec *to, f32 height, s32 frames);
+void EvHopAll(u8 who, s32 space, f32 height, s32 frames); // all of them at the same time
+
+// ---- Drawing, for EventsDraw. alpha: 0 to 255
+void EvColor(u8 r, u8 g, u8 b, f32 alpha);
+void EvCorner(f32 x, f32 y, f32 z);
+void EvFigureDraw(const Vec *at, s32 figure, GXColor on, GXColor off); // 0 to 5, 105 wide and 185 high, on the ground
+
 // ---- The boards of Mario Party 2, see events2.c
 void Events2Create(s32 legacy);
 void Events2Destroy(void);
@@ -95,5 +122,14 @@ s32 Events2Walk(s32 player, s32 original, BOOL big);
 BOOL Events2Land(s32 player, s32 original);
 void Events2Update(void);
 void Events2Draw(void);
+
+// ---- The boards of Mario Party 3, see events3.c
+void Events3Create(s32 legacy);
+void Events3Destroy(void);
+s32 Events3Walk(s32 player, s32 original, BOOL big);
+BOOL Events3Land(s32 player, s32 original);
+BOOL Events3WayOpen(s32 from, s32 to); // spaces of this game
+void Events3Update(void);
+void Events3Draw(void);
 
 #endif

@@ -29,7 +29,7 @@ typedef struct {
 
 static EventState *state;
 static s32 board = -1;
-static BOOL second; // it is one of Mario Party 2
+static BOOL second, third; // it is one of Mario Party 2 or 3
 
 // ---- The ways between the spaces, which some events change
 typedef struct {
@@ -87,6 +87,9 @@ static BOOL WayOpen(s32 from, s32 to)
 {
     s32 i;
 
+    if (third) {
+        return Events3WayOpen(from, to);
+    }
     if (board == BOARD_LUIGI) {
         for (i = 0; i < DOOR_NUM; i++) {
             if (EvSpace(doorTbl[i].from) == from && EvSpace(doorTbl[i].to) == to) {
@@ -1476,7 +1479,7 @@ s32 EventsWalk(void)
     const BOOL big = BoardPlayerSizeGet(player) == 2 || GWPlayer[player].bowser_suit;
     s32 i;
 
-    if (board < 0 && !second) {
+    if (board < 0 && !second && !third) {
         return 0;
     }
     if (forced) {
@@ -1488,6 +1491,9 @@ s32 EventsWalk(void)
     }
     if (second) {
         return Events2Walk(player, original, big);
+    }
+    if (third) {
+        return Events3Walk(player, original, big);
     }
     switch (board) {
         case BOARD_DK:
@@ -1575,14 +1581,14 @@ BOOL EventsLand(void)
     const s32 original = partyboard_legacy_original(GWPlayer[player].space_curr);
     s32 i;
 
-    if (board < 0 && !second) {
+    if (board < 0 && !second && !third) {
         return FALSE;
     }
     BoardCameraViewSet(2);
     EvLookFront(player);
     BoardCameraMotionWait();
-    if (second) {
-        if (!Events2Land(player, original)) {
+    if (second || third) {
+        if (!(second ? Events2Land(player, original) : Events3Land(player, original))) {
             return FALSE;
         }
         EvLookAtPlayer(player);
@@ -1672,6 +1678,9 @@ static void EventsProcess(void)
         if (second) {
             Events2Update();
         }
+        if (third) {
+            Events3Update();
+        }
         ThingsMove();
         HuPrcVSleep();
     }
@@ -1694,7 +1703,8 @@ void EventsCreate(void)
     }
     board = legacy >= 0 && partyboard_legacy_rom(legacy) == 1 ? legacy : -1;
     second = legacy >= 0 && partyboard_legacy_rom(legacy) == 2;
-    if (board < 0 && !second) {
+    third = legacy >= 0 && partyboard_legacy_rom(legacy) == 3;
+    if (board < 0 && !second && !third) {
         return;
     }
     state = (EventState *)GWSystem.board_data;
@@ -1799,6 +1809,9 @@ void EventsCreate(void)
     if (second) {
         Events2Create(legacy);
     }
+    if (third) {
+        Events3Create(legacy);
+    }
     process = HuPrcChildCreate(EventsProcess, 0x2004, 0x2000, 0, boardMainProc);
 }
 
@@ -1807,10 +1820,11 @@ void EventsDestroy(void)
     s32 i;
 
     boardStarDuelHook = NULL;
-    if (board < 0 && !second) {
+    if (board < 0 && !second && !third) {
         return;
     }
     Events2Destroy();
+    Events3Destroy();
     if (process) {
         HuPrcKill(process);
         process = NULL;
@@ -1820,7 +1834,7 @@ void EventsDestroy(void)
     }
     evThingNum = 0;
     board = -1;
-    second = FALSE;
+    second = third = FALSE;
 }
 
 // ---- Whose plant it is
@@ -1831,6 +1845,9 @@ void EventsDraw(void)
 
     if (second) {
         Events2Draw();
+    }
+    if (third) {
+        Events3Draw();
     }
     if (board != BOARD_PEACH) {
         return;

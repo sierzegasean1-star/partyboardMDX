@@ -837,17 +837,14 @@ void fn_1_85C8(void)
                     continue;
                 }
                 // Only here: the file select loads every party too, to tell about it
-                u16 skins = 0;
                 partyboard_guests_clear();
+                partyboard_skins_clear();
                 for (var_r30 = 0; var_r30 < 4; var_r30++) {
                     if (GWPlayer[var_r30].guest) {
                         partyboard_guest_slot_set(GWPlayer[var_r30].guest_who, GWPlayer[var_r30].character);
                     }
-                    if (GWPlayer[var_r30].skin) {
-                        skins |= GWPlayer[var_r30].guest ? N64_SKIN_GUEST(GWPlayer[var_r30].guest_who) : 1 << GWPlayer[var_r30].character;
-                    }
+                    partyboard_skin_set(GWPlayer[var_r30].character, GWPlayer[var_r30].look != N64_LOOK_USUAL ? GWPlayer[var_r30].look : GWPlayer[var_r30].skin);
                 }
-                partyboard_skins_set(skins);
                 var_r30 = 0;
 #endif
                 HuDataDirClose(DATADIR_MENT);
@@ -3984,9 +3981,9 @@ static s32 CellMove(MentDllUnkBss3114Struct *player, s32 dx, s32 dy, BOOL decide
     return partyboard_select_move(cells, player - lbl_1_bss_3114, dx, dy, taken);
 }
 
-// The looks from Mario Party 3: X changes the one of the character under the cursor, and with it the pictures of that
-// character here and in the following screens
-static ANIMDATA *skinAnim[8 + GUEST_NUM][3][2]; // first the characters, then the guests
+// The looks from the Nintendo 64 games: X changes the one of the character under the cursor, and with it the pictures of
+// that character here and in the following screens
+static ANIMDATA *skinAnim[8 + GUEST_NUM][3]; // the ones they have now, if not those from before. First the characters, then the guests.
 
 static void SkinPicturesSet(s32 charNo)
 {
@@ -3994,13 +3991,14 @@ static void SkinPicturesSet(s32 charNo)
         s16 grp, member, anim;
     } place[] = { { 0, 0, 0 }, { 1, 0, 1 }, { 2, 7, 1 }, { 2, 0x1F, 1 }, { 2, 0x37, 2 } };
     static const s32 file[] = { DATA_MAKE_NUM(DATADIR_MENT, 0x1A), DATA_MAKE_NUM(DATADIR_MENT, 0x31), DATA_MAKE_NUM(DATADIR_MENT, 0x4E) };
-    const BOOL old = partyboard_skin_is(charNo);
     const BOOL guest = GUEST_CHARNO_CHECK(charNo);
+    ANIMDATA *before[3] = { NULL, NULL, NULL };
+    u8 read = 0;
     s32 i;
 
     for (i = 0; i < 5; i++) {
         s16 grp = place[i].grp == 0 ? lbl_1_bss_35BC[0].unk_30 : place[i].grp == 1 ? lbl_1_bss_35BC[0].unk_34 : lbl_1_bss_35BC[0].unk_3C;
-        ANIMDATA **anim = skinAnim[guest ? 8 + CELL_GUEST(charNo) : charNo][place[i].anim];
+        ANIMDATA **anim = &skinAnim[guest ? 8 + CELL_GUEST(charNo) : charNo][place[i].anim];
         HUSPRITE *sprite;
         if (place[i].grp != 0 && lbl_1_bss_A8[0] != 0) {
             continue; // those screens are only in Party Mode
@@ -4009,36 +4007,44 @@ static void SkinPicturesSet(s32 charNo)
             break; // guests get the pictures there once it is known whose places they have
         }
         sprite = &HuSprData[HuSprGrpData[grp].members[guest ? CELL_SPR(charNo) : place[i].member + charNo]];
-        if (anim[old] == NULL) { // the one of the look this character has now
-            anim[old] = HuSprAnimReadFile(guest ? GUEST_DATANUM(CELL_GUEST(charNo), file[place[i].anim]) : file[place[i].anim] + charNo);
-            HuSprAnimLock(anim[old]);
+        if (!(read & 1 << place[i].anim)) { // the one of the look this character has now
+            read |= 1 << place[i].anim;
+            if (*anim != NULL) {
+                before[place[i].anim] = *anim;
+            }
+            *anim = HuSprAnimReadFile(guest ? GUEST_DATANUM(CELL_GUEST(charNo), file[place[i].anim]) : file[place[i].anim] + charNo);
+            HuSprAnimLock(*anim);
         }
-        sprite->data = anim[old];
+        sprite->data = *anim;
+    }
+    for (i = 0; i < 3; i++) {
+        if (before[i] != NULL) {
+            HuSprAnimKill(before[i]);
+        }
     }
 }
 
 static void SkinToggle(s32 cell)
 {
-    partyboard_skin_toggle(cell);
+    if (!partyboard_skin_next(cell)) {
+        HuAudFXPlay(4); // without the files there is nothing to see
+        return;
+    }
     SkinPicturesSet(cell);
-    HuAudFXPlay(partyboard_n64_game(3) ? 2 : 4); // without the file there is nothing to see
+    HuAudFXPlay(2);
 }
 
 // Only those who play keep it
 static void SkinsChosen(void)
 {
-    u16 mask = 0;
-    s32 i;
+    s32 i, j;
 
-    for (i = 0; i < 4; i++) {
-        s32 cell = lbl_1_bss_3114[i].unk_68;
-        mask |= GUEST_CHARNO_CHECK(cell) ? N64_SKIN_GUEST(CELL_GUEST(cell)) : 1 << cell;
-    }
-    mask = partyboard_skins() & ~mask;
     for (i = 0; i < 8 + GUEST_NUM; i++) {
-        if (mask & 1 << i) {
-            const s32 cell = i < 8 ? i : GUEST_CHARNO(i - 8);
-            partyboard_skin_toggle(cell);
+        const s32 cell = i < 8 ? i : GUEST_CHARNO(i - 8);
+        for (j = 0; j < 4 && lbl_1_bss_3114[j].unk_68 != cell; j++) {
+        }
+        if (j == 4 && partyboard_skin_get(cell) != N64_LOOK_USUAL) {
+            partyboard_skin_set(cell, N64_LOOK_USUAL);
             SkinPicturesSet(cell);
         }
     }
@@ -4256,7 +4262,7 @@ void fn_1_151B8(MentDllUnkBss35BCStruct *arg0, s32 arg1, s32 arg2, s32 arg3)
 
 #ifdef TARGET_PC
     memset(skinAnim, 0, sizeof(skinAnim));
-    partyboard_skins_set(0);
+    partyboard_skins_clear();
     var_r30 = HuSprGrpCreate(0x35 + 2 * GUEST_NUM);
 #else
     var_r30 = HuSprGrpCreate(0x35);

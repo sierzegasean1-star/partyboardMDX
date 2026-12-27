@@ -386,6 +386,12 @@ static void TexturesInit(void)
     GXInitTexObjLOD(&shadowTex, GX_LINEAR, GX_LINEAR, 0, 0, 0, GX_FALSE, GX_FALSE, GX_ANISO_1);
 }
 
+void StarHostDataGet(s32 *data, s32 **mot)
+{
+    *data = starHostMdlTbl[GWBoardGet()];
+    *mot = starHostMotTbl[GWBoardGet()];
+}
+
 static void LightSetHook(void)
 {
     const LegacyGround *ground = partyboard_legacy_ground();
@@ -446,8 +452,8 @@ static void CoinsFind(s32 player, s32 coins)
     BoardPlayerIdleSet(player);
 }
 
-// Happening Spaces with an event of their board first, see events.c. Of the others some always lead to the same place. The others hide coins, or a spring that throws the player onto
-// another Happening Space.
+// Happening Spaces have an event of their board, see events.c. If one should have none, it leads to another place, or
+// hides coins or a spring that throws the player onto another Happening Space.
 static s32 LandEvent(void)
 {
     const s32 player = GWSystem.player_curr;

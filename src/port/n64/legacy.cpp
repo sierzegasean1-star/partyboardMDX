@@ -4,6 +4,7 @@
 #include "legacy_art.hpp"
 #include "prop.hpp"
 #include "library.hpp"
+#include "wipe.hpp"
 #include "port/art.h"
 #include "port/netplay.h"
 
@@ -15,6 +16,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <iterator>
 #include <map>
 #include <string>
 #include <thread>
@@ -249,7 +251,69 @@ std::string letters(const std::string &text) // without lines
     return say(text, 999).substr(4);
 }
 
-// ---- The things on the boards of the first two games: where they are in the ROM, and how large they are here
+// ---- Mario Party 3 marks its shops, banks and Boo with signs painted on the ground. This game's own pieces stand there,
+// and there is only one bank, so the signs would look out under them or promise something that isn't there.
+const n64::Sign kChilly[] = {
+    { n64::SIGN_BOARD, 478, 145, 541, 192, { 212, 222, 230 }, 14 },
+    { n64::SIGN_HEXAGON, 528, 157, 575, 191, { 212, 222, 230 }, 14 },
+    { n64::SIGN_BOARD, 530, 223, 609, 275, { 206, 222, 230 }, 14 },
+    { n64::SIGN_BOARD, 317, 605, 405, 669, { 213, 224, 230 }, 14 },
+    { n64::SIGN_BOARD, 666, 608, 741, 667, { 213, 222, 230 }, 14 },
+    { n64::SIGN_HEXAGON, 726, 619, 783, 662, { 213, 222, 230 }, 14 },
+    { n64::SIGN_ROUND, 927, 432, 997, 483, { 65, 78, 107 }, 45 }
+};
+const n64::Sign kBloober[] = {
+    { n64::SIGN_BOARD, 499, 136, 562, 182, { 0, 0, 16 }, 45 },
+    { n64::SIGN_HEXAGON, 550, 147, 595, 181, { 0, 0, 16 }, 45 },
+    { n64::SIGN_BOARD, 671, 231, 749, 281, { 0, 12, 24 }, 45 },
+    { n64::SIGN_BOARD, 400, 604, 488, 667, { 0, 131, 106 }, 45 },
+    { n64::SIGN_BOARD, 717, 609, 791, 670, { 0, 139, 122 }, 45 },
+    { n64::SIGN_HEXAGON, 776, 626, 830, 667, { 0, 139, 122 }, 45 },
+    { n64::SIGN_ROUND, 713, 135, 776, 179, { 0, 8, 24 }, 45 }
+};
+const n64::Sign kSpiny[] = {
+    { n64::SIGN_BOARD, 157, 215, 221, 262, { 238, 152, 93 }, 45 },
+    { n64::SIGN_HEXAGON, 208, 204, 256, 235, { 238, 152, 93 }, 45 },
+    { n64::SIGN_BOARD, 772, 234, 840, 284, { 16, 16, 52 }, 45 },
+    { n64::SIGN_HEXAGON, 803, 264, 850, 297, { 16, 16, 52 }, 45 },
+    { n64::SIGN_BOARD, 642, 339, 720, 391, { 38, 32, 74 }, 45 },
+    { n64::SIGN_BOARD, 760, 603, 845, 667, { 255, 205, 106 }, 45 },
+    { n64::SIGN_ROUND, 922, 273, 989, 319, { 17, 21, 59 }, 45 }
+};
+const n64::Sign kWoody[] = {
+    { n64::SIGN_BOARD, 144, 405, 212, 459, { 65, 82, 22 }, 45 },
+    { n64::SIGN_HEXAGON, 134, 446, 186, 482, { 65, 82, 22 }, 45 },
+    { n64::SIGN_BOARD, 960, 469, 1030, 525, { 59, 106, 24 }, 45 },
+    { n64::SIGN_HEXAGON, 993, 514, 1043, 550, { 59, 106, 24 }, 45 },
+    { n64::SIGN_BOARD, 855, 193, 930, 242, { 25, 57, 16 }, 45 },
+    { n64::SIGN_BOARD, 562, 604, 644, 666, { 74, 135, 32 }, 45 },
+    { n64::SIGN_ROUND, 637, 145, 699, 187, { 40, 66, 24 }, 45 }
+};
+const n64::Sign kCavern[] = {
+    { n64::SIGN_BOARD, 310, 145, 372, 192, { 111, 31, 12 }, 45 },
+    { n64::SIGN_HEXAGON, 361, 146, 407, 178, { 111, 31, 12 }, 45 },
+    { n64::SIGN_BOARD, 753, 621, 824, 678, { 62, 86, 66 }, 45 },
+    { n64::SIGN_HEXAGON, 810, 633, 867, 674, { 62, 86, 66 }, 45 },
+    { n64::SIGN_BOARD, 252, 315, 329, 367, { 128, 55, 28 }, 45 },
+    { n64::SIGN_BOARD, 875, 422, 955, 478, { 44, 53, 49 }, 45 },
+    { n64::SIGN_ROUND, 405, 461, 473, 514, { 196, 149, 75 }, 36 }
+};
+const n64::Sign kWaluigi[] = {
+    { n64::SIGN_BOARD, 204, 346, 270, 397, { 205, 190, 120 }, 40 },
+    { n64::SIGN_HEXAGON, 255, 352, 301, 387, { 205, 190, 120 }, 40 },
+    { n64::SIGN_BOARD, 752, 366, 819, 417, { 57, 116, 21 }, 45 },
+    { n64::SIGN_HEXAGON, 806, 374, 854, 408, { 57, 116, 21 }, 45 },
+    { n64::SIGN_BOARD, 570, 215, 642, 264, { 47, 99, 12 }, 45 },
+    { n64::SIGN_BOARD, 827, 621, 909, 683, { 49, 107, 9 }, 45 },
+    { n64::SIGN_ROUND, 899, 179, 962, 224, { 49, 105, 12 }, 45 }
+};
+struct SignList {
+    const n64::Sign *signs;
+    int count;
+};
+const SignList kSigns[6] = { { kChilly, (int)std::size(kChilly) }, { kBloober, (int)std::size(kBloober) }, { kSpiny, (int)std::size(kSpiny) }, { kWoody, (int)std::size(kWoody) }, { kCavern, (int)std::size(kCavern) }, { kWaluigi, (int)std::size(kWaluigi) } };
+
+// ---- The things on the boards: where they are in the ROM, and how large they are here
 constexpr s32 kPropFile = 0xC000; // files of the board's directory from here on
 struct PropSource {
     u8 directory;
@@ -302,6 +366,29 @@ const PropSource kProps[LEGACY_PROP_NUM] = {
     { 10, 534, { 220 }, 2 },
     { 10, 535, { 210 }, 2 },
     { 10, 539, { 250 }, 2 },
+    { 19, 353, { 330, 0, 1, { 1, 1, 1 }, true }, 3 }, // the snowman's face, asleep and awake
+    { 19, 358, { 330, 0, 1, { 1, 1, 1 }, true }, 3 },
+    { 19, 356, { 330, 0, 1, { 1, 1, 1 }, true }, 3 }, // snowball
+    { 19, 365, { 110 }, 3 }, // where the big fish blows
+    { 19, 362, { 2600 }, 3 }, // tentacle
+    { 19, 363, { 170, 0, 1, { 1, 1, 1 }, true }, 3 }, // torpedo
+    { 19, 370, { 1.18f }, 3 }, // whirls of sand
+    { 19, 371, { 1.18f }, 3 },
+    { 19, 368, { 300 }, 3 }, // cacti
+    { 19, 369, { 300 }, 3 },
+    { 10, 342, { 190 }, 3 }, // Monty Mole
+    { 19, 375, { 260 }, 3 },
+    { 19, 379, { 140, 0, 1, { 1, 1, 1 }, true }, 3 }, // fruit
+    { 19, 380, { 140, 0, 1, { 1, 1, 1 }, true }, 3 },
+    { 19, 381, { 140, 0, 1, { 1, 1, 1 }, true }, 3 },
+    { 19, 382, { 140, 0, 1, { 1, 1, 1 }, true }, 3 },
+    { 10, 206, { 620 }, 3 }, // Whomp King
+    { 10, 231, { 180 }, 3 }, // Thwomp
+    { 19, 385, { 190 }, 3 }, // mine cart
+    { 19, 389, { 190 }, 3 }, // pipes
+    { 19, 390, { 190 }, 3 },
+    { 19, 391, { 340 }, 3 }, // drawbridge
+    { 19, 392, { 230 }, 3 }, // an arrow that lies on the ground
 };
 
 std::string g_say[8];
@@ -461,6 +548,10 @@ BOOL partyboard_legacy_open(s32 legacy)
     o.back = unit(V { e[0], e[1], e[2] } - V { t[0], t[1], t[2] });
     o.right = unit(cross({ u[0], u[1], u[2] }, o.back));
     o.up = cross(o.back, o.right);
+    if (board.game == 3) {
+        const SignList &list = kSigns[legacy - 14];
+        n64::wipe(o.picture, list.signs, list.count);
+    }
     legacy_enlarge(o.picture, kDetail);
     o.focal = o.picture.height * 0.5f / std::tan(o.picture.fov * kDegree / 2);
 

@@ -59,6 +59,7 @@ Bytes form_paint(const Form &form, const std::vector<std::array<int, 4>> &materi
             q[14 + k] = q[17 + k] = (uint8_t)m[k];
         }
         wrf(q + 20, 50);
+        if (m[3] < -1) wrf(q + 28, (float)(-1 - m[3]) / 255); // light
         wrf(q + 44, 1);
         wr32(q + 52, m[3] >= 0 ? 1 : 0);
         wr32(q + 56, (uint32_t)(head[SYMBOL].size() / 4));
@@ -124,6 +125,8 @@ bool prop_build(const Form &form, const PropLook &look, Bytes &out)
             std::array<int, 4> color = { 255, 255, 255, face.picture };
             if (face.picture < 0 && face.material >= 0) {
                 for (int k = 0; k < 3; k++) color[(size_t)k] = form.colors[(size_t)face.material][(size_t)k];
+                const int alpha = form.colors[(size_t)face.material][3];
+                color[3] = -1 - (255 - (alpha < 255 ? alpha * 6 / 10 : alpha)); // no picture, and how much shines through: more than on the small old screens
             }
             for (int k = 0; k < 3; k++) color[(size_t)k] = std::clamp((int)((float)color[(size_t)k] * look.tint[(size_t)k]), 0, 255);
             auto it = std::find(materials.begin(), materials.end(), color);
@@ -162,7 +165,7 @@ bool prop_build(const Form &form, const PropLook &look, Bytes &out)
         lo = { std::min(lo.x, p.p.x), std::min(lo.y, p.p.y), std::min(lo.z, p.p.z) };
         hi = { std::max(hi.x, p.p.x), std::max(hi.y, p.p.y), std::max(hi.z, p.p.z) };
     }
-    const double k = look.height / std::max(hi.y - lo.y, 1e-6), a = look.turn * 3.14159265358979 / 180, c = std::cos(a), s = std::sin(a);
+    const double k = look.height / (hi.y - lo.y > 0.5 ? hi.y - lo.y : std::max(hi.x - lo.x, 1e-6)), a = look.turn * 3.14159265358979 / 180, c = std::cos(a), s = std::sin(a);
     for (Point &p : m.points) {
         const double x = (p.p.x - (lo.x + hi.x) / 2) * k * look.wide, z = (p.p.z - (lo.z + hi.z) / 2) * k * look.wide;
         p.p = { x * c + z * s, (p.p.y - (look.middle ? (lo.y + hi.y) / 2 : lo.y)) * k, z * c - x * s };

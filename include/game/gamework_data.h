@@ -110,7 +110,7 @@ typedef struct player_state {
     /* 0x02 */ struct {
 #ifdef TARGET_PC
         u8 guest_who : 2; // GUEST_GENIE, ...
-        u8 skin : 1; // looks like in Mario Party 3
+        u8 skin : 1; // the same as look, for parties saved when there was only N64_LOOK_MP3
         u8 guest : 1; // the Lamp Genie or another guest, in the place of character
         u8 player_idx : 2;
         u8 spark : 1;
@@ -127,7 +127,7 @@ typedef struct player_state {
     /* 0x08 */ union {
         struct {
 #ifdef TARGET_PC
-            u16 PC_PADDING_08: 3;
+            u16 look : 3; // N64_LOOK_...
             u16 team_backup : 1;
             u16 bowser_suit : 1;
             u16 rank : 2;

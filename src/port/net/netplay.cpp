@@ -176,6 +176,15 @@ BOOL partyboard_net_game(int game) {
     return sSession != nullptr;
 }
 
+BOOL partyboard_net_game_any(int game) {
+    for (int i = 0; sSession != nullptr && i < sSession->count(); ++i) {
+        if ((sGames[i] >> game & 1) != 0) {
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
 u32 partyboard_net_pad_read(PADStatus *status) {
     if (!sActive) {
         return PADRead(status);

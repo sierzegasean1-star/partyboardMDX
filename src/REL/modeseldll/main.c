@@ -55,7 +55,7 @@ void ObjectSetup(void)
     OSReport("******* MS ObjectSetup *********\n");
 #ifdef TARGET_PC
     partyboard_guests_clear(); // the party is over
-    partyboard_skins_set(0);
+    partyboard_skins_clear();
 #endif
     lbl_1_bss_78 = omInitObjMan(50, 8192);
     omGameSysInit(lbl_1_bss_78);

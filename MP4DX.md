@@ -52,15 +52,20 @@ Both need the player's own ROM files of Mario Party, Mario Party 2 and Mario Par
 
 ### Looks
 
-X on the character select screens of Party Mode and Mini-Game Mode changes the character under the cursor to the one from Mario Party 3, and back. Every character has his own switch, and the line at the bottom says so ("X Change Skin").
+X on the character select screens of Party Mode and Mini-Game Mode changes the look of the character under the cursor. Every character has his own, and the line at the bottom says so ("X Change Skin"). The looks come one after the other, those whose ROM file is missing are left out:
+
+1. as in this game,
+2. as in Mario Party 3,
+3. for Mario, Luigi, Peach, Yoshi, Wario and Donkey Kong, what they wore on the boards of Mario Party 2: pirate, cowboy, astronaut, explorer and wizard (Pirate, Western, Space, Mystery and Horror Land; on Bowser Land they wore what they always wear). Mario Party 2 had no other characters.
 
 - `src/port/n64/rom.cpp` reads the games' file systems and unpacks their formats, `form.cpp` reads their models: stiff pieces that hang on each other.
 - `src/port/n64/skin_model.cpp` puts every piece on the bone of this game's skeleton that it belongs to. That is why all animations work. The genie of the old Magic Lamp is a single piece with crossed arms. In the pictures he stays like that; to play he gets arms that move.
+- The models of Mario Party 2 have the same joints as those of Mario Party 3 (`kClothes` in `skin_model.cpp`), hats belong to the heads.
 - Toad, Boo and Koopa Kid come from Mario Party 3 as well (`old_puppet` in `skin_model.cpp`) and get their skeleton from `puppet.cpp`, like their looks from the disc.
 - Pictures of the character (status bar, results and so on) are drawn from the old model as well (`skins.cpp`).
-- Only what is drawn changes. Online, everybody sees the looks for which they have the file.
+- Only what is drawn changes. Online, X goes through the looks for which at least one of the players has the file, and everybody sees those for which they have it themselves. A saved party keeps them (`look` in `PlayerState`).
 
-`PARTYBOARD_SKIN_TEST=n` sets the looks for a test game, one bit for each character (256: genie, 512: Toad, 1024: Boo, 2048: Koopa Kid, 65535: everybody).
+`PARTYBOARD_SKIN_TEST=0230` sets the looks for a test game, one digit (`N64_LOOK_...`) for each character, and after the eight for genie, Toad, Boo and Koopa Kid.
 
 ### Legacy Boards
 
@@ -71,7 +76,8 @@ The arrow with the N64 logo, left of the hosts on the board select, leads to the
 - **Ground and spaces.** The boards of the old games are pictures, painted for one camera. `src/port/n64/legacy.cpp` lays the picture on the ground as seen from that camera, and the camera of the board always looks from there. The positions of the spaces come from the ROM, so they are where the old game has them. `legacy_data.inc` says which space leads where, what kind it is, and where shops, lottery, Boo and stars are.
 - **Shops, lottery, Boo's house and star.** This game's boards have a raised frame for each of these and an arrow on the path where they are entered, all of it part of the board's model. Here `src/game/board/tile.c` keeps track of them: they lie folded, at three quarters of their size, on a platform next to the path, and grow to full size away from the path while somebody is in there. `DrawPlatform` and `DrawArrow` in `src/REL/w30Dll/main.c` draw platform and arrow. The arrow points to the nearest side of the tile. The star's platform is a little smaller than on this game's boards. Where the old game has a place for the same thing, it is used. The spaces around an arrow are moved along the path (the numbers after the spaces' own in `legacy_data.inc`), so that the arrow is as far from the space before it as from the one after it, and no nearer than spaces usually are to each other. Spaces where ways meet and those on a painted circle stay where they were.
 - **Paths.** Forks, one-way paths and connections that change during a game in the old games are all open here. Characters jump over gaps where the old games carry them.
-- **Events** of the boards from Mario Party and Mario Party 2 are in `src/REL/w30Dll/events.c` and `events2.c`, see below. On the boards from Mario Party 3, Happening Spaces only carry a player to another place of the board, or give him a few coins.
+- **Events** of the boards from Mario Party and Mario Party 2 are in `src/REL/w30Dll/events.c` and `events2.c`, those of the boards from Mario Party 3 in `events3.c`, see below.
+- **Signs on the ground.** Mario Party 3 marks its shops, banks and Boo with painted signs. This game's own pieces stand there, and there is only one bank, so `src/port/n64/wipe.cpp` paints the signs out when a board is loaded, with the ground around them (`kSigns` in `legacy.cpp` says where they are).
 - **Online**, every PC tells the others which ROM files it has, and only boards that everybody has can be chosen.
 
 `PARTYBOARD_DX_TEST=9` to `28` starts a test game on one of them, `PARTYBOARD_DX_TEST_LEGACY=0` to `19` chooses one in the menu instead of the host's board.
@@ -99,6 +105,21 @@ The arrow with the N64 logo, left of the hosts on the board select, leads to the
 - **Mystery Land**: Happening Spaces take a player to the next of the four places. A UFO goes between two of them for 10 coins, and gets lost one time in six. The curse for 5 coins lets somebody roll only 1 to 3, like a Poison Mushroom.
 - **Horror Land**: day and night, two turns each. Happening Spaces, the lamp in the mansion (10 coins, by day) and a dance with the ghosts (10 coins, by night) change it. The night is the board's other picture (`partyboard_legacy_night`). Whomps guard one way of three forks for 5 coins and don't move at night, Mr. I takes everybody on his way to the other end (10 coins, 5 at night), and at night Big Boo steals from all others at once (15 coins, or 150 for stars).
 - **Bowser Land**: every five turns the Bowser Parade takes everybody on its route to the start, for two coins a space. At three offices its route can be changed for 5 coins, footprints show it. Happening Spaces are pipes to another one, or the way onto and off the Bloober ride.
+
+### Events on the boards from Mario Party 3
+
+`src/REL/w30Dll/events3.c`. What it shares with the others, like people running along a way or being knocked over, is in `events_move.c`. In some of them players have to press A at the right moment. Computer players make it as often as their level says (35, 50, 70 or 85 percent). `Events3Walk()` returns 1 if somebody has been moved and walks on from there, and 2 if that was one of his steps. `boardLandHook` comes before what a space does, and `boardRollAgain` gives another roll.
+
+- **Chilly Waters**: Happening Spaces send a snowball around the middle of the board. Those on its way jump over it with A, or run from it to one of the pink circles. The snowman throws it for 5 coins. On the lake people slip, and with a second player on it the ice breaks and both land at the start.
+- **Deep Bloober Sea**: a Bloober's arm carries players over the trench. The big fish swallows who is near its mouth and doesn't tap A, and an arrow says where it blows them to. At Sushi's torpedo one of four buttons is the wrong one.
+- **Spiny Desert**: whenever the Star moves there are two, and one is a mirage. Happening Spaces are sand pits that lead to each other. Between the cacti players jump twice.
+- **Woody Woods**: Woody gives fruit for 5 coins or another roll, the evil tree fruit that costs 5 coins or makes players walk backward. Monty Mole's signs say which way is open. He turns them every turn, on Happening Spaces, and for 5 coins in his huts.
+- **Creepy Cavern**: mine carts take players to the other end of the rails for 5 coins, if they jump on with A in time. On Happening Spaces by the rails one chases everybody there. The Whomp King lies on one of two ways and wants an item to turn over (Skeleton Key, Mushroom or Poison Mushroom).
+- **Waluigi's Island**: everybody who passes the island of dynamite counts down from 5, and at 0 the players there lose all of their coins. An arrow in the middle says where to go, and is stopped with A. One of two ways has a trap, pipes lead back to the start, Happening Spaces turn the bridges, and the spaces of the small island change every turn.
+
+The Skeleton Key gates of these boards are open.
+
+`PARTYBOARD_DX_TEST_SKILL=100` is how often computer players press A in time.
 
 `PARTYBOARD_DX_TEST_EVENT=n,v` sets byte n of what is saved for these boards, such as `8,2`: night in Horror Land. `PARTYBOARD_DX_TEST_YES=1`: computer players take every offer. `PARTYBOARD_DX_TEST_ROLL=1,3,4,6` is a roll for each player.
 

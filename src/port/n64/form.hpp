@@ -23,7 +23,7 @@ struct Form {
     std::vector<Vertex> vertices;
     std::vector<Face> faces;
     std::vector<Node> nodes; // the first one is the root
-    std::vector<std::array<uint8_t, 3>> colors; // of the materials
+    std::vector<std::array<uint8_t, 4>> colors; // of the materials
     std::vector<Image> images;
 
     bool load(const Bytes &file);

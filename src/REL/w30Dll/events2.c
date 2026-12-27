@@ -30,228 +30,9 @@ static const u8 homeAt[] = { 114, 165, 132, 102, 141, 128 }; // where every boar
 
 #define PARADE_EVERY 5
 
-// ---- A way along places of the old game, for everything that drives
-#define WAY_MAX 64
-static Vec way[WAY_MAX];
-static f32 wayAt[WAY_MAX]; // how far it is from the start
-static s32 wayNum;
-
-static void WayAddPos(const Vec *pos)
+static void HomeDrop(u8 who)
 {
-    if (wayNum == WAY_MAX) {
-        return;
-    }
-    way[wayNum] = *pos;
-    wayAt[wayNum] = 0;
-    if (wayNum > 0) {
-        const f32 x = pos->x - way[wayNum - 1].x, z = pos->z - way[wayNum - 1].z;
-        wayAt[wayNum] = wayAt[wayNum - 1] + sqrtf(x * x + z * z);
-    }
-    wayNum++;
-}
-
-static void WayAdd(const u8 *list, s32 num)
-{
-    s32 i;
-
-    for (i = 0; i < num; i++) {
-        Vec pos;
-        EvPlaceGet(list[i], &pos);
-        WayAddPos(&pos);
-    }
-}
-
-static f32 WayLength(void)
-{
-    return wayAt[wayNum - 1];
-}
-
-static void WayPos(f32 at, Vec *pos) // straight on before the start and after the end
-{
-    f32 part;
-    s32 i = 1;
-
-    while (i < wayNum - 1 && at > wayAt[i]) {
-        i++;
-    }
-    part = wayAt[i] - wayAt[i - 1];
-    part = part < 1.0f ? 0 : (at - wayAt[i - 1]) / part;
-    pos->x = way[i - 1].x + (way[i].x - way[i - 1].x) * part;
-    pos->y = way[i - 1].y;
-    pos->z = way[i - 1].z + (way[i].z - way[i - 1].z) * part;
-}
-
-static f32 WayTurn(f32 at) // where something that drives there looks
-{
-    Vec from, to;
-
-    WayPos(at - 70.0f, &from);
-    WayPos(at + 70.0f, &to);
-    return EvDirection(&from, &to);
-}
-
-static f32 WayNear(const Vec *pos) // the place on the way that is nearest
-{
-    f32 best = 1e12f, at = 0, d;
-
-    for (d = 0; d < WayLength(); d += 25.0f) {
-        Vec p;
-        f32 far2;
-        WayPos(d, &p);
-        far2 = (p.x - pos->x) * (p.x - pos->x) + (p.z - pos->z) * (p.z - pos->z);
-        if (far2 < best) {
-            best = far2;
-            at = d;
-        }
-    }
-    return at;
-}
-
-static void ThingDrive(s32 thing, f32 at)
-{
-    Vec pos;
-
-    WayPos(at, &pos);
-    EvThingPut(thing, &pos, WayTurn(at));
-}
-
-static u8 PlayersOn(const u8 *list, s32 num) // a bit for everybody who is on one of these spaces
-{
-    u8 who = 0;
-    s32 i, p;
-
-    for (p = 0; p < 4; p++) {
-        for (i = 0; i < num; i++) {
-            if (GWPlayer[p].space_curr == EvSpace(list[i])) {
-                who |= 1 << p;
-            }
-        }
-    }
-    return who;
-}
-
-// ---- Players who are thrown off the board, and land at the start
-static struct {
-    BOOL hit;
-    Vec at, speed;
-} knock[4];
-
-static void KnockClear(void)
-{
-    memset(knock, 0, sizeof(knock));
-}
-
-static void KnockStart(s32 player, f32 turn) // the way that he flies
-{
-    knock[player].hit = TRUE;
-    BoardPlayerPosGet(player, &knock[player].at);
-    knock[player].speed.x = 13.0f * sind(turn);
-    knock[player].speed.y = 44.0f;
-    knock[player].speed.z = 13.0f * cosd(turn);
-    HuAudFXPlay(837);
-    omVibrate(player, 12, 4, 2);
-}
-
-static void KnockStep(void)
-{
-    s32 i;
-
-    for (i = 0; i < 4; i++) {
-        Vec *at = &knock[i].at;
-        if (!knock[i].hit) {
-            continue;
-        }
-        VECAdd(at, &knock[i].speed, at);
-        BoardPlayerPosSetV(i, at);
-        BoardPlayerRotSet(i, 0, at->y, at->y * 0.5f);
-        EvPlayerShow(i, at->y < 2100.0f);
-    }
-}
-
-static void Wait(s32 frames) // while they fly
-{
-    while (frames-- > 0) {
-        KnockStep();
-        HuPrcVSleep();
-    }
-}
-
-static void Hop(s32 player, const Vec *to, f32 height, s32 frames)
-{
-    Vec from, pos;
-    s32 i;
-
-    BoardPlayerPosGet(player, &from);
-    BoardPlayerRotSet(player, 0, EvDirection(&from, to), 0);
-    for (i = 1; i <= frames; i++) {
-        const f32 t = (f32)i / frames;
-        pos.x = from.x + (to->x - from.x) * t;
-        pos.y = from.y + (to->y - from.y) * t + 4 * height * t * (1 - t);
-        pos.z = from.z + (to->z - from.z) * t;
-        BoardPlayerPosSetV(player, &pos);
-        HuPrcVSleep();
-    }
-}
-
-// All of them jump from where they are to this space at the same time
-static void HopAll(u8 who, s32 space, f32 height, s32 frames)
-{
-    Vec from[4], to;
-    s32 i, p;
-
-    BoardSpacePosGet(0, space, &to);
-    for (p = 0; p < 4; p++) {
-        BoardPlayerPosGet(p, &from[p]);
-    }
-    HuAudFXPlay(842);
-    for (i = 1; i <= frames; i++) {
-        const f32 t = (f32)i / frames;
-        for (p = 0; p < 4; p++) {
-            Vec pos;
-            if (!(who >> p & 1)) {
-                continue;
-            }
-            pos.x = from[p].x + (to.x + (p & 1 ? 60.0f : -60.0f) - from[p].x) * t;
-            pos.y = from[p].y + (to.y - from[p].y) * t + 4 * height * t * (1 - t);
-            pos.z = from[p].z + (to.z + (p & 2 ? 45.0f : -45.0f) - from[p].z) * t;
-            BoardPlayerPosSetV(p, &pos);
-            BoardPlayerRotSet(p, 0, 720.0f * t, 0);
-        }
-        HuPrcVSleep();
-    }
-    HuAudFXPlay(829);
-    for (p = 0; p < 4; p++) {
-        if (who >> p & 1) {
-            BoardPlayerRotSet(p, 0, 0, 0);
-            EvPlaceOn(p, space);
-            BoardPlayerIdleSet(p);
-        }
-    }
-}
-
-static void HomeDrop(u8 who) // from the sky to the start of the board
-{
-    const s32 start = EvSpace(homeAt[board - BOARD_PIRATE]);
-    Vec pos;
-    s32 p;
-
-    if (who == 0) {
-        return;
-    }
-    Wait(50);
-    KnockClear();
-    EvLookAtSpace(start, 0);
-    BoardSpacePosGet(0, start, &pos);
-    pos.y += 1500.0f;
-    for (p = 0; p < 4; p++) {
-        if (who >> p & 1) {
-            BoardPlayerPosSetV(p, &pos);
-            EvPlayerShow(p, TRUE);
-        }
-    }
-    HopAll(who, start, 0, 45);
-    BoardCameraQuakeSet(20, 20.0f);
-    HuPrcSleep(40);
+    EvHomeDrop(who, EvSpace(homeAt[board - BOARD_PIRATE]));
 }
 
 // ---- What is only light: a beam from above, the one of Bowser, and the figures of his countdown
@@ -291,9 +72,9 @@ static void ShipFire(s32 player, s32 ship)
     EvSay(PORTRAIT_NONE, "Ahoy! The {pirate ship} opens fire\non the bridges!");
     EvPlaceGet(shipAt[ship], &from);
     from.y += 200.0f;
-    KnockClear();
+    EvKnockClear();
     for (i = 0; i < bridgesNum[ship]; i++) {
-        const u8 who = PlayersOn(&bridges[ship][i], 1);
+        const u8 who = EvPlayersOn(&bridges[ship][i], 1);
         Vec to;
         if (who == 0) {
             continue;
@@ -313,17 +94,17 @@ static void ShipFire(s32 player, s32 ship)
             pos.y = from.y + (to.y + 60.0f - from.y) * t + 4 * 520.0f * t * (1 - t);
             pos.z = from.z + (to.z - from.z) * t;
             EvThingPut(ball, &pos, 0);
-            Wait(1);
+            EvKnockWait(1);
         }
         HuAudFXPlay(829);
         BoardCameraQuakeSet(24, 40.0f);
         for (p = 0; p < 4; p++) {
             if (who >> p & 1) {
-                KnockStart(p, EvDirection(&from, &to));
+                EvKnockStart(p, EvDirection(&from, &to));
             }
         }
         hit |= who;
-        Wait(20);
+        EvKnockWait(20);
     }
     if (ball >= 0) {
         EvThingShow(ball, FALSE);
@@ -362,11 +143,11 @@ static void SushiRide(s32 player, s32 i)
     else {
         EvSay(PORTRAIT_NONE, "It's {Sushi} the shark! No Coins? He feels\nsorry for you, and takes you along.");
     }
-    Hop(player, &pier, 60.0f, 24);
+    EvHop(player, &pier, 60.0f, 24);
     pos = water;
     pos.y += 190.0f;
     HuAudFXPlay(842);
-    Hop(player, &pos, 160.0f, 24);
+    EvHop(player, &pos, 160.0f, 24);
     evThings[fish].rotTo = EvDirection(&water, &goal);
     HuPrcSleep(20);
     for (k = 1; k <= 110; k++) {
@@ -383,9 +164,9 @@ static void SushiRide(s32 player, s32 i)
     EvPlaceGet(pierAt[next], &pier);
     BoardSpacePosGet(0, EvSpace(dockAt[next]), &land);
     HuAudFXPlay(842);
-    Hop(player, &pier, 160.0f, 24);
+    EvHop(player, &pier, 160.0f, 24);
     evThings[fish].to.y -= 450.0f;
-    Hop(player, &land, 60.0f, 24);
+    EvHop(player, &land, 60.0f, 24);
     BoardPlayerRotSet(player, 0, 0, 0);
     EvPlaceOn(player, EvSpace(dockAt[next]));
     BoardPlayerIdleSet(player);
@@ -419,11 +200,11 @@ static void RailWay(void)
 {
     s32 i;
 
-    wayNum = 0;
+    evWayNum = 0;
     for (i = 0; i < ARRAY_COUNT(rail); i++) {
         Vec pos;
         partyboard_legacy_place(rail[i], &pos);
-        WayAddPos(&pos);
+        EvWayAddPos(&pos);
     }
 }
 
@@ -434,18 +215,18 @@ static void TrainPut(f32 at) // the engine; the way must be the one of the rails
     for (i = 0; i < 4; i++) {
         f32 d = at - wagonAt[i];
         while (d < 0) {
-            d += WayLength();
+            d += EvWayLength();
         }
-        while (d >= WayLength()) {
-            d -= WayLength();
+        while (d >= EvWayLength()) {
+            d -= EvWayLength();
         }
-        ThingDrive(trainThing[i], d);
+        EvThingDrive(trainThing[i], d);
     }
 }
 
 static f32 TrainStop(s32 station)
 {
-    return wayAt[railStop[station]];
+    return evWayAt[railStop[station]];
 }
 
 // To the next station, or back to the last one. rider: who is on it, or -1. Returns who was in the way.
@@ -460,12 +241,12 @@ static u8 TrainRun(BOOL back, s32 rider)
     at = TrainStop(from);
     goal = TrainStop(to);
     if (back && goal > at) {
-        at += WayLength();
+        at += EvWayLength();
     }
     if (!back && goal < at) {
-        goal += WayLength();
+        goal += EvWayLength();
     }
-    who = PlayersOn(trackAt[part], trackNum[part]);
+    who = EvPlayersOn(trackAt[part], trackNum[part]);
     if (rider >= 0) {
         who &= ~(1 << rider);
     }
@@ -473,13 +254,13 @@ static u8 TrainRun(BOOL back, s32 rider)
         if (who >> p & 1) {
             Vec pos;
             BoardPlayerPosGet(p, &pos);
-            meet[p] = WayNear(&pos);
+            meet[p] = EvWayNear(&pos);
             if (meet[p] < TrainStop(part)) { // the last part goes on over the start
-                meet[p] += WayLength();
+                meet[p] += EvWayLength();
             }
         }
     }
-    KnockClear();
+    EvKnockClear();
     EvLookAt(trainThing[0], 0);
     HuAudFXPlay(842);
     while (at != goal) {
@@ -506,13 +287,13 @@ static u8 TrainRun(BOOL back, s32 rider)
                 hit |= 1 << p;
                 HuAudFXPlay(829);
                 BoardCameraQuakeSet(16, 26.0f);
-                KnockStart(p, evThings[trainThing[0]].rot + (back ? 180.0f : 0) + (p & 1 ? 50.0f : -50.0f));
+                EvKnockStart(p, evThings[trainThing[0]].rot + (back ? 180.0f : 0) + (p & 1 ? 50.0f : -50.0f));
             }
         }
         if (time++ % 22 == 0) {
             HuAudFXPlay(829);
         }
-        Wait(1);
+        EvKnockWait(1);
     }
     state->train = to;
     HuPrcSleep(20);
@@ -544,12 +325,12 @@ static BOOL StationMeet(s32 player)
     pos = evThings[trainThing[0]].pos;
     pos.y += 250.0f;
     HuAudFXPlay(842);
-    Hop(player, &pos, 200.0f, 30);
+    EvHop(player, &pos, 200.0f, 30);
     TrainRun(back, player);
     BoardCameraTargetPlayerSet(player);
     BoardSpacePosGet(0, EvSpace(stationAt[state->train]), &pos);
     HuAudFXPlay(842);
-    Hop(player, &pos, 160.0f, 30);
+    EvHop(player, &pos, 160.0f, 30);
     BoardPlayerRotSet(player, 0, 0, 0);
     EvPlaceOn(player, EvSpace(stationAt[state->train]));
     BoardPlayerIdleSet(player);
@@ -579,7 +360,7 @@ static void PartyMeet(s32 player) // everybody has to come
     else if (EvAsk(PORTRAIT_NONE, far2 >= 24 && BoardPlayerCoinsGet(player) >= 40, "This is the {milk bar}. Throw a party for\n{20 Coins}? Everybody has to come here!")) {
         EvCoinsChange(player, -20);
         EvSay(PORTRAIT_NONE, "Hey, everybody! The {party} is over here!");
-        HopAll(others, here, 900.0f, 80);
+        EvHopAll(others, here, 900.0f, 80);
         for (i = 0; i < 4; i++) {
             BoardPlayerMotionStart(i, 7, HU3D_MOTATTR_NONE);
         }
@@ -620,29 +401,29 @@ static void SpeederChase(s32 player, s32 lane)
     const BOOL patrol = state->patrol[lane];
     const u8 *list = patrol ? chaseAt[lane] : laneAt[lane];
     const s32 num = patrol ? chaseNum[lane] : laneNum[lane];
-    const u8 who = PlayersOn(list, num);
+    const u8 who = EvPlayersOn(list, num);
     f32 meet[4], at;
     u8 run = 0;
     s32 car, p, time = 0;
     Vec pos;
 
     EvSay(PORTRAIT_NONE, "Watch out! A {speeder} is coming!");
-    wayNum = 0;
-    WayAdd(list, num);
-    WayPos(-900.0f, &pos);
-    car = EvPropNew(lane == 0 ? LEGACY_PROP2_SPEEDER_THWOMP : LEGACY_PROP2_SPEEDER_WHOMP, &pos, WayTurn(0), 110);
+    evWayNum = 0;
+    EvWayAdd(list, num);
+    EvWayPos(-900.0f, &pos);
+    car = EvPropNew(lane == 0 ? LEGACY_PROP2_SPEEDER_THWOMP : LEGACY_PROP2_SPEEDER_WHOMP, &pos, EvWayTurn(0), 110);
     for (p = 0; p < 4; p++) {
         BoardPlayerPosGet(p, &pos);
-        meet[p] = WayNear(&pos);
+        meet[p] = EvWayNear(&pos);
     }
     HuAudFXPlay(841);
     BoardCameraMotionWait();
     BoardCameraTargetModelSet(evThings[car].mdl);
-    for (at = -900.0f; at < WayLength(); at += 40.0f) {
+    for (at = -900.0f; at < EvWayLength(); at += 40.0f) {
         s32 place = 0;
-        ThingDrive(car, at);
+        EvThingDrive(car, at);
         if (patrol) {
-            ThingDrive(patrolThing[lane], at - 620.0f);
+            EvThingDrive(patrolThing[lane], at - 620.0f);
         }
         for (p = 0; p < 4; p++) {
             if (!(who >> p & 1)) {
@@ -658,10 +439,10 @@ static void SpeederChase(s32 player, s32 lane)
             }
             {
                 const f32 d = at + 260.0f + 75.0f * place++;
-                WayPos(d < WayLength() ? d : WayLength(), &pos);
+                EvWayPos(d < EvWayLength() ? d : EvWayLength(), &pos);
                 pos.y += 30.0f * fabsf(sind(time * 24.0f + p * 60.0f));
                 BoardPlayerPosSetV(p, &pos);
-                BoardPlayerRotSet(p, 0, WayTurn(at), 0);
+                BoardPlayerRotSet(p, 0, EvWayTurn(at), 0);
             }
         }
         if (time++ % 30 == 0) {
@@ -669,7 +450,7 @@ static void SpeederChase(s32 player, s32 lane)
         }
         HuPrcVSleep();
     }
-    HopAll(run, EvSpace(laneEnd[lane][patrol]), 200.0f, 30);
+    EvHopAll(run, EvSpace(laneEnd[lane][patrol]), 200.0f, 30);
     if (patrol) {
         state->patrol[lane] = FALSE;
         EvSay(PORTRAIT_NONE, "The {Snifit Patrol} caught the speeder!\nTheir work here is done.");
@@ -701,7 +482,7 @@ static void PatrolMeet(s32 player, s32 lane)
 
 static void BeamFire(s32 player)
 {
-    const u8 who = PlayersOn(beamAt, ARRAY_COUNT(beamAt));
+    const u8 who = EvPlayersOn(beamAt, ARRAY_COUNT(beamAt));
     u8 hit = 0;
     s32 p, i, all = 0;
 
@@ -989,7 +770,7 @@ static BOOL EyeMeet(s32 player, BOOL back)
 {
     const s32 num = ARRAY_COUNT(eyeAt), price = NightGet() ? 5 : 10;
     const s32 goal = EvSpace(back ? eyeAt[0] : eyeAt[num - 1]);
-    const u8 who = PlayersOn(eyeAt, num) | 1 << player;
+    const u8 who = EvPlayersOn(eyeAt, num) | 1 << player;
     f32 meet[4], at;
     u8 run = 0;
     s32 eye, i, p, time = 0;
@@ -1020,19 +801,19 @@ static BOOL EyeMeet(s32 player, BOOL back)
         return FALSE;
     }
     EvCoinsChange(player, -price);
-    wayNum = 0;
+    evWayNum = 0;
     for (i = 0; i < num; i++) {
-        WayAdd(&eyeAt[back ? num - 1 - i : i], 1);
+        EvWayAdd(&eyeAt[back ? num - 1 - i : i], 1);
     }
     for (p = 0; p < 4; p++) {
         BoardPlayerPosGet(p, &pos);
-        meet[p] = p == player ? 0 : WayNear(&pos);
+        meet[p] = p == player ? 0 : EvWayNear(&pos);
     }
     HuAudFXPlay(841);
     BoardCameraTargetModelSet(evThings[eye].mdl);
-    for (at = 0; at < WayLength(); at += 26.0f, time++) { // around him goes everybody who was in the way
+    for (at = 0; at < EvWayLength(); at += 26.0f, time++) { // around him goes everybody who was in the way
         s32 place = 0;
-        WayPos(at, &pos);
+        EvWayPos(at, &pos);
         pos.y += 230.0f;
         EvThingPut(eye, &pos, time * 14.0f);
         for (p = 0; p < 4; p++) {
@@ -1045,7 +826,7 @@ static BOOL EyeMeet(s32 player, BOOL back)
                 HuAudFXPlay(837);
             }
             place++;
-            WayPos(at, &pos);
+            EvWayPos(at, &pos);
             pos.x += 170.0f * sind(turn);
             pos.y += 90.0f + 30.0f * sind(time * 9.0f + p * 90.0f);
             pos.z += 170.0f * cosd(turn);
@@ -1055,7 +836,7 @@ static BOOL EyeMeet(s32 player, BOOL back)
         HuPrcVSleep();
     }
     EvLookAtSpace(goal, 0);
-    HopAll(run, goal, 120.0f, 24);
+    EvHopAll(run, goal, 120.0f, 24);
     evThings[eye].scaleTo = 0.02f;
     HuPrcSleep(25);
     EvThingKill(eye);
@@ -1229,11 +1010,11 @@ static void PipeRide(s32 player, s32 i)
     EvSay(PORTRAIT_NONE, "Into the {pipe}! Where does it lead?");
     EvPlaceGet(pipeAt[i], &pipe);
     HuAudFXPlay(842);
-    Hop(player, &pipe, 260.0f, 30);
+    EvHop(player, &pipe, 260.0f, 30);
     land = pipe;
     land.y -= 320.0f;
     HuAudFXPlay(829);
-    Hop(player, &land, 0, 20);
+    EvHop(player, &land, 0, 20);
     EvPlayerShow(player, FALSE);
     EvPlaceGet(pipeAt[to], &pipe);
     EvLookAtSpace(EvSpace(pipeSpace[to]), 0);
@@ -1243,10 +1024,10 @@ static void PipeRide(s32 player, s32 i)
     EvPlayerShow(player, TRUE);
     HuAudFXPlay(829);
     pipe.y += 60.0f;
-    Hop(player, &pipe, 0, 16);
+    EvHop(player, &pipe, 0, 16);
     BoardSpacePosGet(0, EvSpace(pipeSpace[to]), &land);
     HuAudFXPlay(842);
-    Hop(player, &land, 220.0f, 28);
+    EvHop(player, &land, 220.0f, 28);
     BoardPlayerRotSet(player, 0, 0, 0);
     EvPlaceOn(player, EvSpace(pipeSpace[to]));
     BoardPlayerIdleSet(player);
@@ -1297,12 +1078,12 @@ static s32 ParadeTurns(void) // until the next one, 0: there is none
 static s32 ParadeHits(s32 player, s32 office, s32 way) // how many others would be in it, less if this player is
 {
     const u8 old = state->route[office];
-    u8 list[WAY_MAX];
+    u8 list[EV_WAY_MAX];
     u8 who;
     s32 num = 0, i;
 
     state->route[office] = way;
-    who = PlayersOn(list, ParadeWay(list));
+    who = EvPlayersOn(list, ParadeWay(list));
     state->route[office] = old;
     for (i = 0; i < 4; i++) {
         num += who >> i & 1 ? (i == player ? -2 : 1) : 0;
@@ -1343,9 +1124,9 @@ static void OfficeMeet(s32 player, s32 i)
 static void Parade(void)
 {
     static const f32 gap = 330.0f;
-    u8 list[WAY_MAX];
+    u8 list[EV_WAY_MAX];
     const s32 num = ParadeWay(list);
-    const u8 who = PlayersOn(list, num);
+    const u8 who = EvPlayersOn(list, num);
     const s32 start = EvSpace(homeAt[BOARD_BOWSER_LAND - BOARD_PIRATE]);
     s32 lost[4] = { 0, 0, 0, 0 };
     s32 floats[7];
@@ -1362,30 +1143,30 @@ static void Parade(void)
         EvSay(PORTRAIT_BABY, "Nobody is on the route, so there is no\n{Bowser Parade} today. Boo hoo!");
     }
     else {
-        wayNum = 0;
-        WayAdd(paradeIn, ARRAY_COUNT(paradeIn));
-        WayAdd(list, num);
-        end = WayLength();
-        WayAdd(paradeOut, ARRAY_COUNT(paradeOut));
+        evWayNum = 0;
+        EvWayAdd(paradeIn, ARRAY_COUNT(paradeIn));
+        EvWayAdd(list, num);
+        end = EvWayLength();
+        EvWayAdd(paradeOut, ARRAY_COUNT(paradeOut));
         for (i = 0; i < 7; i++) {
-            WayPos(-i * gap, &pos);
+            EvWayPos(-i * gap, &pos);
             floats[i] = EvPropNew(LEGACY_PROP2_FLOAT + i, &pos, 0, 120);
         }
         for (p = 0; p < 4; p++) {
             BoardPlayerPosGet(p, &pos);
-            meet[p] = WayNear(&pos);
+            meet[p] = EvWayNear(&pos);
         }
         BoardCameraViewSet(2);
         BoardCameraTargetModelSet(evThings[floats[0]].mdl);
         WipeCreate(WIPE_MODE_IN, WIPE_TYPE_NORMAL, 21);
         BoardMusStart(1, 6, 0x7F, 0);
         EvSay(PORTRAIT_BABY, "Thanks for waiting! And now, make way\nfor the {Bowser Parade}!");
-        for (at = 0; at < WayLength() + 7 * gap; at += 30.0f, time++) {
+        for (at = 0; at < EvWayLength() + 7 * gap; at += 30.0f, time++) {
             s32 place = 0;
             for (i = 0; i < 7; i++) {
-                WayPos(at - i * gap, &pos);
+                EvWayPos(at - i * gap, &pos);
                 pos.y += 22.0f * fabsf(sind(time * 7.0f + i * 50.0f));
-                EvThingPut(floats[i], &pos, WayTurn(at - i * gap));
+                EvThingPut(floats[i], &pos, EvWayTurn(at - i * gap));
             }
             for (p = 0; p < 4; p++) {
                 if (!(who >> p & 1) || at > end) {
@@ -1404,14 +1185,14 @@ static void Parade(void)
                 }
                 {
                     const f32 d = at + 230.0f + 75.0f * place++;
-                    WayPos(d < end ? d : end, &pos);
+                    EvWayPos(d < end ? d : end, &pos);
                     pos.y += 40.0f * fabsf(sind(time * 20.0f + p * 60.0f));
                     BoardPlayerPosSetV(p, &pos);
                     BoardPlayerRotSet(p, 0, time * 20.0f, 0);
                 }
             }
             if (at <= end && at + 30.0f > end) {
-                HopAll(run, start, 200.0f, 24);
+                EvHopAll(run, start, 200.0f, 24);
             }
             if (time % 24 == 0) {
                 HuAudFXPlay(829);
@@ -1582,12 +1363,12 @@ BOOL Events2Land(s32 player, s32 original)
             }
             if (EvFind(rideIn, 3, 1, original) >= 0) {
                 EvSay(PORTRAIT_NONE, "Step right up! The {Bloober} turns round and\nround, and a Happening Space is the way out!");
-                HopAll(1 << player, EvSpace(89), 260.0f, 40);
+                EvHopAll(1 << player, EvSpace(89), 260.0f, 40);
                 return TRUE;
             }
             if (EvFind(rideOut, 5, 1, original) >= 0) {
                 EvSay(PORTRAIT_NONE, "Thank you for riding the {Bloober}!\nThe way out is over there.");
-                HopAll(1 << player, EvSpace(63), 260.0f, 40);
+                EvHopAll(1 << player, EvSpace(63), 260.0f, 40);
                 return TRUE;
             }
             break;
@@ -1604,7 +1385,7 @@ void Events2Create(s32 legacy)
     state = (EventState *)GWSystem.board_data;
     memset(&light, 0, sizeof(light));
     beam = 0;
-    KnockClear();
+    EvKnockClear();
     if (!state->ready) {
         state->ready = TRUE;
         state->toll[0] = state->toll[1] = 1;
@@ -1629,7 +1410,7 @@ void Events2Create(s32 legacy)
             break;
         case BOARD_WESTERN:
             RailWay();
-            pos = way[0];
+            pos = evWay[0];
             for (i = 0; i < 4; i++) {
                 trainThing[i] = EvPropNew(i == 0 ? LEGACY_PROP2_STEAMER : LEGACY_PROP2_WAGON, &pos, 0, i == 0 ? 130 : 90);
             }
@@ -1685,55 +1466,21 @@ void Events2Update(void)
 }
 
 // ---- Drawing
-static void Color(u8 r, u8 g, u8 b, f32 alpha)
-{
-    GXColor c;
-
-    c.r = r;
-    c.g = g;
-    c.b = b;
-    c.a = alpha < 0 ? 0 : alpha > 255.0f ? 255 : (u8)alpha;
-    GXSetTevColor(GX_TEVREG0, c);
-}
-
-static void Corner(f32 x, f32 y, f32 z)
-{
-    GXPosition3f32(x, y, z);
-    GXTexCoord2f32(0.5f, 0.5f);
-}
-
 static void DrawCount(void)
 {
-    // which of its seven parts every figure has: top, upper left, upper right, middle, lower left, lower right, bottom
-    static const u8 parts[] = { 0x77, 0x24, 0x5D, 0x6D, 0x2E, 0x6B };
-    static const f32 place[7][4] = { { -42, -92, 42, -76 }, { -52, -82, -36, -6 }, { 36, -82, 52, -6 }, { -42, -8, 42, 8 }, { -52, 6, -36, 82 }, { 36, 6, 52, 82 },
-        { -42, 76, 42, 92 } };
+    static const GXColor on = { 70, 255, 60, 255 }, off = { 24, 70, 26, 255 };
     Vec at;
-    s32 i;
 
     EvPlaceGet(120, &at);
-    Color(6, 14, 8, 235);
+    EvColor(6, 14, 8, 235);
     GXBegin(GX_QUADS, GX_VTXFMT0, 4);
-    Corner(at.x - 78.0f, at.y + 4.0f, at.z - 112.0f);
-    Corner(at.x + 78.0f, at.y + 4.0f, at.z - 112.0f);
-    Corner(at.x + 78.0f, at.y + 4.0f, at.z + 112.0f);
-    Corner(at.x - 78.0f, at.y + 4.0f, at.z + 112.0f);
+    EvCorner(at.x - 78.0f, at.y + 4.0f, at.z - 112.0f);
+    EvCorner(at.x + 78.0f, at.y + 4.0f, at.z - 112.0f);
+    EvCorner(at.x + 78.0f, at.y + 4.0f, at.z + 112.0f);
+    EvCorner(at.x - 78.0f, at.y + 4.0f, at.z + 112.0f);
     GXEnd();
-    for (i = 0; i < 7; i++) {
-        const f32 *p = place[i];
-        if (parts[state->count % 6] >> i & 1) {
-            Color(70, 255, 60, 255);
-        }
-        else {
-            Color(24, 70, 26, 255);
-        }
-        GXBegin(GX_QUADS, GX_VTXFMT0, 4);
-        Corner(at.x + p[0], at.y + 5.0f, at.z + p[1]);
-        Corner(at.x + p[2], at.y + 5.0f, at.z + p[1]);
-        Corner(at.x + p[2], at.y + 5.0f, at.z + p[3]);
-        Corner(at.x + p[0], at.y + 5.0f, at.z + p[3]);
-        GXEnd();
-    }
+    at.y += 5.0f;
+    EvFigureDraw(&at, state->count, on, off);
 }
 
 static void DrawBeam(void) // three on top of each other, from the satellite across the board
@@ -1751,12 +1498,12 @@ static void DrawBeam(void) // three on top of each other, from the satellite acr
     len = sqrtf(x * x + z * z);
     for (i = 0; i < 3; i++) {
         const f32 w = wide[i] * beam * 0.5f, sx = -z / len * w, sz = x / len * w, y = from.y + 40.0f + 12.0f * i;
-        Color(color[i][0], color[i][1], color[i][2], 110.0f + 60.0f * i);
+        EvColor(color[i][0], color[i][1], color[i][2], 110.0f + 60.0f * i);
         GXBegin(GX_QUADS, GX_VTXFMT0, 4);
-        Corner(from.x + sx, y, from.z + sz);
-        Corner(from.x - sx, y, from.z - sz);
-        Corner(to.x - sx - x * -0.06f, y, to.z - sz - z * -0.06f);
-        Corner(to.x + sx - x * -0.06f, y, to.z + sz - z * -0.06f);
+        EvCorner(from.x + sx, y, from.z + sz);
+        EvCorner(from.x - sx, y, from.z - sz);
+        EvCorner(to.x - sx - x * -0.06f, y, to.z - sz - z * -0.06f);
+        EvCorner(to.x + sx - x * -0.06f, y, to.z + sz - z * -0.06f);
         GXEnd();
     }
 }
@@ -1767,12 +1514,12 @@ static void DrawLight(void) // a cone
 
     for (k = 0; k < 2; k++) {
         const f32 wide = light.wide * (k == 0 ? 1.0f : 0.6f);
-        Color(light.color.r, light.color.g, light.color.b, (k == 0 ? 70.0f : 90.0f) * light.now);
+        EvColor(light.color.r, light.color.g, light.color.b, (k == 0 ? 70.0f : 90.0f) * light.now);
         GXBegin(GX_TRIANGLESTRIP, GX_VTXFMT0, 2 * 17);
         for (i = 0; i <= 16; i++) {
             const f32 x = sind(i * 22.5f), z = cosd(i * 22.5f);
-            Corner(light.at.x + wide * x, light.at.y + 6.0f, light.at.z + wide * z);
-            Corner(light.at.x + 0.35f * wide * x, light.at.y + light.top, light.at.z + 0.35f * wide * z);
+            EvCorner(light.at.x + wide * x, light.at.y + 6.0f, light.at.z + wide * z);
+            EvCorner(light.at.x + 0.35f * wide * x, light.at.y + light.top, light.at.z + 0.35f * wide * z);
         }
         GXEnd();
     }

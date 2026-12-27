@@ -18,6 +18,7 @@ extern "C" {
 
 BOOL partyboard_net_active(void);
 BOOL partyboard_net_game(int game);             // everyone has this Nintendo 64 game (1 to 3)
+BOOL partyboard_net_game_any(int game);         // or at least one of the players
 u32 partyboard_net_pad_read(PADStatus *status); // PADRead for the game
 void partyboard_net_frame_end(void);            // after every pass of the main loop
 OSTime partyboard_game_time(void);              // OSGetTime for the game

@@ -12,7 +12,7 @@ namespace partyboard::n64 {
 Bytes form_paint(const Form &form, const std::vector<std::array<int, 4>> &materials, bool repeat = false);
 
 struct PropLook {
-    float height = 100; // how high it is here; its lowest point is on the ground, its middle at 0
+    float height = 100; // how high it is here, or how wide if it is flat; its lowest point is on the ground, its middle at 0
     float turn = 0; // degrees
     float wide = 1; // as much wider than high as this
     std::array<float, 3> tint = { 1, 1, 1 };

@@ -140,7 +140,7 @@ std::vector<u8> make_model(s16 guest, s32 dataNum)
 {
     const std::vector<u8> base = disc_file(dataNum);
     std::vector<u8> out;
-    if (!base.empty() && partyboard_skin_is(GUEST_CHARNO(guest)) && guest_old_model(guest, base, out)) {
+    if (!base.empty() && partyboard_skin_get(GUEST_CHARNO(guest)) != N64_LOOK_USUAL && guest_old_model(guest, base, out)) {
         return out;
     }
     if (!base.empty() && guest != GUEST_GENIE && puppet(guest) != nullptr
@@ -210,7 +210,7 @@ const GenieShape *guest_shape(s16 guest)
 {
     static GenieShape shapes[GUEST_NUM];
     static bool tried[GUEST_NUM];
-    if (partyboard_skin_is(GUEST_CHARNO(guest)) && guest_old_shape(guest) != nullptr) {
+    if (partyboard_skin_get(GUEST_CHARNO(guest)) != N64_LOOK_USUAL && guest_old_shape(guest) != nullptr) {
         return guest_old_shape(guest);
     }
     GenieShape &shape = shapes[guest];

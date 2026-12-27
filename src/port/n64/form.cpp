@@ -145,7 +145,7 @@ bool Form::load(const Bytes &b)
                 const uint32_t c = r.u16();
                 if (!r.good) break;
                 const uint32_t v = c < table.size() ? table[c] : 0xFFFFFFFF;
-                colors.push_back({ (uint8_t)(v >> 24), (uint8_t)(v >> 16), (uint8_t)(v >> 8) });
+                colors.push_back({ (uint8_t)(v >> 24), (uint8_t)(v >> 16), (uint8_t)(v >> 8), (uint8_t)v });
             }
         }
     }

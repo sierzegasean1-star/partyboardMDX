@@ -1,4 +1,4 @@
-// A character's look from Mario Party 3 on this game's skeleton.
+// A character's look from Mario Party 3, or his clothes from Mario Party 2, on this game's skeleton.
 //
 // The old models are made of stiff pieces that hang on each other: body, head, upper arms, forearms with fists,
 // thighs, shins and shoes. All of them stand straight when nothing turns them, with their arms hanging down. The new
@@ -10,6 +10,7 @@
 #include "../puppet.hpp"
 #include "prop.hpp"
 #include "form.hpp"
+#include "port/n64.h"
 
 #include <algorithm>
 
@@ -42,6 +43,9 @@ constexpr Look kLooks[9] = {
     { 19, 500, 1, { 2, 3 }, { 4, 5 }, { -1, -1 }, { -1, -1 }, { -1, -1 }, -1, -1, { -1, -1 }, 2.3, 1.22 },
 };
 constexpr int kGenie = 8;
+// Mario Party 2 has the same models in the same places, only with other clothes: hats are a part of the heads, and so on
+constexpr uint32_t kClothes[N64_LOOK_NUM - N64_LOOK_PIRATE] = { 215, 213, 219, 221, 217 };
+constexpr int kDressed = 6; // the first ones
 constexpr double kGenieSize = 1.15; // next to the character whose skeleton he has
 constexpr double kGenieHead = 1.2; // the skeletons have short necks, and a body as wide as his is lower
 constexpr double kGenieHip = 18, kGenieTip = -195; // where his body becomes a tail, and where that ends
@@ -234,9 +238,10 @@ struct GenieForm {
 };
 
 // A character's old model, in pieces
-bool look_form(const Rom &mp3, int charNo, bool pose, Form &form)
+bool look_form(const Rom &rom, int charNo, int look, bool pose, Form &form)
 {
-    if (mp3.game() != 3 || charNo < 0 || charNo > kGenie || !form.load(mp3.file(kLooks[charNo].directory, kLooks[charNo].file))) return false;
+    if (rom.game() != skin_game(look) || charNo < 0 || charNo > kGenie || !skin_has(charNo, look)) return false;
+    if (!form.load(rom.file(kLooks[charNo].directory, look >= N64_LOOK_PIRATE ? kClothes[look - N64_LOOK_PIRATE] : kLooks[charNo].file))) return false;
     if (charNo == kGenie) {
         Form pieces;
         if (!GenieForm { form, pieces }.build(pose)) return false;
@@ -493,15 +498,25 @@ bool old_puppet(const Rom &mp3, int guest, Puppet &out)
 
 } // namespace
 
-bool skin_build(const Rom &mp3, int charNo, const uint8_t *base, size_t baseSize, n64::Bytes &out)
+int skin_game(int look)
+{
+    return look == N64_LOOK_MP3 ? 3 : look > N64_LOOK_MP3 && look < N64_LOOK_NUM ? 2 : 0;
+}
+
+bool skin_has(int charNo, int look)
+{
+    return look <= N64_LOOK_MP3 || (look < N64_LOOK_NUM && charNo < kDressed);
+}
+
+bool skin_build(const Rom &rom, int charNo, int wanted, const uint8_t *base, size_t baseSize, n64::Bytes &out)
 {
     if (charNo > kGenie && charNo <= kGenie + 3) {
         Puppet puppet;
-        return old_puppet(mp3, charNo - kGenie - 1, puppet) && puppet_build(puppet, puppet_plan(charNo - kGenie, true), base, baseSize, out);
+        return wanted == N64_LOOK_MP3 && old_puppet(rom, charNo - kGenie - 1, puppet) && puppet_build(puppet, puppet_plan(charNo - kGenie, true), base, baseSize, out);
     }
     Form form;
     Model c;
-    if (!look_form(mp3, charNo, false, form) || !c.load(base, baseSize)) return false;
+    if (!look_form(rom, charNo, wanted, false, form) || !c.load(base, baseSize)) return false;
     const Look &look = kLooks[charNo];
     const bool genie = charNo == kGenie;
     const Bones bone(c);
@@ -680,17 +695,17 @@ bool skin_build(const Rom &mp3, int charNo, const uint8_t *base, size_t baseSize
     return g.load(painted.data(), painted.size()) && assemble(c, g, root, mesh, genie ? kGenieSize : 0, "n64", out);
 }
 
-bool skin_shape(const Rom &mp3, int charNo, GenieShape &out)
+bool skin_shape(const Rom &rom, int charNo, int wanted, GenieShape &out)
 {
     if (charNo > kGenie && charNo <= kGenie + 3) {
         Puppet puppet;
-        if (!old_puppet(mp3, charNo - kGenie - 1, puppet)) return false;
+        if (wanted != N64_LOOK_MP3 || !old_puppet(rom, charNo - kGenie - 1, puppet)) return false;
         out = {};
         out.clamp = true;
         return puppet_shape(puppet, charNo == kGenie + 1 ? 40 : charNo == kGenie + 3 ? 58 : 0, out);
     }
     Form form;
-    if (!look_form(mp3, charNo, true, form)) return false;
+    if (!look_form(rom, charNo, wanted, true, form)) return false;
     const Pieces pieces(form, kLooks[charNo]);
     std::vector<Mat> world(form.nodes.size(), identity());
     const auto place = [&](auto &&self, int i, const Mat &up, int depth) -> void {

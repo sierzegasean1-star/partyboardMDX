@@ -117,6 +117,7 @@ set(PORT_FILES
         src/port/n64/rom.cpp
         src/port/n64/skin_model.cpp
         src/port/n64/skins.cpp
+        src/port/n64/wipe.cpp
         src/port/ticket.cpp
         src/port/widescreen.cpp
         src/port/frame_rate.cpp
@@ -530,6 +531,8 @@ set(REL_FILES
         src/REL/w30Dll/main.c
         src/REL/w30Dll/events.c
         src/REL/w30Dll/events2.c
+        src/REL/w30Dll/events3.c
+        src/REL/w30Dll/events_move.c
 
         src/REL/ztardll/font.c
         src/REL/ztardll/main.c

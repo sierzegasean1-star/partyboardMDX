@@ -82,7 +82,7 @@ void ObjectSetup(void)
     OSReport("******* Boot ObjectSetup *********\n");
 #ifdef TARGET_PC
     partyboard_guests_clear();
-    partyboard_skins_set(0);
+    partyboard_skins_clear();
 #endif
     objman = omInitObjMan(50, 8192);
     debugCamRot[0].x = -67;
@@ -213,7 +213,11 @@ void ObjectSetup(void)
              partyboard_guests_place(charNo);
          }
          if (getenv("PARTYBOARD_SKIN_TEST")) {
-             partyboard_skins_set(atoi(getenv("PARTYBOARD_SKIN_TEST")));
+             // a digit for the look of every character, and after these of the guests, such as 0230000
+             const char *look = getenv("PARTYBOARD_SKIN_TEST");
+             for (i = 0; look[i] != '\0' && i < 8 + GUEST_NUM; i++) {
+                 partyboard_skin_set(i < 8 ? i : GUEST_CHARNO(i - 8), look[i] - '0');
+             }
          }
          BootInitForSkippedSequence();
          BoardPartyConfigSet(0, 1, 0, 10, 0, 0, 0, 0);

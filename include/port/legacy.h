@@ -54,7 +54,7 @@ void partyboard_legacy_depth_reset(void);
 
 void partyboard_legacy_night(BOOL night); // Horror Land has a picture for the night
 
-// ---- What happens on the boards of the first two games, see src/REL/w30Dll/events.c
+// ---- What happens on the boards, see src/REL/w30Dll/events.c
 s32 partyboard_legacy_space(s32 original); // the space that has this number in the old game, 0: none
 s32 partyboard_legacy_original(s32 space); // and the other way round, -1: none
 void partyboard_legacy_place(s32 original, Vec *pos); // where the old game has this one, also if no player gets there
@@ -100,6 +100,30 @@ typedef enum { // things that stand on those boards, from the player's own ROM
     LEGACY_PROP2_SIGN,
     LEGACY_PROP2_FLOAT, // seven of them
     LEGACY_PROP2_FLOAT_LAST = LEGACY_PROP2_FLOAT + 6,
+    // Mario Party 3
+    LEGACY_PROP3_FACE_ASLEEP,
+    LEGACY_PROP3_FACE_AWAKE,
+    LEGACY_PROP3_SNOWBALL,
+    LEGACY_PROP3_FISH_ARROW,
+    LEGACY_PROP3_TENTACLE,
+    LEGACY_PROP3_TORPEDO,
+    LEGACY_PROP3_PIT_DAY,
+    LEGACY_PROP3_PIT_NIGHT,
+    LEGACY_PROP3_CACTUS,
+    LEGACY_PROP3_CACTUS_FLOWERS,
+    LEGACY_PROP3_MOLE,
+    LEGACY_PROP3_SIGN,
+    LEGACY_PROP3_FRUIT_COINS,
+    LEGACY_PROP3_FRUIT_ROLL,
+    LEGACY_PROP3_FRUIT_LOSS,
+    LEGACY_PROP3_FRUIT_BACK,
+    LEGACY_PROP3_KING,
+    LEGACY_PROP3_THWOMP,
+    LEGACY_PROP3_CART,
+    LEGACY_PROP3_PIPE_RED,
+    LEGACY_PROP3_PIPE_GREEN,
+    LEGACY_PROP3_BRIDGE,
+    LEGACY_PROP3_ARROW,
     LEGACY_PROP_NUM
 } LegacyProp;
 s32 partyboard_legacy_prop(LegacyProp prop); // for BoardModelCreate

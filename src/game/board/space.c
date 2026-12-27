@@ -54,6 +54,8 @@ s16 lbl_801D3FC4[4];
 static BoardSpaceEventFunc landEventFunc;
 #ifdef TARGET_PC
 SHARED_SYM void (*boardSpaceBlueHook)(s32 player, s32 space);
+SHARED_SYM BOOL (*boardLandHook)(s32 player, s32 space);
+SHARED_SYM s32 boardRollAgain;
 #endif
 static BoardSpaceEventFunc walkMiniEventFunc;
 static BoardSpaceEventFunc walkEventFunc;

@@ -320,7 +320,8 @@ void BoardPlayerModelInit(void)
 #ifdef TARGET_PC
         GWPlayer[var_r31].guest = partyboard_guest_is(temp_r29);
         GWPlayer[var_r31].guest_who = partyboard_guest_is(temp_r29) ? partyboard_guest_at(temp_r29) : 0;
-        GWPlayer[var_r31].skin = partyboard_skin_is(temp_r29);
+        GWPlayer[var_r31].look = partyboard_skin_get(temp_r29);
+        GWPlayer[var_r31].skin = GWPlayer[var_r31].look == N64_LOOK_MP3;
 #endif
         GWPlayerCfg[var_r31].character = temp_r29;
 
@@ -879,7 +880,23 @@ void BoardPlayerTurnExec(s32 arg0)
         BoardCameraViewSet(1);
         BoardCameraMotionWait();
     }
+#ifdef TARGET_PC
+    boardRollAgain = 0;
     BoardPlayerTurnMoveExec(arg0);
+    while (boardRollAgain != 0) { // Woody's fruit
+        if (boardRollAgain == 2) {
+            dxStatus[arg0].reverse = DX_EFFECT_BY_OTHER;
+        }
+        boardRollAgain = 0;
+        BoardCameraMoveSet(1);
+        BoardCameraTargetPlayerSet(arg0);
+        BoardCameraViewSet(2);
+        BoardPlayerTurnRollExec(arg0);
+        BoardPlayerTurnMoveExec(arg0);
+    }
+#else
+    BoardPlayerTurnMoveExec(arg0);
+#endif
 }
 
 void BoardPlayerTurnRollExec(s32 arg0)
@@ -976,9 +993,21 @@ void BoardPlayerTurnMoveExec(s32 arg0)
             var_r29 = 0;
         }
         DoSparkSpace(arg0, 0);
+#ifdef TARGET_PC
+        {
+            const s32 event = BoardSpaceWalkEventExec();
+            if (event == 2) { // he is on another space now, and this step counts there
+                sp8 = GWPlayer[arg0].space_curr;
+            }
+            else if (event != 0) {
+                continue;
+            }
+        }
+#else
         if (BoardSpaceWalkEventExec() != 0) {
             continue;
         }
+#endif
         if (BoardSpaceWalkExec(arg0, sp8) != 0) {
             dxStatus[arg0].skeleton = 0;
             continue;
@@ -1021,6 +1050,11 @@ void BoardPlayerTurnMoveExec(s32 arg0)
     if (_CheckFlag(FLAG_ID_MAKE(1, 11)) != 0) {
         BoardTutorialHookExec(8, 0);
     }
+#ifdef TARGET_PC
+    if (boardLandHook && boardLandHook(arg0, sp8)) {
+        sp8 = GWPlayer[arg0].space_curr;
+    }
+#endif
     BoardSpaceBlockExec(arg0, sp8);
     BoardSpaceLandExec(arg0, sp8);
     _SetFlag(FLAG_ID_MAKE(1, 14));
