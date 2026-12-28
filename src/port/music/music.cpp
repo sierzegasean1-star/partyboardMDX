@@ -87,6 +87,7 @@ bool sTellListening = true;
 
 Playing sPlaying;
 Follower sFollower;
+int sForm = 0; // the way of writing a link that has started a song by itself
 std::atomic<bool> sSilent{false};
 std::vector<Act> sActs;
 std::vector<Mail> sOutbox;
@@ -249,7 +250,7 @@ void open_song(const Entry &song, const std::string &queueName, clock::time_poin
     sFollower.title = song.title;
     sFollower.before = sPlaying.title;
     sFollower.opened = now;
-    sActs.push_back({Act::Open, song.id, 0});
+    sActs.push_back({Act::Open, song.id, sForm});
 }
 
 void tick_opening(const Queue &from, clock::time_point now) {
@@ -270,6 +271,9 @@ void tick_opening(const Queue &from, clock::time_point now) {
         right = false; // the same song again, and this is still the end of the first time
     }
     if (right && p.playing) {
+        if (!f.failed) {
+            sForm = (sForm + f.attempt) % Player::kForms;
+        }
         f.stage = Stage::On;
         f.played = p.title;
         f.heard = 0;
@@ -294,7 +298,7 @@ void tick_opening(const Queue &from, clock::time_point now) {
     } else if (!f.failed && age > (p.app ? 5s : 25s)) {
         f.opened = now;
         if (++f.attempt < Player::kForms) {
-            sActs.push_back({Act::Open, song.id, f.attempt});
+            sActs.push_back({Act::Open, song.id, (sForm + f.attempt) % Player::kForms});
         } else {
             f.failed = true;
         }
@@ -465,8 +469,8 @@ void run_lookups() {
             return;
         }
         sLookups.pop_front();
-        if (!found) {
-            Log.warn("No title for {}", job.id);
+        if (!found || !info.problem.empty()) {
+            Log.warn("The page of {} has not been read: {}", job.id, info.problem);
         }
         Entry entry;
         entry.id = job.id;
@@ -485,6 +489,24 @@ void run_lookups() {
 }
 
 // ---- main thread
+
+// Whoever leaves the others goes on alone with the songs there are. Own songs from before come after them.
+void take_over() {
+    if (!sHaveRemote || !sRemote.current) {
+        return;
+    }
+    Queue own = std::exchange(sLocal, sRemote);
+    sLocal.name = random_name();
+    if (sFollower.queue == sRemote.name) {
+        sFollower.queue = sLocal.name;
+    }
+    for (Entry &entry : own.next) {
+        if (static_cast<int>(sLocal.next.size()) < kMaxSongs && std::none_of(sLocal.next.begin(), sLocal.next.end(), [&](const Entry &other) { return other.id == entry.id; })) {
+            entry.key = sLocal.nextKey++;
+            sLocal.next.push_back(std::move(entry));
+        }
+    }
+}
 
 void find_role() {
     Role role = Role::Solo;
@@ -513,6 +535,9 @@ void find_role() {
         }
     }
     if (role != sRole) {
+        if (sRole == Role::Guest && role == Role::Solo) {
+            take_over();
+        }
         sRole = role;
         sRoleSince = clock::now();
         sHaveRemote = false;
@@ -529,7 +554,8 @@ void find_role() {
     }
 }
 
-Song as_song(const Entry &entry) { return {entry.key, entry.id, entry.title, entry.artist, entry.duration, entry.by, entry.owner == sOwner}; }
+Song as_song(const Entry &entry) { return {entry.key, entry.id, entry.title, entry.artist, entry.duration, entry.by, entry.owner == sOwner,
+    sRole != Role::Guest || entry.owner == sOwner}; }
 
 void load() {
     std::ifstream file(queue_file());
@@ -545,6 +571,9 @@ void load() {
         return; // that was another day
     }
     const auto now = clock::now() - std::chrono::duration_cast<clock::duration>(age);
+    if (const std::string owner = json.value("owner", ""); !owner.empty()) {
+        sOwner = owner.substr(0, 16); // the songs of before are still this player's
+    }
     if (json.contains("queue")) {
         sLocal.read(json["queue"], now);
     }
@@ -562,6 +591,7 @@ void load() {
 
 void save() {
     nlohmann::json json = {{"time", std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count()}};
+    json["owner"] = sOwner;
     json["queue"] = sLocal.write(clock::now(), 1024 * 1024);
     if (sFollower.stage == Stage::On) {
         json["following"] = {{"n", sFollower.queue}, {"k", sFollower.key}, {"id", sFollower.id}, {"t", sFollower.title}, {"p", sFollower.played},

@@ -18,6 +18,7 @@ struct Song {
     int duration = 0; // in milliseconds, 0: unknown
     std::string by;
     bool mine = false;
+    bool removable = false; // by this player: an own song, or any for the host
     bool operator==(const Song &) const = default;
 };
 

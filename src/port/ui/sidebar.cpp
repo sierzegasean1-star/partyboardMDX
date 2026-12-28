@@ -209,7 +209,7 @@ void Sidebar::refresh()
             for (const auto &song : view.next) {
                 text += fmt::format("<entry><number>{}</number><words><song>{}</song><artist>{}</artist><by>{}</by></words>{}</entry>", ++number,
                     title_of(song), escape(song.artist), added_by(song, shared),
-                    song.mine ? fmt::format("<button id=\"song{}\"><icon class=\"close\" /></button>", song.key) : "");
+                    song.removable ? fmt::format("<button id=\"song{}\"><icon class=\"close\" /></button>", song.key) : "");
             }
             element->SetInnerRML(text);
             for (const auto &song : view.next) {

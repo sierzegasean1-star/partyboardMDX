@@ -91,7 +91,11 @@ int run_check(const char *what, const std::string &certificates) {
     if (text.starts_with("page:")) {
         SongInfo info;
         if (!valid_id(text.substr(5)) || !look_up(text.substr(5), certificates, info)) {
+            std::printf("%s\n", info.problem.c_str());
             return fail("no page");
+        }
+        if (!info.problem.empty()) {
+            std::printf("only the title: %s\n", info.problem.c_str());
         }
         std::printf("title \"%s\" artist \"%s\" %d ms\n", info.title.c_str(), info.artist.c_str(), info.duration);
         return info.artist.empty() ? fail("no artist") : 0;

@@ -132,6 +132,7 @@ bool look_up(const std::string &id, const std::string &certificates, SongInfo &i
     if (page->statusCode == 200 && read_page(page->body, info)) {
         return true;
     }
+    info.problem = std::to_string(page->statusCode) + " " + page->errorMsg + ", " + std::to_string(page->body.size()) + " bytes";
     // At least the title
     const auto preview = get("https://open.spotify.com/oembed?url=" + link, certificates, 256 * 1024);
     if (preview->statusCode == 200) {

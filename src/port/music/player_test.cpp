@@ -4,6 +4,10 @@
 // It writes down what it was told, and goes on with a song of its own when one is over, like the real one.
 #include "player.hpp"
 
+#include <filesystem>
+
+#include "port/main.h"
+
 #include <aurora/lib/logging.hpp>
 #include <nlohmann/json.hpp>
 
@@ -26,7 +30,22 @@ nlohmann::json read(const char *file) {
 
 class TestPlayer : public Player {
 public:
-    explicit TestPlayer(const char *file) : mJson(read(file)), mForm(mJson.value("form", 0)), mPaused(mJson.value("paused", false)) {}
+    explicit TestPlayer(const char *file) : mJson(read(file)), mForm(mJson.value("form", 0)), mPaused(mJson.value("paused", false)) {
+        // the real one keeps playing while the game restarts
+        const auto before = read((PartyBoard_ConfigPath / "spotify_test.json").string().c_str());
+        const auto age = std::chrono::system_clock::now().time_since_epoch() - std::chrono::milliseconds(before.value("time", 0ll));
+        if (age < 1min) {
+            mState = {true, true, before.value("playing", false), before.value("title", ""), before.value("artist", ""), before.value("position", 0),
+                before.value("duration", 0)};
+            mLast = clock::now() - std::chrono::duration_cast<clock::duration>(age);
+        }
+    }
+
+    ~TestPlayer() override {
+        std::ofstream(PartyBoard_ConfigPath / "spotify_test.json")
+            << nlohmann::json{{"time", std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count()},
+                   {"playing", mState.playing}, {"title", mState.title}, {"artist", mState.artist}, {"position", mState.position}, {"duration", mState.duration}};
+    }
 
     Playing poll() override {
         const auto now = clock::now();

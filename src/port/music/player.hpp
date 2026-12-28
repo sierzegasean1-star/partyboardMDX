@@ -44,6 +44,7 @@ std::unique_ptr<Player> create_system_player(const std::string &app = "spotify")
 struct SongInfo {
     std::string title, artist;
     int duration = 0; // in milliseconds
+    std::string problem; // with its page
 };
 bool look_up(const std::string &id, const std::string &certificates, SongInfo &info);
 bool read_page(const std::string &page, SongInfo &info);
