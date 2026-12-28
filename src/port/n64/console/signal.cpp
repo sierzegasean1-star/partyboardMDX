@@ -1,30 +1,27 @@
 #include "signal.hpp"
 
-#include <algorithm>
+#include "eight.hpp"
 
 namespace partyboard::n64 {
 
 namespace {
-inline int64_t wide(int64_t v) { return (int64_t)((uint64_t)v << 16) >> 16; } // 48 bits
-inline int16_t clamp16(int64_t v) { return (int16_t)std::clamp<int64_t>(v, -32768, 32767); }
-inline int16_t clamp_low(int64_t acc) // the lowest part, if the rest of it fits
+enum Kind : uint8_t {
+    NOTHING, SLL, SRL, SRA, SLLV, SRLV, SRAV, JR, JALR, BREAK, ADD, SUB, AND, OR, XOR, NOR, SLT, SLTU,
+    BLTZ, BGEZ, BLTZAL, BGEZAL, J, JAL, BEQ, BNE, BLEZ, BGTZ, ADDI, SLTI, SLTIU, ANDI, ORI, XORI, LUI,
+    MFC0, MTC0, MFC2, CFC2, MTC2, CTC2, LB, LBU, LH, LHU, LW, SB, SH, SW,
+    LOAD16, STORE16, LOADS, STORES, TRANSFER, // vectors: sixteen bytes at a border of 16, two to eight at an even place, and all others
+    UNKNOWN,
+    VECTOR = 128 // and what it is
+};
+
+inline uint32_t swap(uint32_t v) { return v >> 24 | (v >> 8 & 0xFF00) | (v << 8 & 0xFF0000) | v << 24; }
+inline uint32_t word(const uint8_t *p)
 {
-    const int64_t high = acc >> 16;
-    if (high < -32768) return 0;
-    if (high > 32767) return -1;
-    return (int16_t)acc;
+    uint32_t v;
+    std::memcpy(&v, p, 4);
+    return swap(v);
 }
 } // namespace
-
-Signal::Vector Signal::spread(const Vector &v, int e)
-{
-    Vector r;
-    for (int i = 0; i < 8; i++) {
-        const int from = e < 2 ? i : e < 4 ? (i & 6) | (e & 1) : e < 8 ? (i & 4) | (e & 3) : e & 7;
-        r.e[i] = v.e[from];
-    }
-    return r;
-}
 
 uint32_t Signal::control(int i)
 {
@@ -66,138 +63,451 @@ bool Signal::set_control(int i, uint32_t v)
     return true;
 }
 
-bool Signal::run()
+void Signal::read(Op &o, uint32_t raw, uint32_t at) const
 {
-    uint32_t *r = m_r;
-    uint32_t pc = c.m_io.spPc & 0xFFC, next = (pc + 4) & 0xFFC;
-    const uint8_t *imem = c.m_io.imem;
-    for (int steps = 0; steps < 20000000; steps++) {
-        const uint32_t op = be32(imem + pc);
-        const int s = op >> 21 & 31, t = op >> 16 & 31, d = op >> 11 & 31, a = op >> 6 & 31;
-        const uint32_t im = (uint32_t)(int16_t)op, at = r[s] + im;
-        const auto jump = [&](uint32_t to) { return to & 0xFFC; };
-        const uint32_t here = pc, aim = jump(pc + 4 + (im << 2));
-        pc = next;
-        next = (next + 4) & 0xFFC;
-        switch (op >> 26) {
-            case 0x00:
-                switch (op & 63) {
-                    case 0x00: r[d] = r[t] << a; break;
-                    case 0x02: r[d] = r[t] >> a; break;
-                    case 0x03: r[d] = (uint32_t)((int32_t)r[t] >> a); break;
-                    case 0x04: r[d] = r[t] << (r[s] & 31); break;
-                    case 0x06: r[d] = r[t] >> (r[s] & 31); break;
-                    case 0x07: r[d] = (uint32_t)((int32_t)r[t] >> (r[s] & 31)); break;
-                    case 0x09: {
-                        const uint32_t to = r[s];
-                        r[d] = (here + 8) & 0xFFC;
-                        next = jump(to);
-                        break;
-                    }
-                    case 0x08: next = jump(r[s]); break;
-                    case 0x0D:
-                        c.m_io.spPc = pc;
-                        return true;
-                    case 0x20:
-                    case 0x21: r[d] = r[s] + r[t]; break;
-                    case 0x22:
-                    case 0x23: r[d] = r[s] - r[t]; break;
-                    case 0x24: r[d] = r[s] & r[t]; break;
-                    case 0x25: r[d] = r[s] | r[t]; break;
-                    case 0x26: r[d] = r[s] ^ r[t]; break;
-                    case 0x27: r[d] = ~(r[s] | r[t]); break;
-                    case 0x2A: r[d] = (int32_t)r[s] < (int32_t)r[t]; break;
-                    case 0x2B: r[d] = r[s] < r[t]; break;
-                    default: m_unknown = op; return false;
-                }
-                break;
-            case 0x01: {
-                const bool less = (int32_t)r[s] < 0;
-                if (t & 0x10) r[31] = (here + 8) & 0xFFC;
-                if (less != ((t & 1) != 0)) next = aim;
+    const uint32_t op = swap(raw);
+    const int s = op >> 21 & 31, t = op >> 16 & 31, d = op >> 11 & 31, a = op >> 6 & 31;
+    const auto to = [](int r) { return (uint8_t)(r == 0 ? 32 : r); };
+    o = { raw, UNKNOWN, (uint8_t)s, (uint8_t)t, 0, (uint32_t)(int16_t)op, op };
+    const uint32_t aim = (at + 4 + (o.im << 2)) & 0xFFC;
+    const auto change = [&](Kind k) { o.kind = k, o.d = to(t); };
+    const auto jump = [&](Kind k) { o.kind = k, o.im = aim; };
+    switch (op >> 26) {
+        case 0x00:
+            o.d = to(d);
+            o.im = (uint32_t)a;
+            switch (op & 63) {
+                case 0x00: o.kind = d == 0 ? NOTHING : SLL; break;
+                case 0x02: o.kind = SRL; break;
+                case 0x03: o.kind = SRA; break;
+                case 0x04: o.kind = SLLV; break;
+                case 0x06: o.kind = SRLV; break;
+                case 0x07: o.kind = SRAV; break;
+                case 0x08: o.kind = JR; break;
+                case 0x09: o.kind = JALR; break;
+                case 0x0D: o.kind = BREAK; break;
+                case 0x20:
+                case 0x21: o.kind = ADD; break;
+                case 0x22:
+                case 0x23: o.kind = SUB; break;
+                case 0x24: o.kind = AND; break;
+                case 0x25: o.kind = OR; break;
+                case 0x26: o.kind = XOR; break;
+                case 0x27: o.kind = NOR; break;
+                case 0x2A: o.kind = SLT; break;
+                case 0x2B: o.kind = SLTU; break;
+                default: break;
+            }
+            break;
+        case 0x01: jump(t & 0x10 ? t & 1 ? BGEZAL : BLTZAL : t & 1 ? BGEZ : BLTZ); break;
+        case 0x02: o.kind = J, o.im = op << 2 & 0xFFC; break;
+        case 0x03: o.kind = JAL, o.im = op << 2 & 0xFFC; break;
+        case 0x04: jump(BEQ); break;
+        case 0x05: jump(BNE); break;
+        case 0x06: jump(BLEZ); break;
+        case 0x07: jump(BGTZ); break;
+        case 0x08:
+        case 0x09: change(ADDI); break;
+        case 0x0A: change(SLTI); break;
+        case 0x0B: change(SLTIU); break;
+        case 0x0C: change(ANDI), o.im = op & 0xFFFF; break;
+        case 0x0D: change(ORI), o.im = op & 0xFFFF; break;
+        case 0x0E: change(XORI), o.im = op & 0xFFFF; break;
+        case 0x0F: change(LUI), o.im = op << 16; break;
+        case 0x10: o.kind = s == 0 ? MFC0 : MTC0, o.d = to(t); break;
+        case 0x12:
+            if (s & 0x10) {
+                o.kind = (uint8_t)(VECTOR + (op & 63));
+                o.s = (uint8_t)d, o.d = (uint8_t)a, o.im = op >> 21 & 15;
                 break;
             }
-            case 0x03: r[31] = (here + 8) & 0xFFC; [[fallthrough]];
-            case 0x02: next = jump(op << 2); break;
-            case 0x04: if (r[s] == r[t]) next = aim; break;
-            case 0x05: if (r[s] != r[t]) next = aim; break;
-            case 0x06: if ((int32_t)r[s] <= 0) next = aim; break;
-            case 0x07: if ((int32_t)r[s] > 0) next = aim; break;
-            case 0x08:
-            case 0x09: r[t] = at; break;
-            case 0x0A: r[t] = (int32_t)r[s] < (int32_t)im; break;
-            case 0x0B: r[t] = r[s] < im; break;
-            case 0x0C: r[t] = r[s] & (op & 0xFFFF); break;
-            case 0x0D: r[t] = r[s] | (op & 0xFFFF); break;
-            case 0x0E: r[t] = r[s] ^ (op & 0xFFFF); break;
-            case 0x0F: r[t] = op << 16; break;
-            case 0x10:
-                if (s == 0) r[t] = control(d);
-                else if (!set_control(d, r[t])) {
-                    c.m_io.spPc = pc;
-                    return true;
-                }
+            o.d = to(t);
+            if (s == 0) o.kind = MFC2;
+            if (s == 2) o.kind = CFC2;
+            if (s == 4) o.kind = MTC2;
+            if (s == 6) o.kind = CTC2;
+            break;
+        case 0x20: change(LB); break;
+        case 0x24: change(LBU); break;
+        case 0x21: change(LH); break;
+        case 0x25: change(LHU); break;
+        case 0x23:
+        case 0x27: change(LW); break;
+        case 0x28: o.kind = SB; break;
+        case 0x29: o.kind = SH; break;
+        case 0x2B: o.kind = SW; break;
+        case 0x32:
+        case 0x3A: {
+            const bool load = op >> 26 == 0x32;
+            const int e = op >> 7 & 15;
+            if (d > 7 && d != 11) break;
+            o.kind = TRANSFER;
+            o.im = (uint32_t)((int32_t)((op & 0x7F) << 25) >> 25) << (d <= 3 ? d : d == 6 || d == 7 ? 3 : 4);
+            o.d = (uint8_t)e;
+            if (d >= 1 && d <= 3 && e % 2 == 0 && e + (1 << d) <= 16) {
+                o.kind = load ? LOADS : STORES;
+                o.d = (uint8_t)(e / 2);
+                o.s = (uint8_t)s;
+                o.word = op;
+                o.im = (uint32_t)((int32_t)((op & 0x7F) << 25) >> 25) << d;
                 break;
-            case 0x12:
-                if (s & 0x10) {
-                    vector(op);
-                    if (m_unknown) return false;
+            }
+            if (d == 4 && e == 0) o.kind = load ? LOAD16 : STORE16;
+            break;
+        }
+        default: break;
+    }
+}
+
+bool Signal::run()
+{
+    uint32_t *const r = m_r;
+    uint32_t pc = c.m_io.spPc & 0xFFC, next = (pc + 4) & 0xFFC;
+    const uint8_t *const code = c.m_io.imem;
+    uint8_t *const memory = c.m_io.dmem;
+    Eight low = e_load(m_acc[0].e), middle = e_load(m_acc[1].e), high = e_load(m_acc[2].e);
+    Eight carry = e_mask(m_carry), other = e_mask(m_not), less = e_mask(m_less), clip = e_mask(m_clip), extra = e_mask(m_extra);
+    const auto done = [&](bool well, uint32_t unknown) {
+        e_store(m_acc[0].e, low), e_store(m_acc[1].e, middle), e_store(m_acc[2].e, high);
+        m_carry = e_bits(carry), m_not = e_bits(other), m_less = e_bits(less), m_clip = e_bits(clip), m_extra = e_bits(extra);
+        if (well) c.m_io.spPc = pc;
+        else m_unknown = unknown;
+        return well;
+    };
+    // The accumulator has 48 bits for each number: plus one that consists of three parts
+    const auto more = [&](Eight l, Eight m, Eight h) {
+        const Eight c0 = e_carry(low, l);
+        low = e_add(low, l);
+        const Eight c1 = e_carry(middle, m);
+        middle = e_add(middle, m);
+        const Eight c2 = e_and(c0, e_same(middle, e_all(-1)));
+        middle = e_sub(middle, c0);
+        high = e_sub(e_sub(e_add(high, h), c1), c2);
+    };
+    const auto twice = [&](Eight a, Eight b, Eight &l, Eight &m, Eight &h) { // a * b * 2
+        const Eight pl = e_low(a, b), ph = e_high(a, b);
+        l = e_twice(pl);
+        m = e_or(e_twice(ph), e_top(pl));
+        h = e_sign(ph);
+    };
+    const auto unsigned_fit = [&] { // 0 for what is less than that, all bits for what is more than 0x7FFF
+        return e_without(e_or(middle, e_or(e_more(high, e_zero()), e_sign(middle))), e_sign(high));
+    };
+    const auto low_fit = [&] { // the lowest part, if the rest of it fits
+        return e_choose(e_same(high, e_sign(middle)), low, e_not(e_sign(high)));
+    };
+
+    for (int steps = 0; steps < 20000000; steps++) {
+        Op &o = m_ops[pc >> 2];
+        uint32_t raw;
+        std::memcpy(&raw, code + pc, 4);
+        if (o.raw != raw) read(o, raw, pc);
+        const uint32_t here = pc;
+        pc = next;
+        next = (next + 4) & 0xFFC;
+        if (o.kind < VECTOR) {
+            const uint32_t at = r[o.s] + o.im, a = at & 0xFFF;
+            switch (o.kind) {
+                case NOTHING: break;
+                case SLL: r[o.d] = r[o.t] << o.im; break;
+                case SRL: r[o.d] = r[o.t] >> o.im; break;
+                case SRA: r[o.d] = (uint32_t)((int32_t)r[o.t] >> o.im); break;
+                case SLLV: r[o.d] = r[o.t] << (r[o.s] & 31); break;
+                case SRLV: r[o.d] = r[o.t] >> (r[o.s] & 31); break;
+                case SRAV: r[o.d] = (uint32_t)((int32_t)r[o.t] >> (r[o.s] & 31)); break;
+                case JR: next = r[o.s] & 0xFFC; break;
+                case JALR: {
+                    const uint32_t to = r[o.s];
+                    r[o.d] = (here + 8) & 0xFFC;
+                    next = to & 0xFFC;
                     break;
                 }
-                switch (s) {
-                    case 0: r[t] = (uint32_t)(int16_t)(get(d, op >> 7 & 15) << 8 | get(d, (op >> 7 & 15) + 1)); break;
-                    case 2:
-                        switch (d & 3) {
-                            case 0: r[t] = (uint32_t)(int16_t)(m_not << 8 | m_carry); break;
-                            case 1: r[t] = (uint32_t)(int16_t)(m_clip << 8 | m_less); break;
-                            default: r[t] = m_extra; break;
-                        }
-                        break;
-                    case 4:
-                        put(d, op >> 7 & 15, (uint8_t)(r[t] >> 8));
-                        if ((op >> 7 & 15) != 15) put(d, (op >> 7 & 15) + 1, (uint8_t)r[t]);
-                        break;
-                    case 6:
-                        switch (d & 3) {
-                            case 0: m_not = (uint8_t)(r[t] >> 8), m_carry = (uint8_t)r[t]; break;
-                            case 1: m_clip = (uint8_t)(r[t] >> 8), m_less = (uint8_t)r[t]; break;
-                            default: m_extra = (uint8_t)r[t]; break;
-                        }
-                        break;
-                    default: m_unknown = op; return false;
+                case BREAK: return done(true, 0);
+                case ADD: r[o.d] = r[o.s] + r[o.t]; break;
+                case SUB: r[o.d] = r[o.s] - r[o.t]; break;
+                case AND: r[o.d] = r[o.s] & r[o.t]; break;
+                case OR: r[o.d] = r[o.s] | r[o.t]; break;
+                case XOR: r[o.d] = r[o.s] ^ r[o.t]; break;
+                case NOR: r[o.d] = ~(r[o.s] | r[o.t]); break;
+                case SLT: r[o.d] = (int32_t)r[o.s] < (int32_t)r[o.t]; break;
+                case SLTU: r[o.d] = r[o.s] < r[o.t]; break;
+                case BLTZ: if ((int32_t)r[o.s] < 0) next = o.im; break;
+                case BGEZ: if ((int32_t)r[o.s] >= 0) next = o.im; break;
+                case BLTZAL:
+                case BGEZAL: {
+                    const bool is = (int32_t)r[o.s] < 0;
+                    r[31] = (here + 8) & 0xFFC;
+                    if (is == (o.kind == BLTZAL)) next = o.im;
+                    break;
                 }
-                break;
-            case 0x20: r[t] = (uint32_t)(int8_t)byte(at); break;
-            case 0x24: r[t] = byte(at); break;
-            case 0x21: r[t] = (uint32_t)(int16_t)(byte(at) << 8 | byte(at + 1)); break;
-            case 0x25: r[t] = (uint32_t)(byte(at) << 8 | byte(at + 1)); break;
-            case 0x23:
-            case 0x27: r[t] = (uint32_t)byte(at) << 24 | (uint32_t)byte(at + 1) << 16 | (uint32_t)byte(at + 2) << 8 | byte(at + 3); break;
-            case 0x28: byte(at) = (uint8_t)r[t]; break;
-            case 0x29:
-                byte(at) = (uint8_t)(r[t] >> 8);
-                byte(at + 1) = (uint8_t)r[t];
-                break;
-            case 0x2B:
-                for (uint32_t k = 0; k < 4; k++) byte(at + k) = (uint8_t)(r[t] >> (24 - 8 * k));
-                break;
-            case 0x32:
-            case 0x3A:
-                if (!transfer(op)) {
-                    m_unknown = op;
-                    return false;
+                case JAL: r[31] = (here + 8) & 0xFFC; [[fallthrough]];
+                case J: next = o.im; break;
+                case BEQ: if (r[o.s] == r[o.t]) next = o.im; break;
+                case BNE: if (r[o.s] != r[o.t]) next = o.im; break;
+                case BLEZ: if ((int32_t)r[o.s] <= 0) next = o.im; break;
+                case BGTZ: if ((int32_t)r[o.s] > 0) next = o.im; break;
+                case ADDI: r[o.d] = at; break;
+                case SLTI: r[o.d] = (int32_t)r[o.s] < (int32_t)o.im; break;
+                case SLTIU: r[o.d] = r[o.s] < o.im; break;
+                case ANDI: r[o.d] = r[o.s] & o.im; break;
+                case ORI: r[o.d] = r[o.s] | o.im; break;
+                case XORI: r[o.d] = r[o.s] ^ o.im; break;
+                case LUI: r[o.d] = o.im; break;
+                case MFC0: r[o.d] = control((int)(o.word >> 11 & 31)); break;
+                case MTC0:
+                    if (!set_control((int)(o.word >> 11 & 31), r[o.t])) return done(true, 0);
+                    break;
+                case MFC2: {
+                    const int v = o.word >> 11 & 31, e = o.word >> 7 & 15;
+                    r[o.d] = (uint32_t)(int16_t)(get(v, e) << 8 | get(v, e + 1));
+                    break;
                 }
-                break;
-            default: m_unknown = op; return false;
+                case CFC2:
+                    switch (o.word >> 11 & 3) {
+                        case 0: r[o.d] = (uint32_t)(int16_t)(e_bits(other) << 8 | e_bits(carry)); break;
+                        case 1: r[o.d] = (uint32_t)(int16_t)(e_bits(clip) << 8 | e_bits(less)); break;
+                        default: r[o.d] = e_bits(extra); break;
+                    }
+                    break;
+                case MTC2: {
+                    const int v = o.word >> 11 & 31, e = o.word >> 7 & 15;
+                    put(v, e, (uint8_t)(r[o.t] >> 8));
+                    if (e != 15) put(v, e + 1, (uint8_t)r[o.t]);
+                    break;
+                }
+                case CTC2: {
+                    const uint32_t v = r[o.t];
+                    switch (o.word >> 11 & 3) {
+                        case 0: other = e_mask((uint8_t)(v >> 8)), carry = e_mask((uint8_t)v); break;
+                        case 1: clip = e_mask((uint8_t)(v >> 8)), less = e_mask((uint8_t)v); break;
+                        default: extra = e_mask((uint8_t)v); break;
+                    }
+                    break;
+                }
+                case LB: r[o.d] = (uint32_t)(int8_t)memory[a]; break;
+                case LBU: r[o.d] = memory[a]; break;
+                case LH: r[o.d] = (uint32_t)(int16_t)(memory[a] << 8 | byte(at + 1)); break;
+                case LHU: r[o.d] = (uint32_t)(memory[a] << 8 | byte(at + 1)); break;
+                case LW:
+                    if (a <= 0xFFC) r[o.d] = word(memory + a);
+                    else r[o.d] = (uint32_t)byte(at) << 24 | (uint32_t)byte(at + 1) << 16 | (uint32_t)byte(at + 2) << 8 | byte(at + 3);
+                    break;
+                case SB: memory[a] = (uint8_t)r[o.t]; break;
+                case SH:
+                    memory[a] = (uint8_t)(r[o.t] >> 8);
+                    byte(at + 1) = (uint8_t)r[o.t];
+                    break;
+                case SW:
+                    for (uint32_t k = 0; k < 4; k++) byte(at + k) = (uint8_t)(r[o.t] >> (24 - 8 * k));
+                    break;
+                case LOAD16:
+                    if ((a & 15) == 0) e_store(m_v[o.t].e, e_bytes(memory + a));
+                    else if ((a & 1) == 0) { // up to the next border
+                        for (uint32_t k = 0; k < 16 - (a & 15); k += 2) m_v[o.t].e[k / 2] = (int16_t)(memory[a + k] << 8 | memory[a + k + 1]);
+                    }
+                    else transfer(o);
+                    break;
+                case STORE16:
+                    if ((a & 15) == 0) e_put_bytes(memory + a, e_load(m_v[o.t].e));
+                    else transfer(o);
+                    break;
+                case LOADS: {
+                    const uint32_t n = 1u << (o.word >> 11 & 3);
+                    if (a + n > 4096) transfer(o);
+                    else {
+                        for (uint32_t k = 0; k < n; k += 2) m_v[o.t].e[o.d + k / 2] = (int16_t)(memory[a + k] << 8 | memory[a + k + 1]);
+                    }
+                    break;
+                }
+                case STORES: {
+                    const uint32_t n = 1u << (o.word >> 11 & 3);
+                    if (a + n > 4096) transfer(o);
+                    else {
+                        for (uint32_t k = 0; k < n; k += 2) {
+                            const uint16_t v = (uint16_t)m_v[o.t].e[o.d + k / 2];
+                            memory[a + k] = (uint8_t)(v >> 8), memory[a + k + 1] = (uint8_t)v;
+                        }
+                    }
+                    break;
+                }
+                case TRANSFER: transfer(o); break;
+                default: return done(false, o.word);
+            }
+            continue;
         }
-        r[0] = 0;
+
+        const Eight s = e_load(m_v[o.s].e), t = e_spread(e_load(m_v[o.t].e), (int)o.im);
+        Eight v;
+        switch (o.kind - VECTOR) {
+            case 0x00: // vmulf
+            case 0x01: { // vmulu
+                Eight l, m, h;
+                twice(s, t, l, m, h);
+                const Eight c0 = e_sign(l); // and half a one
+                low = e_xor(l, e_all(-32768));
+                high = e_sub(h, e_and(c0, e_same(m, e_all(-1))));
+                middle = e_sub(m, c0);
+                v = o.kind == VECTOR ? e_fit(middle, high) : unsigned_fit();
+                break;
+            }
+            case 0x04: // vmudl
+                v = low = e_highu(s, t);
+                middle = high = e_zero();
+                break;
+            case 0x05: // vmudm
+                low = e_low(s, t);
+                v = middle = e_high_mixed(s, t);
+                high = e_sign(middle);
+                break;
+            case 0x06: // vmudn
+                v = low = e_low(s, t);
+                middle = e_high_mixed(t, s);
+                high = e_sign(middle);
+                break;
+            case 0x07: // vmudh
+                low = e_zero();
+                middle = e_low(s, t);
+                high = e_high(s, t);
+                v = e_fit(middle, high);
+                break;
+            case 0x08: // vmacf
+            case 0x09: { // vmacu
+                Eight l, m, h;
+                twice(s, t, l, m, h);
+                more(l, m, h);
+                v = o.kind == VECTOR + 8 ? e_fit(middle, high) : unsigned_fit();
+                break;
+            }
+            case 0x0C: // vmadl
+                more(e_highu(s, t), e_zero(), e_zero());
+                v = low_fit();
+                break;
+            case 0x0D: { // vmadm
+                const Eight m = e_high_mixed(s, t);
+                more(e_low(s, t), m, e_sign(m));
+                v = e_fit(middle, high);
+                break;
+            }
+            case 0x0E: { // vmadn
+                const Eight m = e_high_mixed(t, s);
+                more(e_low(s, t), m, e_sign(m));
+                v = low_fit();
+                break;
+            }
+            case 0x0F: // vmadh
+                more(e_zero(), e_low(s, t), e_high(s, t));
+                v = e_fit(middle, high);
+                break;
+            case 0x10: // vadd
+                low = e_sub(e_add(s, t), carry);
+                v = e_adds(e_subs(e_min(s, t), carry), e_max(s, t));
+                carry = other = e_zero();
+                break;
+            case 0x11: { // vsub
+                const Eight a = e_sub(t, carry), b = e_subs(t, carry); // one more to take away, if that is still a number
+                low = e_sub(s, a);
+                v = e_adds(e_subs(s, b), e_more(b, a));
+                carry = other = e_zero();
+                break;
+            }
+            case 0x13: { // vabs
+                const Eight sign = e_sign(s), x = e_without(e_xor(t, sign), e_same(s, e_zero()));
+                low = e_sub(x, sign);
+                v = e_subs(x, sign);
+                break;
+            }
+            case 0x14: // vaddc
+                carry = e_carry(s, t);
+                other = e_zero();
+                v = low = e_add(s, t);
+                break;
+            case 0x15: // vsubc
+                carry = e_not(e_least(s, t));
+                other = e_not(e_same(s, t));
+                v = low = e_sub(s, t);
+                break;
+            case 0x1D: // vsar
+                v = o.im == 8 ? high : o.im == 9 ? middle : o.im == 10 ? low : e_zero();
+                break;
+            case 0x20: // vlt
+                less = e_or(e_more(t, s), e_and(e_same(s, t), e_and(carry, other)));
+                v = low = e_choose(less, s, t);
+                clip = carry = other = e_zero();
+                break;
+            case 0x21: // veq
+                less = e_without(e_same(s, t), other);
+                v = low = e_choose(less, s, t);
+                clip = carry = other = e_zero();
+                break;
+            case 0x22: // vne
+                less = e_or(e_not(e_same(s, t)), other);
+                v = low = e_choose(less, s, t);
+                clip = carry = other = e_zero();
+                break;
+            case 0x23: // vge
+                less = e_or(e_more(s, t), e_without(e_same(s, t), e_and(carry, other)));
+                v = low = e_choose(less, s, t);
+                clip = carry = other = e_zero();
+                break;
+            case 0x24: { // vcl
+                const Eight zero = e_same(e_add(s, t), e_zero()), over = e_carry(s, t);
+                const Eight le = e_choose(extra, e_or(zero, e_not(over)), e_without(zero, over));
+                less = e_choose(e_without(carry, other), le, less);
+                clip = e_choose(e_or(carry, other), clip, e_least(s, t));
+                v = low = e_choose(carry, e_choose(less, e_sub(e_zero(), t), s), e_choose(clip, t, s));
+                carry = other = extra = e_zero();
+                break;
+            }
+            case 0x25: { // vch
+                const Eight apart = e_sign(e_xor(s, t)), sum = e_add(s, t), below = e_sign(t);
+                const Eight le = e_not(e_more(sum, e_zero())), ge = e_not(e_more(t, s));
+                carry = apart;
+                extra = e_and(apart, e_same(sum, e_all(-1)));
+                other = e_choose(apart, e_without(e_not(e_same(sum, e_zero())), extra), e_not(e_same(s, t)));
+                less = e_choose(apart, le, below);
+                clip = e_choose(apart, below, ge);
+                v = low = e_choose(apart, e_choose(le, e_sub(e_zero(), t), s), e_choose(ge, t, s));
+                break;
+            }
+            case 0x26: { // vcr
+                const Eight apart = e_sign(e_xor(s, t)), below = e_sign(t);
+                const Eight le = e_sign(e_add(s, t)), ge = e_not(e_more(t, s));
+                less = e_choose(apart, le, below);
+                clip = e_choose(apart, below, ge);
+                v = low = e_choose(apart, e_choose(le, e_not(t), s), e_choose(ge, t, s));
+                carry = other = extra = e_zero();
+                break;
+            }
+            case 0x27: // vmrg
+                v = low = e_choose(less, s, t);
+                carry = other = e_zero();
+                break;
+            case 0x28: v = low = e_and(s, t); break;
+            case 0x29: v = low = e_not(e_and(s, t)); break;
+            case 0x2A: v = low = e_or(s, t); break;
+            case 0x2B: v = low = e_not(e_or(s, t)); break;
+            case 0x2C: v = low = e_xor(s, t); break;
+            case 0x2D: v = low = e_not(e_xor(s, t)); break;
+            case 0x33: { // vmov
+                alignas(16) int16_t from[8];
+                e_store(from, t);
+                low = t;
+                m_v[o.d].e[o.s & 7] = from[o.s & 7];
+                continue;
+            }
+            case 0x37: continue;
+            default: return done(false, o.word);
+        }
+        e_store(m_v[o.d].e, v);
     }
     m_unknown = 0xFFFFFFFF; // it never ends
     return false;
 }
 
-bool Signal::transfer(uint32_t op)
+// Between a vector and its memory, in all the ways that there are. Those that are common have a shorter way in run().
+void Signal::transfer(const Op &o)
 {
+    const uint32_t op = o.word;
     const bool load = op >> 26 == 0x32;
     const int v = op >> 16 & 31, e = op >> 7 & 15, kind = op >> 11 & 31;
     const int32_t offset = (int32_t)((op & 0x7F) << 25) >> 25;
@@ -215,7 +525,7 @@ bool Signal::transfer(uint32_t op)
                 }
                 else byte(a + (uint32_t)i) = get(v, e + i);
             }
-            return true;
+            return;
         }
         case 4: { // up to the next border of 16
             const uint32_t a = base + (uint32_t)(offset * 16);
@@ -225,7 +535,7 @@ bool Signal::transfer(uint32_t op)
                 }
                 else byte(a + (uint32_t)i) = get(v, e + i);
             }
-            return true;
+            return;
         }
         case 5: { // what comes before it
             const uint32_t a = base + (uint32_t)(offset * 16);
@@ -236,7 +546,7 @@ bool Signal::transfer(uint32_t op)
                 }
                 else byte((a & ~15u) + (uint32_t)i) = get(v, 16 - n + i + e);
             }
-            return true;
+            return;
         }
         case 6:
         case 7: { // eight bytes to eight elements
@@ -250,7 +560,7 @@ bool Signal::transfer(uint32_t op)
                     byte(a + (uint32_t)i) = (uint8_t)(x >> ((k < 8) == (kind == 6) ? 8 : 7));
                 }
             }
-            return true;
+            return;
         }
         case 11: { // one element of each of eight vectors
             const uint32_t a = base + (uint32_t)(offset * 16);
@@ -267,260 +577,10 @@ bool Signal::transfer(uint32_t op)
                     byte(q + 1) = (uint8_t)m_v[reg].e[i];
                 }
             }
-            return true;
+            return;
         }
-        default: return false;
+        default: return;
     }
-}
-
-void Signal::vector(uint32_t op)
-{
-    const int d = op >> 6 & 31;
-    const Vector s = m_v[op >> 11 & 31], t = spread(m_v[op >> 16 & 31], op >> 21 & 15);
-    Vector r = m_v[d];
-    const auto each = [&](auto f) {
-        for (int i = 0; i < 8; i++) f(i, s.e[i], t.e[i]);
-    };
-    const auto low = [&](int i, int64_t v) { m_acc[i] = (m_acc[i] & ~0xFFFFll) | (v & 0xFFFF); };
-    const auto bit = [](uint8_t m, int i) { return m >> i & 1; };
-    switch (op & 63) {
-        case 0x00: // vmulf
-            each([&](int i, int64_t a, int64_t b) {
-                m_acc[i] = a * b * 2 + 0x8000;
-                r.e[i] = clamp16(m_acc[i] >> 16);
-            });
-            break;
-        case 0x01: // vmulu
-            each([&](int i, int64_t a, int64_t b) {
-                m_acc[i] = a * b * 2 + 0x8000;
-                const int64_t v = m_acc[i] >> 16;
-                r.e[i] = (int16_t)(v < 0 ? 0 : v > 32767 ? 0xFFFF : v);
-            });
-            break;
-        case 0x04: // vmudl
-            each([&](int i, int64_t a, int64_t b) {
-                m_acc[i] = (int64_t)((uint32_t)(uint16_t)a * (uint32_t)(uint16_t)b >> 16);
-                r.e[i] = (int16_t)m_acc[i];
-            });
-            break;
-        case 0x05: // vmudm
-            each([&](int i, int64_t a, int64_t b) {
-                m_acc[i] = a * (uint16_t)b;
-                r.e[i] = (int16_t)(m_acc[i] >> 16);
-            });
-            break;
-        case 0x06: // vmudn
-            each([&](int i, int64_t a, int64_t b) {
-                m_acc[i] = (int64_t)(uint16_t)a * b;
-                r.e[i] = (int16_t)m_acc[i];
-            });
-            break;
-        case 0x07: // vmudh
-            each([&](int i, int64_t a, int64_t b) {
-                m_acc[i] = (a * b) * 65536;
-                r.e[i] = clamp16(m_acc[i] >> 16);
-            });
-            break;
-        case 0x08: // vmacf
-            each([&](int i, int64_t a, int64_t b) {
-                m_acc[i] = wide(m_acc[i] + a * b * 2);
-                r.e[i] = clamp16(m_acc[i] >> 16);
-            });
-            break;
-        case 0x09: // vmacu
-            each([&](int i, int64_t a, int64_t b) {
-                m_acc[i] = wide(m_acc[i] + a * b * 2);
-                const int64_t v = m_acc[i] >> 16;
-                r.e[i] = (int16_t)(v < 0 ? 0 : v > 32767 ? 0xFFFF : v);
-            });
-            break;
-        case 0x0C: // vmadl
-            each([&](int i, int64_t a, int64_t b) {
-                m_acc[i] = wide(m_acc[i] + (int64_t)((uint32_t)(uint16_t)a * (uint32_t)(uint16_t)b >> 16));
-                r.e[i] = clamp_low(m_acc[i]);
-            });
-            break;
-        case 0x0D: // vmadm
-            each([&](int i, int64_t a, int64_t b) {
-                m_acc[i] = wide(m_acc[i] + a * (uint16_t)b);
-                r.e[i] = clamp16(m_acc[i] >> 16);
-            });
-            break;
-        case 0x0E: // vmadn
-            each([&](int i, int64_t a, int64_t b) {
-                m_acc[i] = wide(m_acc[i] + (int64_t)(uint16_t)a * b);
-                r.e[i] = clamp_low(m_acc[i]);
-            });
-            break;
-        case 0x0F: // vmadh
-            each([&](int i, int64_t a, int64_t b) {
-                m_acc[i] = wide(m_acc[i] + a * b * 65536);
-                r.e[i] = clamp16(m_acc[i] >> 16);
-            });
-            break;
-        case 0x10: // vadd
-            each([&](int i, int32_t a, int32_t b) {
-                const int32_t v = a + b + bit(m_carry, i);
-                low(i, v);
-                r.e[i] = clamp16(v);
-            });
-            m_carry = m_not = 0;
-            break;
-        case 0x11: // vsub
-            each([&](int i, int32_t a, int32_t b) {
-                const int32_t v = a - b - bit(m_carry, i);
-                low(i, v);
-                r.e[i] = clamp16(v);
-            });
-            m_carry = m_not = 0;
-            break;
-        case 0x13: // vabs
-            each([&](int i, int32_t a, int32_t b) {
-                const int32_t v = a < 0 ? -b : a > 0 ? b : 0;
-                low(i, v);
-                r.e[i] = clamp16(v);
-            });
-            break;
-        case 0x14: // vaddc
-            m_not = 0;
-            {
-                uint8_t carry = 0;
-                each([&](int i, int32_t a, int32_t b) {
-                    const uint32_t v = (uint32_t)(uint16_t)a + (uint16_t)b;
-                    low(i, v);
-                    r.e[i] = (int16_t)v;
-                    carry |= (uint8_t)((v >> 16 & 1) << i);
-                });
-                m_carry = carry;
-            }
-            break;
-        case 0x15: // vsubc
-        {
-            uint8_t carry = 0, not_ = 0;
-            each([&](int i, int32_t a, int32_t b) {
-                const int32_t v = (int32_t)(uint16_t)a - (uint16_t)b;
-                low(i, v);
-                r.e[i] = (int16_t)v;
-                carry |= (uint8_t)((v < 0) << i);
-                not_ |= (uint8_t)((v != 0) << i);
-            });
-            m_carry = carry;
-            m_not = not_;
-            break;
-        }
-        case 0x1D: { // vsar
-            const int e = op >> 21 & 15;
-            for (int i = 0; i < 8; i++) r.e[i] = (int16_t)(e == 8 ? m_acc[i] >> 32 : e == 9 ? m_acc[i] >> 16 : e == 10 ? m_acc[i] : 0);
-            break;
-        }
-        case 0x20: // vlt
-        case 0x21: // veq
-        case 0x22: // vne
-        case 0x23: { // vge
-            uint8_t less = 0;
-            each([&](int i, int32_t a, int32_t b) {
-                const bool both = bit(m_carry, i) && bit(m_not, i);
-                bool is = false;
-                switch (op & 63) {
-                    case 0x20: is = a < b || (a == b && both); break;
-                    case 0x21: is = a == b && !bit(m_not, i); break;
-                    case 0x22: is = a != b || bit(m_not, i); break;
-                    default: is = a > b || (a == b && !both); break;
-                }
-                r.e[i] = (int16_t)(is ? a : b);
-                low(i, r.e[i]);
-                less |= (uint8_t)(is << i);
-            });
-            m_less = less;
-            m_clip = m_carry = m_not = 0;
-            break;
-        }
-        case 0x24: { // vcl
-            uint8_t less = m_less, clip = m_clip;
-            each([&](int i, int32_t a, int32_t b) {
-                if (bit(m_carry, i)) {
-                    if (!bit(m_not, i)) {
-                        const uint32_t sum = (uint32_t)(uint16_t)a + (uint16_t)b;
-                        const bool zero = (sum & 0xFFFF) == 0, over = sum > 0xFFFF;
-                        const bool le = bit(m_extra, i) ? zero || !over : zero && !over;
-                        less = (uint8_t)((less & ~(1 << i)) | le << i);
-                    }
-                    r.e[i] = (int16_t)(bit(less, i) ? -b : a);
-                }
-                else {
-                    if (!bit(m_not, i)) clip = (uint8_t)((clip & ~(1 << i)) | ((uint16_t)a >= (uint16_t)b) << i);
-                    r.e[i] = (int16_t)(bit(clip, i) ? b : a);
-                }
-                low(i, r.e[i]);
-            });
-            m_less = less;
-            m_clip = clip;
-            m_carry = m_not = m_extra = 0;
-            break;
-        }
-        case 0x25: { // vch
-            uint8_t less = 0, clip = 0, carry = 0, not_ = 0, extra = 0;
-            each([&](int i, int32_t a, int32_t b) {
-                if ((a ^ b) < 0) {
-                    carry |= (uint8_t)(1 << i);
-                    clip |= (uint8_t)((b < 0) << i);
-                    less |= (uint8_t)((a + b <= 0) << i);
-                    extra |= (uint8_t)((a + b == -1) << i);
-                    not_ |= (uint8_t)((a + b != 0 && a != ~b) << i);
-                    r.e[i] = (int16_t)(a + b <= 0 ? -b : a);
-                }
-                else {
-                    less |= (uint8_t)((b < 0) << i);
-                    clip |= (uint8_t)((a - b >= 0) << i);
-                    not_ |= (uint8_t)((a - b != 0 && a != ~b) << i);
-                    r.e[i] = (int16_t)(a - b >= 0 ? b : a);
-                }
-                low(i, r.e[i]);
-            });
-            m_less = less, m_clip = clip, m_carry = carry, m_not = not_, m_extra = extra;
-            break;
-        }
-        case 0x26: { // vcr
-            uint8_t less = 0, clip = 0;
-            each([&](int i, int32_t a, int32_t b) {
-                if ((a ^ b) < 0) {
-                    clip |= (uint8_t)((b < 0) << i);
-                    less |= (uint8_t)((a + b + 1 <= 0) << i);
-                    r.e[i] = (int16_t)(a + b + 1 <= 0 ? ~b : a);
-                }
-                else {
-                    less |= (uint8_t)((b < 0) << i);
-                    clip |= (uint8_t)((a - b >= 0) << i);
-                    r.e[i] = (int16_t)(a - b >= 0 ? b : a);
-                }
-                low(i, r.e[i]);
-            });
-            m_less = less, m_clip = clip, m_carry = m_not = m_extra = 0;
-            break;
-        }
-        case 0x27: // vmrg
-            each([&](int i, int32_t a, int32_t b) {
-                r.e[i] = (int16_t)(bit(m_less, i) ? a : b);
-                low(i, r.e[i]);
-            });
-            m_carry = m_not = 0;
-            break;
-        case 0x28: case 0x29: case 0x2A: case 0x2B: case 0x2C: case 0x2D:
-            each([&](int i, int32_t a, int32_t b) {
-                const int kind = op & 63;
-                const int32_t v = kind < 0x2A ? a & b : kind < 0x2C ? a | b : a ^ b;
-                r.e[i] = (int16_t)(kind & 1 ? ~v : v);
-                low(i, r.e[i]);
-            });
-            break;
-        case 0x33: // vmov
-            each([&](int i, int32_t, int32_t b) { low(i, b); });
-            r.e[op >> 11 & 7] = t.e[op >> 11 & 7];
-            break;
-        case 0x37: return;
-        default: m_unknown = op; return;
-    }
-    m_v[d] = r;
 }
 
 } // namespace partyboard::n64

@@ -5,6 +5,7 @@
 // the buttons, and what is written into its memory), so on several PCs that play together it does exactly the same.
 #include "../rom.hpp"
 
+#include <cstdlib>
 #include <functional>
 #include <map>
 #include <memory>
@@ -57,7 +58,7 @@ public:
     uint32_t pc() const { return m_cpu.pc; }
 
     // ---- What comes out
-    const Scene *picture() const; // the one that is on the television now, or nothing yet
+    std::shared_ptr<const Scene> picture() const; // the one that is on the television now, or nothing yet
     std::vector<int16_t> sound; // left and right in turn; whoever plays it takes it out
     uint32_t sound_rate() const { return m_soundRate; }
     // With this on, calm is the same as sound, only without the songs. It changes nothing for the program.
@@ -92,6 +93,9 @@ private:
     enum Interrupt { MI_SP = 1, MI_SI = 2, MI_AI = 4, MI_VI = 8, MI_PI = 16, MI_DP = 32 };
 
     void run(uint64_t until);
+    void one();
+    bool quick(uint64_t until); // the same for many of them; false: do the next ones one by one
+    static bool inside(uint32_t at) { return (at & 0xC0000003) == 0x80000000 && (at & 0x1FFFFFFF) < kRamSize; } // may the program be there
     void execute(uint32_t op);
     void special(uint32_t op);
     void cop0(uint32_t op);
@@ -146,6 +150,11 @@ private:
 
     std::shared_ptr<const Rom> m_rom;
     std::vector<uint32_t> m_ram;
+    // The instructions that have been done, taken apart. Each is only worth something as long as the same one is in the memory.
+    struct Code;
+    static Code *quick_codes();
+    struct Release { void operator()(Code *code) const { std::free(code); } };
+    std::unique_ptr<Code, Release> m_code;
     Cpu m_cpu;
     Devices m_io;
     std::vector<uint8_t> m_hooked; // a bit for every instruction

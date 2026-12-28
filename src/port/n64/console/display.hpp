@@ -15,7 +15,7 @@ public:
 
     void run(uint32_t list, uint32_t microcodeData, uint32_t microcode);
     // The picture that the television shows, from where the program has it in its memory
-    const Scene *picture(uint32_t origin, uint32_t width) const;
+    std::shared_ptr<const Scene> picture(uint32_t origin, uint32_t width) const;
     void shown(uint32_t origin, uint32_t width); // that is on the television now
 
     struct Target {
@@ -54,6 +54,8 @@ private:
     void sprite(uint32_t at, int kind);
     void vertices(uint32_t w0, uint32_t w1);
     void triangle(int a, int b, int c);
+    uint32_t point_of(Scene &s, int vertex);
+    void add_quad(Scene &s, SceneDraw &d, const float x[4], const float y[4], const SceneVertex v[4], uint64_t key); // two rows
     void matrix_load(uint32_t w0, uint32_t w1);
     void combine_matrices();
     void prepare_lights();
@@ -84,6 +86,11 @@ private:
     bool m_bothDone = false;
     float m_viewScale[3] = {}, m_viewMiddle[3] = {};
     Vertex m_vertices[80] = {};
+    // They came from the memory together. All of them become points of a picture when the first one is used there.
+    struct Load { uint64_t key, kind; int first, count; };
+    std::vector<Load> m_loads;
+    struct Place { int32_t load = -1; uint32_t era = 0, point = 0; } m_places[80];
+    uint32_t m_era = 1; // another one for every picture, and when the old points are of no use any more
     Light m_lights[10] = {};
     float m_lookat[2][3] = {};
     float m_direction[10][3] = {}, m_look[2][3] = {}; // as seen from the model

@@ -15,12 +15,18 @@ public:
 
 private:
     struct alignas(16) Vector { int16_t e[8]; };
+    // An instruction, taken apart. It is worth as long as the same one is in its memory.
+    struct Op {
+        uint32_t raw = 0;
+        uint8_t kind = 0, s = 0, t = 0, d = 0;
+        uint32_t im = 0;
+        uint32_t word = 0;
+    };
 
-    void vector(uint32_t op);
-    bool transfer(uint32_t op);
+    void read(Op &o, uint32_t raw, uint32_t at) const;
+    void transfer(const Op &o);
     uint32_t control(int i);
     bool set_control(int i, uint32_t v); // false: it stops
-    static Vector spread(const Vector &v, int e);
 
     uint8_t &byte(uint32_t a) { return c.m_io.dmem[a & 0xFFF]; }
     // Bytes of a vector as the program counts them
@@ -32,11 +38,12 @@ private:
     }
 
     Console &c;
-    uint32_t m_r[32] = {};
+    uint32_t m_r[33] = {}; // the last one takes what is written to number 0
     Vector m_v[32] = {};
-    int64_t m_acc[8] = {};
+    Vector m_acc[3] = {}; // the lowest, the middle and the highest 16 bits
     uint8_t m_carry = 0, m_not = 0, m_less = 0, m_clip = 0, m_extra = 0; // a bit for each of the eight
     uint32_t m_unknown = 0;
+    Op m_ops[1024];
 };
 
 } // namespace partyboard::n64

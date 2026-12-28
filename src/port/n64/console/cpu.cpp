@@ -113,6 +113,7 @@ void Console::branch(bool taken, uint32_t op, bool likely)
 
 void Console::run(uint64_t until)
 {
+    int careful = 0; // so many instructions one by one, because the program goes to an address that isn't in the memory
     while (m_cpu.count < until && !m_stop) {
         if (m_cpu.count >= m_io.soonest) {
             next_event();
@@ -120,58 +121,61 @@ void Console::run(uint64_t until)
             else m_io.soonest = m_cpu.count + 1; // after the instruction that belongs to the branch
             continue;
         }
-        while (m_cpu.count < until && m_cpu.count < m_io.soonest) { // the program itself can bring the next event nearer
-            const uint32_t at = m_cpu.pc;
-            if ((at & 0xC0000003) != 0x80000000 || (at & 0x1FFFFFFF) >= kRamSize) {
-                fail("There is no program", at);
+        if (careful > 0) {
+            careful--;
+            one();
+            continue;
+        }
+        if (!quick(until)) careful = 3;
+    }
+}
+
+// One instruction, however strange it may be
+void Console::one()
+{
+    const uint32_t at = m_cpu.pc;
+    if (!inside(at)) {
+        fail("There is no program", at);
+        return;
+    }
+    const uint32_t word = (at & kRamMask) >> 2;
+    if (m_hooked[word >> 3] & 1 << (word & 7) && m_passed != at) {
+        m_passed = at;
+        for (auto &[address, function] : m_hooks) {
+            if (address == at && function(*this)) {
+                m_stop = true;
                 return;
             }
-            const uint32_t word = (at & kRamMask) >> 2;
-            if (m_hooked[word >> 3] & 1 << (word & 7) && m_passed != at) {
-                m_passed = at;
-                for (auto &[address, function] : m_hooks) {
-                    if (address == at && function(*this)) {
-                        m_stop = true;
-                        return;
-                    }
-                }
-                continue; // it may have changed the address
-            }
-            m_passed = 0;
-            const uint32_t op = m_ram[word];
-            const bool slot = m_cpu.slot;
-            m_cpu.count++;
-            if (op == 0) {
-                m_cpu.slot = false;
-                m_cpu.pc = m_cpu.next;
-                m_cpu.next += 4;
-                continue;
-            }
-            // An exception needs to know the address of this instruction, so it is put back for the few that can cause one.
-            m_cpu.slot = false;
-            m_cpu.pc = m_cpu.next;
-            m_cpu.next += 4;
-            const uint32_t major = op >> 26;
-            if ((major & 0x30) == 0x10 || (major & 0x33) == 0x31 || (major & 0x37) == 0x35) { // coprocessors
-                if ((major == 0x11 || major >= 0x31) && !(m_cpu.cop0[C0_STATUS] & 0x20000000)) {
-                    m_cpu.next = m_cpu.pc;
-                    m_cpu.pc = at;
-                    m_cpu.slot = slot;
-                    exception(11, 1);
-                    continue;
-                }
-            }
-            else if (major == 0 && ((op & 63) == 12 || (op & 63) == 13)) {
-                m_cpu.next = m_cpu.pc;
-                m_cpu.pc = at;
-                m_cpu.slot = slot;
-                exception((op & 63) == 12 ? 8 : 9);
-                continue;
-            }
-            execute(op);
-            if (m_stop) return;
+        }
+        return; // it may have changed the address
+    }
+    m_passed = 0;
+    const uint32_t op = m_ram[word];
+    const bool slot = m_cpu.slot;
+    m_cpu.count++;
+    // An exception needs to know the address of this instruction, so it is put back for the few that can cause one.
+    m_cpu.slot = false;
+    m_cpu.pc = m_cpu.next;
+    m_cpu.next += 4;
+    if (op == 0) return;
+    const uint32_t major = op >> 26;
+    if ((major & 0x30) == 0x10 || (major & 0x33) == 0x31 || (major & 0x37) == 0x35) { // coprocessors
+        if ((major == 0x11 || major >= 0x31) && !(m_cpu.cop0[C0_STATUS] & 0x20000000)) {
+            m_cpu.next = m_cpu.pc;
+            m_cpu.pc = at;
+            m_cpu.slot = slot;
+            exception(11, 1);
+            return;
         }
     }
+    else if (major == 0 && ((op & 63) == 12 || (op & 63) == 13)) {
+        m_cpu.next = m_cpu.pc;
+        m_cpu.pc = at;
+        m_cpu.slot = slot;
+        exception((op & 63) == 12 ? 8 : 9);
+        return;
+    }
+    execute(op);
 }
 
 void Console::execute(uint32_t op)

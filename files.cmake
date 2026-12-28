@@ -117,8 +117,11 @@ set(PORT_FILES
         src/port/n64/rom.cpp
         src/port/n64/console/console.cpp
         src/port/n64/console/cpu.cpp
+        src/port/n64/console/quick.cpp
         src/port/n64/console/display.cpp
         src/port/n64/console/minigame.cpp
+        src/port/n64/console/motion.cpp
+        src/port/n64/console/runner.cpp
         src/port/n64/console/screen.cpp
         src/port/n64/console/signal.cpp
         src/port/n64/n64mg.cpp

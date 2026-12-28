@@ -60,10 +60,10 @@ Display::Target *Display::target(uint32_t origin, uint32_t width)
     return best;
 }
 
-const Scene *Display::picture(uint32_t origin, uint32_t width) const
+std::shared_ptr<const Scene> Display::picture(uint32_t origin, uint32_t width) const
 {
     const Target *t = const_cast<Display *>(this)->target(origin, width);
-    return t == nullptr ? nullptr : t->scene.get();
+    return t == nullptr ? nullptr : t->scene;
 }
 
 void Display::shown(uint32_t origin, uint32_t width)
@@ -96,6 +96,9 @@ void Display::run(uint32_t list, uint32_t microcodeData, uint32_t)
     m_bothDone = m_lightsDone = false;
     m_changed = true;
     m_drawnTo = 0;
+    m_loads.clear();
+    for (Place &p : m_places) p = {};
+    m_era++;
     std::memset(m_segment, 0, sizeof(m_segment));
 
     uint32_t back[18];
@@ -207,6 +210,7 @@ void Display::command(uint32_t w0, uint32_t w1)
                         m_viewMiddle[i] = (float)(int16_t)c.read16(from + 8 + 2 * i) / (i < 2 ? 4 : 1);
                     }
                     m_changed = true;
+                    m_era++; // the same vertex is somewhere else now
                     return;
                 case 0x0A: {
                     float direction[3];
@@ -379,9 +383,12 @@ void Display::vertices(uint32_t w0, uint32_t w1)
     combine_matrices();
     if (m_geometry & GEO_LIGHTING) prepare_lights();
     const Matrix &m = m_both;
+    const int load = (int)m_loads.size();
+    m_loads.push_back({ mix(mix(from, 1), (uint64_t)count), mix(2, (uint64_t)count), std::max(first, 0), std::min(first + count, 80) - std::max(first, 0) });
     for (int i = 0; i < count; i++, from += 16) {
         if (first + i < 0 || first + i >= 80) continue;
         Vertex &v = m_vertices[first + i];
+        m_places[first + i] = { load, 0, 0 };
         const float x = (int16_t)c.read16(from), y = (int16_t)c.read16(from + 2), z = (int16_t)c.read16(from + 4);
         v.x = x * m[0][0] + y * m[1][0] + z * m[2][0] + m[3][0];
         v.y = x * m[0][1] + y * m[1][1] + z * m[2][1] + m[3][1];
@@ -428,16 +435,23 @@ void Display::clear_depth(Scene &s, float x0, float y0, float x1, float y1)
     d.flat = true;
     std::copy(m_scissor, m_scissor + 4, d.scissor);
     d.first = (uint32_t)s.vertices.size();
-    d.count = 6;
-    const float hw = (float)s.width / 2, hh = (float)s.height / 2, x[2] = { x0 / hw - 1, x1 / hw - 1 }, y[2] = { 1 - y0 / hh, 1 - y1 / hh };
-    for (const int i : { 0, 1, 2, 2, 1, 3 }) s.vertices.push_back({ x[i & 1], y[i >> 1], 1, 1, {}, {} });
+    const float hw = (float)s.width / 2, hh = (float)s.height / 2, x[4] = { x0 / hw - 1, x1 / hw - 1, x0 / hw - 1, x1 / hw - 1 };
+    const float y[4] = { 1 - y0 / hh, 1 - y0 / hh, 1 - y1 / hh, 1 - y1 / hh };
+    SceneVertex v[4] = {};
+    for (SceneVertex &c0 : v) c0.z = 1;
     s.draws.push_back(d);
+    add_quad(s, s.draws.back(), x, y, v, 3);
     m_changed = true;
 }
 
 Scene &Display::scene()
 {
-    if (m_imageSize != 2 && m_imageSize != 3) return *m_none;
+    if (m_imageSize != 2 && m_imageSize != 3) {
+        m_era++;
+        *m_none = {};
+        m_changed = true;
+        return *m_none;
+    }
     auto it = m_targets.find(m_image);
     const bool begins = it == m_targets.end() || it->second.shown;
     if (begins) {
@@ -455,8 +469,10 @@ Scene &Display::scene()
         s->height = m_imageWidth > 400 ? 480 : 240;
         it = m_targets.insert_or_assign(m_image, Target { std::move(s), false }).first;
         m_changed = true;
+        m_era++;
     }
     Scene &s = *it->second.scene;
+    if (m_drawnTo != m_image) m_era++; // the points are those of another one
     if (m_clearLater && !begins) clear_depth(s, 0, 0, (float)s.width, (float)s.height); // in a new one it is clear
     m_clearLater = false;
     m_drawnTo = m_image;
@@ -518,21 +534,14 @@ void Display::triangle(int a, int b, int c0)
     if (a >= 80 || b >= 80 || c0 >= 80) return;
     const Vertex *v[3] = { &m_vertices[a], &m_vertices[b], &m_vertices[c0] };
     const uint32_t cull = m_geometry & (GEO_CULL_BACK | GEO_CULL_FRONT);
-    if (cull) {
-        // which way round it is, also with some of it behind the camera
-        const float area = v[0]->x * (v[1]->y * v[2]->w - v[2]->y * v[1]->w) - v[0]->y * (v[1]->x * v[2]->w - v[2]->x * v[1]->w)
-            + v[0]->w * (v[1]->x * v[2]->y - v[2]->x * v[1]->y);
-        const bool front = area * (m_viewScale[0] * m_viewScale[1] < 0 ? -1.0f : 1.0f) > 0;
-        if (cull == (GEO_CULL_BACK | GEO_CULL_FRONT) || (cull & GEO_CULL_BACK && !front) || (cull & GEO_CULL_FRONT && front)) return;
-    }
-    // all of it outside
-    int out[6] = {};
-    for (const Vertex *p : v) {
-        out[0] += p->x < -p->w, out[1] += p->x > p->w, out[2] += p->y < -p->w, out[3] += p->y > p->w, out[4] += p->w <= 0.0001f;
-    }
-    if (out[0] == 3 || out[1] == 3 || out[2] == 3 || out[3] == 3 || out[4] == 3) return;
-
+    if (cull == (GEO_CULL_BACK | GEO_CULL_FRONT)) return;
     Scene &s = scene();
+    if (std::abs(m_viewScale[0]) * 2 < (float)s.width * 0.95f || std::abs(m_viewScale[1]) * 2 < (float)s.height * 0.95f) {
+        // Only a part of the screen: all of it outside of that
+        int out[4] = {};
+        for (const Vertex *p : v) out[0] += p->x < -p->w, out[1] += p->x > p->w, out[2] += p->y < -p->w, out[3] += p->y > p->w;
+        if (out[0] == 3 || out[1] == 3 || out[2] == 3 || out[3] == 3) return;
+    }
     const bool begins = m_changed || s.draws.empty() || s.draws.back().kind != SceneDraw::TRIANGLES;
     SceneDraw &d = draw(SceneDraw::TRIANGLES);
     if (begins) {
@@ -548,20 +557,20 @@ void Display::triangle(int a, int b, int c0)
         const float length = p[0][3] * p[0][3] + p[1][3] * p[1][3] + p[2][3] * p[2][3];
         const float sz = m_viewScale[2] / 1023, tz = m_viewMiddle[2] / 1023;
         d.flat = length < 1e-12f;
+        // Whoever draws it leaves out what can't be seen: that may be another one a moment later
+        if (cull) d.side = cull == GEO_CULL_BACK ? 1 : -1;
         if (!d.flat) {
             const float k = (p[0][2] * p[0][3] + p[1][2] * p[1][3] + p[2][2] * p[2][3]) / length;
             d.za = k * sz + tz;
             d.zb = (p[3][2] - k * p[3][3]) * sz;
         }
     }
-    const float hw = (float)s.width / 2, hh = (float)s.height / 2;
-    for (const Vertex *p : v) {
+    const int which[3] = { a, b, c0 };
+    for (int i = 0; i < 3; i++) {
+        const Vertex *p = v[i];
         SceneVertex o;
-        o.x = (p->x * m_viewScale[0] + p->w * m_viewMiddle[0]) / hw - p->w;
-        o.y = p->w - (p->w * m_viewMiddle[1] - p->y * m_viewScale[1]) / hh;
-        o.z = (p->z * m_viewScale[2] + p->w * m_viewMiddle[2]) / 1023;
-        o.w = p->w;
-        if (m_low & 4) o.z = m_primDepth * p->w; // the same depth for all of it
+        o.point = point_of(s, which[i]);
+        o.z = m_low & 4 ? m_primDepth * p->w : (p->z * m_viewScale[2] + p->w * m_viewMiddle[2]) / 1023; // or the same depth for all of it
         const float whole = m_high & 0x80000 ? 1.0f : 0.5f; // without perspective they are twice as large
         tile_coordinates(m_textureTile, d.texture[0].get(), p->s * whole, p->t * whole, o.u[0]);
         tile_coordinates((m_textureTile + 1) & 7, d.texture[1].get(), p->s * whole, p->t * whole, o.u[1]);
@@ -571,6 +580,44 @@ void Display::triangle(int a, int b, int c0)
         s.vertices.push_back(o);
     }
     d.count = (uint32_t)s.vertices.size() - d.first;
+}
+
+uint32_t Display::point_of(Scene &s, int vertex)
+{
+    Place &p = m_places[vertex];
+    if (p.era == m_era) return p.point;
+    const Load alone = { mix(4, (uint64_t)vertex), 4, vertex, 1 };
+    const Load &load = p.load >= 0 ? m_loads[(size_t)p.load] : alone;
+    const float hw = (float)s.width / 2, hh = (float)s.height / 2;
+    s.runs.push_back({ load.key, load.kind, (uint32_t)s.points.size(), (uint32_t)load.count, false });
+    const int32_t which = p.load;
+    for (int i = load.first; i < load.first + load.count; i++) {
+        ScenePoint o = {};
+        if (m_places[i].load == which) {
+            const Vertex &v = m_vertices[i];
+            o.x = (v.x * m_viewScale[0] + v.w * m_viewMiddle[0]) / hw - v.w;
+            o.y = v.w - (v.w * m_viewMiddle[1] - v.y * m_viewScale[1]) / hh;
+            o.w = v.w;
+            m_places[i].era = m_era;
+            m_places[i].point = (uint32_t)s.points.size();
+        }
+        s.points.push_back(o);
+    }
+    return p.point;
+}
+
+// Two triangles. x and y: from the left to the right, then the same further down
+void Display::add_quad(Scene &s, SceneDraw &d, const float x[4], const float y[4], const SceneVertex v[4], uint64_t key)
+{
+    const uint32_t first = (uint32_t)s.points.size();
+    const uint64_t size = mix((uint64_t)std::lround(std::abs(x[3] - x[0]) * 2048), (uint64_t)std::lround(std::abs(y[3] - y[0]) * 2048));
+    s.runs.push_back({ mix(key, 5), mix(size, 5), first, 4, true });
+    for (int i = 0; i < 4; i++) s.points.push_back({ x[i], y[i], 1 });
+    for (const int i : { 0, 1, 2, 2, 1, 3 }) {
+        s.vertices.push_back(v[i]);
+        s.vertices.back().point = first + (uint32_t)i;
+    }
+    d.count = 6;
 }
 
 void Display::rectangle(float x0, float y0, float x1, float y1, int tile, float s, float t, float dsdx, float dtdy, bool flip)
@@ -591,16 +638,17 @@ void Display::rectangle(float x0, float y0, float x1, float y1, int tile, float 
     d.zTest = cycle < 2 && (m_low & 0x10) != 0;
     d.zWrite = cycle < 2 && (m_low & 0x20) != 0;
     const float hw = (float)sc.width / 2, hh = (float)sc.height / 2;
-    SceneVertex v[4];
+    SceneVertex v[4] = {};
+    float x[4], y[4];
     for (int i = 0; i < 4; i++) {
         const float dx = i & 1 ? x1 - x0 : 0, dy = i & 2 ? y1 - y0 : 0;
         const float u = s + (flip ? dy : dx) * dsdx, w = t + (flip ? dx : dy) * dtdy;
-        v[i] = { (x0 + dx) / hw - 1, 1 - (y0 + dy) / hh, m_low & 4 ? m_primDepth : 0, 1, {}, { 0, 0, 0, 0 } };
+        x[i] = (x0 + dx) / hw - 1, y[i] = 1 - (y0 + dy) / hh;
+        v[i].z = m_low & 4 ? m_primDepth : 0;
         tile_coordinates(tile, d.texture[0].get(), u, w, v[i].u[0]);
         tile_coordinates((tile + 1) & 7, d.texture[1].get(), u, w, v[i].u[1]);
     }
-    for (const int i : { 0, 1, 2, 2, 1, 3 }) sc.vertices.push_back(v[i]);
-    d.count = 6;
+    add_quad(sc, d, x, y, v, d.texture[0] != nullptr ? d.texture[0]->key : 6);
     m_changed = true;
 }
 
@@ -622,16 +670,19 @@ void Display::fill(uint32_t w0, uint32_t w1)
         && m_scissor[3] >= (float)sc.height - 1) {
         sc.vertices.clear(); // nothing that was there before is left
         sc.draws.clear();
+        sc.points.clear();
+        sc.runs.clear();
+        m_era++;
     }
     m_changed = true;
     SceneDraw &d = draw(SceneDraw::FILL);
     d.flat = true;
     d.fill = m_imageSize == 3 ? color_of(m_fillColor) : rgba16(m_fillColor & 0xFFFF);
     const float hw = (float)sc.width / 2, hh = (float)sc.height / 2;
-    SceneVertex v[4];
-    for (int i = 0; i < 4; i++) v[i] = { (i & 1 ? x1 : x0) / hw - 1, 1 - (i & 2 ? y1 : y0) / hh, 0, 1, {}, {} };
-    for (const int i : { 0, 1, 2, 2, 1, 3 }) sc.vertices.push_back(v[i]);
-    d.count = 6;
+    const SceneVertex v[4] = {};
+    float x[4], y[4];
+    for (int i = 0; i < 4; i++) x[i] = (i & 1 ? x1 : x0) / hw - 1, y[i] = 1 - (i & 2 ? y1 : y0) / hh;
+    add_quad(sc, d, x, y, v, 7);
     m_changed = true;
 }
 
@@ -740,8 +791,8 @@ std::array<uint8_t, 4> Display::texel(const Tile &t, int x, int y) const
 std::shared_ptr<const SceneTexture> Display::texture(int index)
 {
     const Tile &t = m_tiles[index];
-    const uint64_t tile = mix(mix(mix((uint64_t)t.format | t.size << 4 | t.palette << 8 | t.cms << 12 | t.cmt << 14 | (uint64_t)t.maskS << 16 | (uint64_t)t.maskT << 20
-                                          | (uint64_t)t.line << 24 | (uint64_t)t.memory << 34 | (uint64_t)(m_high >> 14 & 3) << 44, t.sl & 3u),
+    const uint64_t tile = mix(mix((uint64_t)t.format | t.size << 4 | t.palette << 8 | t.cms << 12 | t.cmt << 14 | (uint64_t)t.maskS << 16 | (uint64_t)t.maskT << 20
+                                      | (uint64_t)t.line << 24 | (uint64_t)t.memory << 34 | (uint64_t)(m_high >> 14 & 3) << 44,
                                   (uint64_t)(((t.sh >> 2) - (t.sl >> 2)) & 0x3FF) | (uint64_t)(((t.th >> 2) - (t.tl >> 2)) & 0x3FF) << 16), 7);
     Known &known = m_known[index];
     if (known.picture && known.memory == m_memoryNumber && known.tile == tile) return known.picture;
@@ -851,18 +902,18 @@ void Display::sprite(uint32_t a, int kind) // 0 a rectangle, 1 one that can be t
     d.texture[0] = texture(0);
     d.flat = true;
     const float hw = (float)sc.width / 2, hh = (float)sc.height / 2;
-    SceneVertex v[4];
+    SceneVertex v[4] = {};
+    float cx[4], cy[4];
     for (int i = 0; i < 4; i++) {
         const float px = ox + (i & 1 ? iw / scaleW : 0), py = oy + (i & 2 ? ih / scaleH : 0);
         float x = px, y = py;
         if (kind == 1) x = m_sprite[0] * px + m_sprite[1] * py + m_sprite[4], y = m_sprite[2] * px + m_sprite[3] * py + m_sprite[5];
         if (kind == 2) x = px / m_sprite[6] + m_sprite[4], y = py / m_sprite[7] + m_sprite[5];
-        v[i] = { x / hw - 1, 1 - y / hh, 0, 1, {}, {} };
+        cx[i] = x / hw - 1, cy[i] = 1 - y / hh;
         v[i].u[0][0] = ((i & 1) != 0) != ((flags & 1) != 0) ? iw / (float)d.texture[0]->width : 0;
         v[i].u[0][1] = ((i & 2) != 0) != ((flags & 16) != 0) ? ih / (float)d.texture[0]->height : 0;
     }
-    for (const int i : { 0, 1, 2, 2, 1, 3 }) sc.vertices.push_back(v[i]);
-    d.count = 6;
+    add_quad(sc, d, cx, cy, v, d.texture[0]->key);
     m_changed = true;
 }
 
@@ -912,15 +963,15 @@ void Display::background(uint32_t a, bool copy)
     d.texture[0] = it->second;
     d.flat = true;
     const float hw = (float)sc.width / 2, hh = (float)sc.height / 2;
-    SceneVertex v[4];
+    SceneVertex v[4] = {};
+    float cx[4], cy[4];
     for (int i = 0; i < 4; i++) {
         const float x = i & 1 ? fw : 0, y = i & 2 ? fh : 0;
-        v[i] = { (fx + x) / hw - 1, 1 - (fy + y) / hh, 0, 1, {}, {} };
+        cx[i] = (fx + x) / hw - 1, cy[i] = 1 - (fy + y) / hh;
         v[i].u[0][0] = (ix + x * scaleW) / (float)d.texture[0]->width;
         v[i].u[0][1] = (iy + y * scaleH) / (float)d.texture[0]->height;
     }
-    for (const int i : { 0, 1, 2, 2, 1, 3 }) sc.vertices.push_back(v[i]);
-    d.count = 6;
+    add_quad(sc, d, cx, cy, v, d.texture[0]->key);
     m_changed = true;
 }
 

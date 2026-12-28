@@ -1,9 +1,11 @@
 #include "screen.hpp"
 
 #include "port/widescreen.h"
+#include <dolphin/gx/GXAurora.h>
 #include <dolphin/mtx.h>
 
 #include <algorithm>
+#include <cstring>
 #include <unordered_map>
 
 #undef GXSetProjection
@@ -321,10 +323,28 @@ void colors(const SceneDraw &d)
     GXSetAlphaCompare(least > 0 ? GX_GEQUAL : GX_ALWAYS, (u8)least, GX_AOP_AND, GX_ALWAYS, 0);
 }
 
+struct Corner { // as the drawing library gets them
+    float x, y, z;
+    uint8_t color[4];
+    float u[4];
+};
 } // namespace
 
-void draw_scene(const Scene &scene, float bright, const ScreenArea *area)
+// Whether a triangle can be seen from the side that it shows, and any of it may be on the screen
+static bool visible(const ScenePoint &a, const ScenePoint &b, const ScenePoint &c, int side)
 {
+    if (side != 0) { // also right with some of it behind the camera
+        const float area = a.x * (b.y * c.w - c.y * b.w) - a.y * (b.x * c.w - c.x * b.w) + a.w * (b.x * c.y - c.x * b.y);
+        if (side > 0 ? !(area > 0) : area > 0) return false;
+    }
+    return !((a.x < -a.w && b.x < -b.w && c.x < -c.w) || (a.x > a.w && b.x > b.w && c.x > c.w) || (a.y < -a.w && b.y < -b.w && c.y < -c.w)
+        || (a.y > a.w && b.y > b.w && c.y > c.w) || (a.w <= 0.0001f && b.w <= 0.0001f && c.w <= 0.0001f));
+}
+
+void draw_scene(const SceneMotion &motion, float bright, const ScreenArea *area)
+{
+    static const Scene nothing;
+    const Scene &scene = motion.scene() != nullptr ? *motion.scene() : nothing;
     g_time++;
     const float wide = partyboard_wide();
     // The outer border isn't meant to be seen: every television hides some of it
@@ -359,7 +379,7 @@ void draw_scene(const Scene &scene, float bright, const ScreenArea *area)
     GXLoadPosMtxImm(place, GX_PNMTX0);
     GXSetCurrentMtx(GX_PNMTX0);
 
-    const auto begin = [&](const SceneDraw &d, uint32_t count) {
+    const auto begin = [&](const SceneDraw &d, uint32_t count, const Corner *way) {
         Mtx44 p = {};
         p[0][0] = growX;
         p[1][1] = growY;
@@ -377,14 +397,17 @@ void draw_scene(const Scene &scene, float bright, const ScreenArea *area)
             p[3][2] = -1;
         }
         GXSetProjection(p, d.flat ? GX_ORTHOGRAPHIC : GX_PERSPECTIVE);
+        AuroraSetDrawMovement(way, way != nullptr ? count : 0, sizeof(Corner) / 4, 1 << 3);
         GXBegin(GX_TRIANGLES, GX_VTXFMT0, (u16)count);
     };
-    const auto corner = [](const SceneDraw &d, const SceneVertex &v) {
-        if (d.flat) GXPosition3f32(v.x / v.w, v.y / v.w, v.z / v.w);
-        else GXPosition3f32(v.x, v.y, -v.w);
-        GXColor4u8(v.color[0], v.color[1], v.color[2], v.color[3]);
-        GXTexCoord2f32(v.u[0][0], v.u[0][1]);
-        GXTexCoord2f32(v.u[1][0], v.u[1][1]);
+    const ScenePoint *const from = motion.from().data(), *const to = motion.to().data();
+    const auto corner = [](const SceneDraw &d, const SceneVertex &v, const ScenePoint &p, const SceneMotion::Look &l) {
+        Corner c;
+        if (d.flat) c.x = p.x / p.w, c.y = p.y / p.w, c.z = v.z / p.w;
+        else c.x = p.x, c.y = p.y, c.z = -p.w;
+        std::copy_n(l.color, 4, c.color);
+        std::copy_n(&l.u[0][0], 4, c.u);
+        return c;
     };
     const auto plain = [&](GXColor color) {
         GXSetNumTevStages(1);
@@ -409,6 +432,7 @@ void draw_scene(const Scene &scene, float bright, const ScreenArea *area)
         p[0][0] = p[1][1] = p[3][3] = p[2][2] = 1;
         p[2][3] = -1;
         GXSetProjection(p, GX_ORTHOGRAPHIC);
+        AuroraSetDrawMovement(nullptr, 0, 0, 0);
         GXBegin(GX_TRIANGLES, GX_VTXFMT0, 6);
         for (const int i : { 0, 1, 2, 2, 1, 3 }) {
             GXPosition3f32(i & 1 ? 1.0f : -1.0f, i & 2 ? -1.0f : 1.0f, z);
@@ -421,8 +445,20 @@ void draw_scene(const Scene &scene, float bright, const ScreenArea *area)
     GXSetBlendMode(GX_BM_NONE, GX_BL_ONE, GX_BL_ZERO, GX_LO_COPY);
     cover({ 0, 0, 0, 255 }, 1);
 
+    static std::vector<Corner> seen, before; // the corners of the triangles that can be seen, and how they were
     for (const SceneDraw &d : scene.draws) {
-        if (d.count == 0) continue;
+        seen.clear();
+        before.clear();
+        for (uint32_t i = d.first; i + 2 < d.first + d.count; i += 3) {
+            const SceneVertex *v = &scene.vertices[i];
+            if (!visible(to[v[0].point], to[v[1].point], to[v[2].point], d.side) && !visible(from[v[0].point], from[v[1].point], from[v[2].point], d.side)) continue;
+            for (uint32_t k = 0; k < 3; k++) {
+                seen.push_back(corner(d, v[k], to[v[k].point], motion.look_to(i + k)));
+                before.push_back(corner(d, v[k], from[v[k].point], motion.look_from(i + k)));
+            }
+        }
+        if (seen.empty()) continue;
+        const bool moves = std::memcmp(seen.data(), before.data(), seen.size() * sizeof(Corner)) != 0;
         // From the points of the old picture to those of the screen
         const auto across = [&](float x) { return to_x(middle + (x / w * 2 - 1) * half); };
         const auto down = [&](float y) { return middleDown + (y / h * 2 - 1) * halfDown; };
@@ -445,10 +481,16 @@ void draw_scene(const Scene &scene, float bright, const ScreenArea *area)
             GXSetZMode(depth ? GX_TRUE : GX_FALSE, GX_ALWAYS, depth ? GX_TRUE : GX_FALSE);
             if (depth) GXSetColorUpdate(GX_FALSE);
         }
-        for (uint32_t at = 0; at < d.count;) {
-            const uint32_t n = std::min(d.count - at, 60000u);
-            begin(d, n);
-            for (uint32_t i = 0; i < n; i++) corner(d, scene.vertices[d.first + at + i]);
+        for (size_t at = 0; at < seen.size();) {
+            const uint32_t n = (uint32_t)std::min<size_t>(seen.size() - at, 60000);
+            begin(d, n, moves ? &before[at] : nullptr);
+            for (uint32_t i = 0; i < n; i++) {
+                const Corner &c = seen[at + i];
+                GXPosition3f32(c.x, c.y, c.z);
+                GXColor4u8(c.color[0], c.color[1], c.color[2], c.color[3]);
+                GXTexCoord2f32(c.u[0], c.u[1]);
+                GXTexCoord2f32(c.u[2], c.u[3]);
+            }
             GXEnd();
             at += n;
         }

@@ -43,6 +43,7 @@ struct Console::State {
 Console::Console(std::shared_ptr<const Rom> rom)
     : m_rom(std::move(rom))
     , m_ram(kRamSize / 4)
+    , m_code(quick_codes())
     , m_hooked(kRamSize / 32)
     , m_display(std::make_unique<Display>(*this))
     , m_signal(std::make_unique<Signal>(*this))
@@ -101,13 +102,6 @@ void Console::load(const State &s)
     if (m_calm) set_apart(true); // from the beginning
 }
 
-void Console::hook(uint32_t address, std::function<bool(Console &)> function)
-{
-    const uint32_t word = (address & kRamMask) >> 2;
-    m_hooked[word >> 3] |= (uint8_t)(1 << (word & 7));
-    m_hooks.emplace_back(address, std::move(function));
-}
-
 bool Console::frame()
 {
     if (!m_error.empty()) return false;
@@ -116,7 +110,7 @@ bool Console::frame()
     return m_error.empty();
 }
 
-const Scene *Console::picture() const { return m_display->picture(m_io.vi[1] & 0xFFFFFF, m_io.vi[2]); }
+std::shared_ptr<const Scene> Console::picture() const { return m_display->picture(m_io.vi[1] & 0xFFFFFF, m_io.vi[2]); }
 
 // ---- What happens later
 
@@ -501,9 +495,13 @@ void Console::signal_dma(bool toRam)
     uint8_t *memory = m_io.sp[0] & 0x1000 ? m_io.imem : m_io.dmem;
     uint32_t inside = m_io.sp[0] & 0xFF8, outside = m_io.sp[1];
     for (uint32_t c = 0; c < count; c++) {
-        for (uint32_t k = 0; k < length; k++) {
-            if (toRam) write8(outside + k, memory[(inside + k) & 0xFFF]);
-            else memory[(inside + k) & 0xFFF] = read8(outside + k);
+        for (uint32_t k = 0; k < length; k += 4) { // everything lies at borders of eight
+            uint8_t *here = &memory[(inside + k) & 0xFFC];
+            if (toRam) write32(outside + k, be32(here));
+            else {
+                const uint32_t v = read32(outside + k);
+                here[0] = (uint8_t)(v >> 24), here[1] = (uint8_t)(v >> 16), here[2] = (uint8_t)(v >> 8), here[3] = (uint8_t)v;
+            }
         }
         inside += length;
         outside += length + skip;

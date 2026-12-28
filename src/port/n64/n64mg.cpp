@@ -3,7 +3,7 @@
 #endif
 #include "port/n64mg.h"
 
-#include "console/minigame.hpp"
+#include "console/runner.hpp"
 #include "console/screen.hpp"
 #include "library.hpp"
 #include "legacy_art.hpp"
@@ -25,6 +25,7 @@ extern "C" {
 #include <aurora/lib/logging.hpp>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cstdlib>
 #include <cmath>
@@ -41,11 +42,22 @@ namespace {
 aurora::Module Log("partyboard::n64mg");
 
 s32 g_next = -1;
-std::unique_ptr<n64::Minigame> g_game;
+// Those with threads stay if the game ends in some other way than partyboard_n64mg_shutdown
+std::unique_ptr<n64::Runner> &g_run = *new std::unique_ptr<n64::Runner>;
+u32 g_steps;
+u64 g_sum;
+bool g_playing;
 f32 g_songs, g_sounds; // how loud they were last
 bool g_apart;
 s16 g_pads[4];
 N64MgResult g_result;
+
+struct Show { // in the book
+    std::unique_ptr<n64::Runner> run;
+    s32 no = -1, time = 0;
+} g_shows[2];
+constexpr s32 kDark = 45; // it isn't shown while it loads
+std::vector<std::unique_ptr<n64::Runner>> g_left; // nobody waits for them, but they have to come to an end
 
 const n64::MinigameInfo &info(s32 no) { return n64::minigames()[(size_t)std::clamp<s32>(no, 0, (s32)n64::minigames().size() - 1)]; }
 
@@ -190,46 +202,57 @@ BOOL partyboard_n64mg_open(const N64MgPlayer players[4], u32 seed, BOOL rules, s
     setup.player = (u8)std::max(first, 0);
     setup.opponent = (u8)std::max(second, 0);
     Log.info("{} (Mario Party {}), seed {:08x}", what.name, what.game, seed);
-    g_game = std::make_unique<n64::Minigame>(rom, what, setup);
-    partyboard_audio_guest_volumes(&g_songs, &g_sounds);
-    g_apart = false;
-    if (!g_game->error().empty()) {
-        Log.error("The old program doesn't start: {}", g_game->error());
-        g_game.reset();
+    auto game = std::make_unique<n64::Minigame>(rom, what, setup);
+    if (!game->error().empty()) {
+        Log.error("The old program doesn't start: {}", game->error());
         return FALSE;
     }
+    g_run = std::make_unique<n64::Runner>(std::move(game));
+    partyboard_audio_guest_volumes(&g_songs, &g_sounds);
+    g_apart = false;
+    g_playing = false;
+    g_steps = 0;
+    g_sum = 0;
     return TRUE;
 }
 
+// Fetches what the old program has made since the last time, and lets it go on with the buttons of now. While it does
+// that this game shows its pictures.
 s32 partyboard_n64mg_step(void)
 {
-    if (g_game == nullptr) return -1;
-    n64::Console &c = g_game->console();
-    for (int i = 0; i < 4; i++) read_pad(c.pads[i], g_pads[i]);
-    f32 songs, sounds;
-    partyboard_audio_guest_volumes(&songs, &sounds);
-    const bool apart = songs != sounds || g_songs != g_sounds;
-    if (apart != g_apart) c.set_apart(apart);
-    g_apart = apart;
-    const bool on = g_game->frame();
+    if (g_run == nullptr) return -1;
+    const bool on = g_run->wait();
+    n64::Console &c = g_run->game().console();
+    g_sum = g_run->sum();
+    g_playing = g_run->game().playing();
     for (int i = 0; i < 4; i++) {
         if (c.rumble[i] && g_pads[i] >= 0) omVibrate((s16)i, 3, 30, 0);
     }
+    f32 songs, sounds;
+    partyboard_audio_guest_volumes(&songs, &sounds);
     const size_t length = c.sound.size();
+    const bool split = c.calm.size() == length;
     for (size_t i = 0; i < length; i++) { // from the volumes of before to the new ones
         const f32 at = (f32)(i + 1) / (f32)length;
         const f32 song = g_songs + (songs - g_songs) * at, sound = g_sounds + (sounds - g_sounds) * at;
-        const f32 calm = apart ? c.calm[i] : c.sound[i];
+        const f32 calm = split ? c.calm[i] : c.sound[i];
         c.sound[i] = (s16)std::clamp(calm * sound + (c.sound[i] - calm) * song, -32768.0f, 32767.0f);
     }
+    const bool apart = songs != sounds || g_songs != g_sounds;
     g_songs = songs;
     g_sounds = sounds;
-    partyboard_audio_guest(c.sound.data(), length / 2, c.sound_rate());
+    if (length > 0) partyboard_audio_guest(c.sound.data(), length / 2, c.sound_rate());
     c.sound.clear();
     c.calm.clear();
-    if (on) return 0;
-    if (g_game->over()) {
-        const n64::MinigameResult &r = g_game->result();
+    if (on) {
+        if (apart != g_apart) c.set_apart(apart);
+        g_apart = apart;
+        for (int i = 0; i < 4; i++) read_pad(c.pads[i], g_pads[i]);
+        g_run->start(1, ++g_steps % 30 == 0);
+        return 0;
+    }
+    if (g_run->game().over()) {
+        const n64::MinigameResult &r = g_run->game().result();
         for (int i = 0; i < 4; i++) {
             g_result.coins[i] = r.coins[i];
             g_result.place[i] = r.place[i];
@@ -238,20 +261,19 @@ s32 partyboard_n64mg_step(void)
         g_result.item = partyboard_n64mg_party(g_next) ? item_of(info(g_next).game, r.item) : (s16)-1;
         return 1;
     }
-    Log.error("The old program has stopped: {}", g_game->error());
+    Log.error("The old program has stopped: {}", g_run->game().error());
     return -1;
 }
 
-u64 partyboard_n64mg_state(void) { return g_game != nullptr ? g_game->console().sum() : 0; }
+u64 partyboard_n64mg_state(void) { return g_run != nullptr ? g_sum : 0; }
 
-BOOL partyboard_n64mg_started(void) { return g_game != nullptr && g_game->playing(); }
+BOOL partyboard_n64mg_started(void) { return g_run != nullptr && g_playing; }
 
 void partyboard_n64mg_draw(f32 bright)
 {
-    if (g_game == nullptr) return;
-    static const n64::Scene nothing;
-    const n64::Scene *s = g_game->console().picture();
-    n64::draw_scene(s != nullptr ? *s : nothing, bright);
+    if (g_run == nullptr) return;
+    n64::draw_scene(g_run->motion(), bright);
+    g_run->motion().rest();
 }
 
 void partyboard_n64mg_result(N64MgResult *result) { *result = g_result; }
@@ -259,7 +281,8 @@ void partyboard_n64mg_result(N64MgResult *result) { *result = g_result; }
 void partyboard_n64mg_close(void)
 {
     for (s32 i = 0; i < 2; i++) partyboard_n64mg_show(i, -1);
-    g_game.reset();
+    g_left.clear();
+    g_run.reset();
     partyboard_audio_guest(nullptr, 0, 0);
     n64::forget_scenes();
 }
@@ -359,12 +382,8 @@ GeniePicture game_page(int game)
 
 // ---- An old minigame plays by itself in the book
 
-struct Show {
-    std::unique_ptr<n64::Minigame> game;
-    s32 no = -1, time = 0;
-} g_shows[2];
 s32 g_showSeed;
-std::thread &g_prepare = *new std::thread; // stays if the game ends in some other way than partyboard_n64mg_shutdown
+std::thread &g_prepare = *new std::thread;
 } // namespace
 
 BOOL partyboard_n64mg_file(s32 dataNum, void **data, u32 *size)
@@ -417,6 +436,9 @@ void partyboard_n64mg_shutdown(void)
 {
     if (g_prepare.joinable()) g_prepare.join();
     g_prepare = std::thread();
+    for (Show &show : g_shows) show.run.reset();
+    g_left.clear();
+    g_run.reset();
 }
 
 void partyboard_n64mg_show(s32 place, s32 no)
@@ -425,7 +447,10 @@ void partyboard_n64mg_show(s32 place, s32 no)
     if (no != show.no) {
         show.no = no;
         show.time = 0;
-        show.game.reset();
+        if (show.run != nullptr) {
+            show.run->leave();
+            g_left.push_back(std::move(show.run));
+        }
     }
 }
 
@@ -433,12 +458,11 @@ BOOL partyboard_n64mg_show_draw(s32 place, f32 x, f32 y, f32 width, f32 height)
 {
     Show &show = g_shows[place];
     const n64::ScreenArea area = { x, y, width, height };
-    static const n64::Scene nothing;
+    std::erase_if(g_left, [](const auto &run) { return !run->busy(); });
     if (show.no < 0) return FALSE;
-    show.time++;
-    if (show.game == nullptr) {
+    if (show.run == nullptr) {
         constexpr s32 kWait = 25; // whoever only passes by doesn't start it
-        const auto rom = show.time > kWait ? n64::rom(info(show.no).game) : nullptr;
+        const auto rom = ++show.time > kWait ? n64::rom(info(show.no).game) : nullptr;
         if (rom != nullptr && n64::Minigame::prepared(*rom)) {
             n64::MinigameSetup setup;
             setup.rules = false;
@@ -454,25 +478,28 @@ BOOL partyboard_n64mg_show_draw(s32 place, f32 x, f32 y, f32 width, f32 height)
                 p.coins = 50;
             }
             setup.pot = 20;
-            show.game = std::make_unique<n64::Minigame>(rom, info(show.no), setup);
+            const n64::MinigameInfo &what = info(show.no);
+            show.run = std::make_unique<n64::Runner>([rom, what, setup] { return std::make_unique<n64::Minigame>(rom, what, setup); });
+            show.time = 0;
+            show.run->start(1, false, true);
+        }
+    }
+    else if (!show.run->busy()) { // it takes as long as it needs: nothing here waits for it
+        if (show.run->wait()) {
+            constexpr s32 kLoads = 50;
+            show.run->game().console().sound.clear();
+            show.time++;
+            // It loads and opens its curtain faster than it would
+            show.run->start(show.time < kLoads ? 4 : 1, false, show.time < kDark);
+        }
+        else {
+            show.run.reset();
             show.time = 0;
         }
     }
-    s32 visible = 0;
-    if (show.game != nullptr) {
-        // It loads and opens its curtain faster than it would
-        const int steps = show.time < 50 ? 4 : 1;
-        bool on = true;
-        for (int i = 0; i < steps && on; i++) on = show.game->frame();
-        show.game->console().sound.clear();
-        visible = show.time - 45;
-        if (!on) {
-            show.game.reset();
-            show.time = 0;
-            visible = 0;
-        }
-    }
-    const n64::Scene *s = visible > 0 ? show.game->console().picture() : nullptr;
-    n64::draw_scene(s != nullptr ? *s : nothing, s != nullptr ? std::min((f32)visible / 15.0f, 1.0f) : 1.0f, &area);
-    return s != nullptr;
+    n64::SceneMotion nothing, &motion = show.run != nullptr ? show.run->motion() : nothing;
+    const bool there_ = motion.scene() != nullptr;
+    n64::draw_scene(motion, there_ ? std::clamp((f32)(show.time - kDark) / 15.0f, 0.0f, 1.0f) : 1.0f, &area);
+    motion.rest();
+    return there_;
 }
