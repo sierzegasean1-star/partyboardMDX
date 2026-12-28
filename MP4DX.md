@@ -165,7 +165,29 @@ Good to know:
 
 It uses [libjuice](https://github.com/paullouisageneau/libjuice) (MPL 2.0), [IXWebSocket](https://github.com/machinezone/IXWebSocket)
 (BSD 3-Clause), [Mbed TLS](https://github.com/Mbed-TLS/mbedtls) (Apache 2.0) and Mozilla's list of certificate authorities (MPL 2.0),
-all unchanged.
+all unchanged, except that IXWebSocket accepts longer headers (`CMakeLists.txt`).
+
+## Spotify as game music
+
+**F1 → Settings → Audio → Spotify**, on Windows. The songs come from the Spotify app on your own PC, with your own account.
+
+- **Use Spotify as Game Music**: plays the songs of the queue. While Spotify plays, the game's own music is silent, also the one of the old Nintendo 64 minigames. Sound effects and voices stay. When the queue is over, the game's music comes back.
+- **Add a song**: in Spotify, right-click it, choose **Share** and **Copy Song Link**. Then press **F2** in the game, or **Add Copied Song** in the menu.
+- **Together**: everybody in a room has the same queue, before the start and during the game. Each one can add songs, take their own out again and skip the song that plays. The host can take out every song. Everybody's own Spotify app plays them, so everyone who wants to hear the music needs the app. Whoever has it turned off hears the game's music and can still add songs.
+- **Spotify Queue Sidebar** (**F3**): shows next to the game what plays, who made it, who added it and what comes next. The picture makes room for it and keeps its shape, 16:9 or 4:3 (Stretch becomes 4:3 as long). A window gets wider instead if there is room on the screen.
+
+Good to know:
+
+- If Spotify opens a song without starting it, press play in Spotify once.
+- How loud it is, is set in Spotify or in the volume mixer of Windows. The volumes in the Audio tab are for the game.
+- Whoever pauses Spotify or chooses something else there is left alone. **Song Queue → Go On with the Queue** joins the others again.
+- Without Spotify Premium there is advertising between the songs, and whoever hears it is a little behind the others.
+
+How it works (`src/port/music`): the game opens the link of a song, as a click on it in the browser does, and Windows tells what plays and how far it is (the media controls that also the keyboard's play button uses). Title, artist and length come from the public page of the song. There is no Spotify login in the game and nothing of Spotify in this project. The Web API of Spotify is not used, because its [rules](https://developer.spotify.com/policy) don't allow games. The host's PC keeps the queue (`music.cpp`), the others send it what they want through the lobby server, which needs no update for it. None of it touches the game itself, so an online game stays the same on every PC.
+
+The old minigames mix their songs with everything else, so `Console::calm_task` lets their sound program run twice, the first time without the voices that play a song. That also gives the Music and Sound Effects volumes their meaning there.
+
+For tests: `PARTYBOARD_SPOTIFY_TEST=file.json` is a pretend Spotify (`player_test.cpp` says what is in the file), `PARTYBOARD_SPOTIFY_CHECK=page:<id>` looks up a song and `PARTYBOARD_SPOTIFY_CHECK=media` tests the media controls of Windows. The Windows build does the last two.
 
 ## Mods tab
 
@@ -259,7 +281,7 @@ written for this port.
 Not included: 30Hz Gameplay, Debt Demolishers, the two "Balanced" item tables, More Whomps, and the codes for Three Throw,
 Fish n' Drips and the shells in Kareening Koopas.
 
-The Audio tab has the master, music and sound effects volume.
+The Audio tab has the master, music and sound effects volume, and Spotify (see above).
 
 Mario Party 4 DX is by WolfGC64 and contributors
 ([source](https://github.com/MarioPartyModding/MarioParty4-DX), [PolyForm Shield 1.0.0](https://polyformproject.org/licenses/shield/1.0.0)).

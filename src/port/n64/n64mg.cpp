@@ -42,6 +42,8 @@ aurora::Module Log("partyboard::n64mg");
 
 s32 g_next = -1;
 std::unique_ptr<n64::Minigame> g_game;
+f32 g_songs, g_sounds; // how loud they were last
+bool g_apart;
 s16 g_pads[4];
 N64MgResult g_result;
 
@@ -189,6 +191,8 @@ BOOL partyboard_n64mg_open(const N64MgPlayer players[4], u32 seed, BOOL rules, s
     setup.opponent = (u8)std::max(second, 0);
     Log.info("{} (Mario Party {}), seed {:08x}", what.name, what.game, seed);
     g_game = std::make_unique<n64::Minigame>(rom, what, setup);
+    partyboard_audio_guest_volumes(&g_songs, &g_sounds);
+    g_apart = false;
     if (!g_game->error().empty()) {
         Log.error("The old program doesn't start: {}", g_game->error());
         g_game.reset();
@@ -202,12 +206,27 @@ s32 partyboard_n64mg_step(void)
     if (g_game == nullptr) return -1;
     n64::Console &c = g_game->console();
     for (int i = 0; i < 4; i++) read_pad(c.pads[i], g_pads[i]);
+    f32 songs, sounds;
+    partyboard_audio_guest_volumes(&songs, &sounds);
+    const bool apart = songs != sounds || g_songs != g_sounds;
+    if (apart != g_apart) c.set_apart(apart);
+    g_apart = apart;
     const bool on = g_game->frame();
     for (int i = 0; i < 4; i++) {
         if (c.rumble[i] && g_pads[i] >= 0) omVibrate((s16)i, 3, 30, 0);
     }
-    partyboard_audio_guest(c.sound.data(), c.sound.size() / 2, c.sound_rate());
+    const size_t length = c.sound.size();
+    for (size_t i = 0; i < length; i++) { // from the volumes of before to the new ones
+        const f32 at = (f32)(i + 1) / (f32)length;
+        const f32 song = g_songs + (songs - g_songs) * at, sound = g_sounds + (sounds - g_sounds) * at;
+        const f32 calm = apart ? c.calm[i] : c.sound[i];
+        c.sound[i] = (s16)std::clamp(calm * sound + (c.sound[i] - calm) * song, -32768.0f, 32767.0f);
+    }
+    g_songs = songs;
+    g_sounds = sounds;
+    partyboard_audio_guest(c.sound.data(), length / 2, c.sound_rate());
     c.sound.clear();
+    c.calm.clear();
     if (on) return 0;
     if (g_game->over()) {
         const n64::MinigameResult &r = g_game->result();

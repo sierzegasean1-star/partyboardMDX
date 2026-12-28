@@ -252,6 +252,12 @@ void partyboard_audio_net_render(u32 frame) {
 
 void partyboard_audio_net_step(void) { net_render(kNetRate / 200); }
 
+void partyboard_audio_guest_volumes(f32 *songs, f32 *sounds) {
+    const auto &audio = partyboard::getSettings().audio;
+    *songs = std::clamp(audio.mainMusicVolume.getValue(), 0, 100) / 100.0f * partyboard::music::game_music();
+    *sounds = std::clamp(audio.soundEffectsVolume.getValue(), 0, 100) / 100.0f;
+}
+
 void partyboard_audio_guest(const s16 *samples, u32 frames, u32 rate) {
     static SDL_AudioStream *stream;
     static u32 streamRate;
@@ -283,10 +289,7 @@ void partyboard_audio_guest(const s16 *samples, u32 frames, u32 rate) {
     if (stream == nullptr || frames == 0) {
         return;
     }
-    const auto &audio = partyboard::getSettings().audio;
-    // It mixes its music and its other sounds itself, so the louder one of the two settings counts for both
-    SDL_SetAudioStreamGain(stream, std::clamp(audio.masterVolume.getValue(), 0, 100) / 100.0f
-        * std::clamp(std::max(audio.mainMusicVolume.getValue(), audio.soundEffectsVolume.getValue()), 0, 100) / 100.0f);
+    SDL_SetAudioStreamGain(stream, std::clamp(partyboard::getSettings().audio.masterVolume.getValue(), 0, 100) / 100.0f);
     // It makes its sound in time with the pictures, which are a little faster or slower than the sound device
     const float ahead = static_cast<float>(SDL_GetAudioStreamQueued(stream)) / (4.0f * static_cast<float>(rate)); // seconds
     if (ahead > 0.25f) {

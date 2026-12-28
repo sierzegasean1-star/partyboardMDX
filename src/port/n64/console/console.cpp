@@ -97,6 +97,8 @@ void Console::load(const State &s)
     m_error.clear();
     m_stop = false;
     sound.clear();
+    calm.clear();
+    if (m_calm) set_apart(true); // from the beginning
 }
 
 void Console::hook(uint32_t address, std::function<bool(Console &)> function)
@@ -397,6 +399,13 @@ void Console::sound_start()
 {
     const uint32_t from = m_io.ai[0], length = m_io.ai[1];
     for (uint32_t k = 0; k < length; k += 2) sound.push_back((int16_t)read16(from + k));
+    if (m_calm) {
+        const uint8_t *b = m_calm->bytes.data(), *kind = m_calm->kind.data();
+        for (uint32_t k = 0; k < length; k += 2) {
+            const uint32_t a = (from + k) & kRamMask & ~1u;
+            calm.push_back((int16_t)(kind[a >> 3] ? be16(b + a) : read16(a)));
+        }
+    }
     const uint64_t time = (uint64_t)(length / 4) * kSecond / std::max(m_soundRate, 1u);
     m_io.aiEnd = m_cpu.count + time;
     schedule(SOUND, time);
@@ -484,6 +493,10 @@ void Console::pads_transfer()
 
 void Console::signal_dma(bool toRam)
 {
+    if (m_calm && m_calm->running) {
+        calm_dma(toRam);
+        return;
+    }
     const uint32_t v = m_io.sp[toRam ? 3 : 2], length = ((v & 0xFFF) | 7) + 1, count = (v >> 12 & 0xFF) + 1, skip = v >> 20 & 0xFF8;
     uint8_t *memory = m_io.sp[0] & 0x1000 ? m_io.imem : m_io.dmem;
     uint32_t inside = m_io.sp[0] & 0xFF8, outside = m_io.sp[1];
@@ -499,6 +512,108 @@ void Console::signal_dma(bool toRam)
     m_io.sp[1] = outside & 0xFFFFFF;
 }
 
+// ---- The sound without the songs
+// The task that makes the sound is done twice. The first time the voices of the songs are left out, and all that it writes
+// goes somewhere else, so that the program and its memory never know.
+
+namespace {
+enum : uint8_t { REAL, LASTING, PASSING };
+// Where the sound library of each game has its voices: a pointer to it, its lists of the voices that play, and in a voice
+// where the address of its volumes is (compact: of the library for the small sound program of the third game)
+struct Library { uint32_t pointer, lists[2]; bool compact; };
+constexpr Library kLibraries[] = {{0x800C64D0, {0x0C, 0x14}, false}, {0x800CDE50, {0x0C, 0x14}, false}, {0x800A2884, {0x18, 0x20}, true}};
+}
+
+void Console::set_apart(bool on)
+{
+    calm.clear();
+    if (!on) {
+        m_calm.reset();
+        return;
+    }
+    m_calm = std::make_unique<Calm>();
+    m_calm->bytes.resize(kRamSize);
+    m_calm->kind.resize(kRamSize / 8);
+}
+
+void Console::calm_dma(bool toRam)
+{
+    const uint32_t v = m_io.sp[toRam ? 3 : 2], length = ((v & 0xFFF) | 7) + 1, count = (v >> 12 & 0xFF) + 1, skip = v >> 20 & 0xFF8;
+    uint8_t *memory = m_io.sp[0] & 0x1000 ? m_io.imem : m_io.dmem, *bytes = m_calm->bytes.data(), *kind = m_calm->kind.data();
+    uint32_t inside = m_io.sp[0] & 0xFF8, outside = m_io.sp[1];
+    for (uint32_t c = 0; c < count; c++) {
+        for (uint32_t k = 0; k < length; k += 8) {
+            const uint32_t a = (outside + k) & kRamMask & ~7u;
+            uint8_t *here = &memory[(inside + k) & 0xFF8];
+            if (!toRam) {
+                for (uint32_t i = 0; i < 8; i++) here[i] = kind[a >> 3] ? bytes[a + i] : read8(a + i);
+                continue;
+            }
+            std::copy_n(here, 8, bytes + a);
+            if (kind[a >> 3] != REAL) continue;
+            const bool lasting = std::any_of(m_calm->lasting.begin(), m_calm->lasting.end(), [a](const auto &r) { return a >= r.first && a < r.second; });
+            kind[a >> 3] = lasting ? LASTING : PASSING;
+            if (!lasting) m_calm->passing.push_back(a >> 3);
+        }
+        inside += length;
+        outside += length + skip;
+    }
+    m_io.sp[0] = (m_io.sp[0] & 0x1000) | (inside & 0xFFF);
+    m_io.sp[1] = outside & 0xFFFFFF;
+}
+
+void Console::calm_task()
+{
+    const Library &library = kLibraries[m_rom->game() - 1];
+    const auto known = [](uint32_t a) { return a >= 0x80000000 && a < 0x80000000 + kRamSize; };
+    Calm &m = *m_calm;
+    if (const uint32_t all = read32(library.pointer); known(all)) {
+        for (const uint32_t list : library.lists) {
+            uint32_t voice = read32(all + list);
+            for (int i = 0; i < 64 && known(voice); i++, voice = read32(voice)) {
+                const uint32_t volumes = library.compact ? read32(voice + 0x54) : read32(read32(voice + 0xC) + 0x14);
+                const uint32_t user = read32(voice + 8);
+                // The ones of a song know which note they belong to
+                if (known(user)) m.songs[volumes & kRamMask] = read32(user + 0x10) == user - 4;
+            }
+        }
+    }
+    const uint8_t *task = &m_io.dmem[0xFC0];
+    const uint32_t from = be32(task + 0x30), size = be32(task + 0x34);
+    uint32_t bytes = 0;
+    m.lasting.clear();
+    for (uint32_t a = from & kRamMask; a + 8 <= (from & kRamMask) + std::min(size, 0x20000u); a += 8) {
+        const uint32_t w0 = read32(a), w1 = read32(a + 4) & kRamMask;
+        switch (w0 >> 24 & 0x7F) {
+            case 3: // mix a voice with its volumes
+                if (const auto song = m.songs.find(w1); song != m.songs.end() && song->second) {
+                    // Nothing to do instead. The small program doesn't count that one, but loading nothing does nothing too.
+                    std::fill_n(&m.bytes[a & kRamMask], 8, (uint8_t)0);
+                    if (library.compact) m.bytes[a & kRamMask] = 4;
+                    m.kind[(a & kRamMask) >> 3] = PASSING;
+                    m.passing.push_back((a & kRamMask) >> 3);
+                }
+                break;
+            case 6: // sound into memory
+                if (library.compact) bytes = w0 >> 12 & 0xFFF;
+                m.lasting.emplace_back(w1 & ~7u, (w1 + bytes + 7) & ~7u);
+                break;
+            case 8: // where, and how much
+                if (!library.compact && !(w0 >> 16 & 8)) bytes = read32(a + 4) & 0xFFFF;
+                break;
+            default: break;
+        }
+    }
+    const Devices before = m_io;
+    Signal other(*m_signal);
+    m.running = true;
+    other.run();
+    m.running = false;
+    m_io = before;
+    for (const uint32_t k : m.passing) m.kind[k] = REAL;
+    m.passing.clear();
+}
+
 void Console::signal_start()
 {
     const uint8_t *task = &m_io.dmem[0xFC0];
@@ -509,6 +624,7 @@ void Console::signal_start()
         schedule(DRAW, 90000);
         return;
     }
+    if (m_calm) calm_task();
     if (!m_signal->run()) {
         fail("The signal processor cannot do", m_signal->unknown());
         return;

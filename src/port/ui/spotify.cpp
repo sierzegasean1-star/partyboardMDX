@@ -12,8 +12,7 @@ namespace partyboard::ui {
 namespace {
 
     constexpr const char *kHowToAdd = "In Spotify, right-click a song and choose <b>Share</b> and <b>Copy Song Link</b> there. Then press this button, or "
-                                      "<b>F2</b> at any time during the game."
-                                      "<br/><br/>You can also drag songs from Spotify into the window of the game.";
+                                      "<b>F2</b> at any time during the game.";
 
     Rml::String line_of(const music::Song &song)
     {
@@ -126,6 +125,9 @@ void SpotifySettings::show_queue(Pane &pane)
             .getValue = [by = song.by] { return Rml::String(by); },
         });
         button.on_pressed([key = song.key] { music::remove(key); });
+        for (int i = 0; i < button.root()->GetNumChildren(); ++i) { // the title as it is written
+            button.root()->GetChild(i)->SetProperty(Rml::PropertyId::TextTransform, Rml::Property(Rml::Style::TextTransform::None));
+        }
     }
     if (!view.next.empty()) {
         pane.add_rml(music::shared() ? "<br/>Select one of your songs to take it out again. The host can take out every song."

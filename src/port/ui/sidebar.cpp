@@ -201,7 +201,7 @@ void Sidebar::refresh()
         auto *element = mDocument->GetElementById("list");
         if (view.next.empty()) {
             element->SetInnerRML("<empty>No more songs.<br/><br/>In Spotify, right-click a song and choose Share, then Copy Song Link. "
-                                 "Press F2 here to add it, or drag the song into this window.</empty>");
+                                 "Press F2 here to add it.</empty>");
         }
         else {
             Rml::String text;

@@ -6,6 +6,7 @@
 #include "../rom.hpp"
 
 #include <functional>
+#include <map>
 #include <memory>
 
 namespace partyboard::n64 {
@@ -59,6 +60,9 @@ public:
     const Scene *picture() const; // the one that is on the television now, or nothing yet
     std::vector<int16_t> sound; // left and right in turn; whoever plays it takes it out
     uint32_t sound_rate() const { return m_soundRate; }
+    // With this on, calm is the same as sound, only without the songs. It changes nothing for the program.
+    void set_apart(bool on);
+    std::vector<int16_t> calm;
     uint64_t frames() const { return m_frames; }
     const std::string &error() const { return m_error; }
 
@@ -109,6 +113,8 @@ private:
     void pads_transfer();
     void signal_start();
     void signal_dma(bool toRam);
+    void calm_task();
+    void calm_dma(bool toRam);
 
     uint64_t fpr(int i) const { return m_cpu.cop0[12] & 0x04000000 ? m_cpu.f[i] : m_cpu.f[i & ~1]; }
     void set_fpr(int i, uint64_t v) { m_cpu.f[m_cpu.cop0[12] & 0x04000000 ? i : i & ~1] = v; }
@@ -151,6 +157,16 @@ private:
     std::string m_error;
     std::unique_ptr<Display> m_display;
     std::unique_ptr<Signal> m_signal;
+
+    // What the memory would be without the songs, where that is another thing
+    struct Calm {
+        bool running = false;
+        std::vector<uint8_t> bytes, kind; // kind: of eight bytes each
+        std::vector<uint32_t> passing; // only for the task that runs
+        std::vector<std::pair<uint32_t, uint32_t>> lasting; // from, to: where the task leaves sound
+        std::map<uint32_t, bool> songs; // is it a song that plays with this voice, by the address of its volumes
+    };
+    std::unique_ptr<Calm> m_calm;
 };
 
 } // namespace partyboard::n64
