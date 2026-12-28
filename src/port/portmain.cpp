@@ -2,6 +2,8 @@
 
 #include "imgui/ImGuiEngine.hpp"
 #include "iso_validate.hpp"
+#include "music/music.hpp"
+#include "music/player.hpp"
 #include "net/check.hpp"
 #include "net/online.hpp"
 #include "ui/ui.hpp"
@@ -463,6 +465,7 @@ static int run(int argc, char* argv[]) {
     partyboard::ui::push_document(std::make_unique<partyboard::ui::MenuBar>(), false);
 
     partyboard::net::session_first_message();
+    partyboard::music::start();
 
     // Invalidate a bad saved isoPath so that Party Board can't get blocked from starting up.
     // This is only a metadata check; full hash verification is handled by the prelaunch UI.
@@ -507,6 +510,7 @@ static int run(int argc, char* argv[]) {
 #ifdef PARTY_BOARD_DISCORD
             partyboard::discord::shutdown();
 #endif
+            partyboard::music::shutdown();
             partyboard::net::shutdown();
             partyboard::ui::shutdown();
             aurora_shutdown();
@@ -533,6 +537,7 @@ static int run(int argc, char* argv[]) {
         partyboard::version::init();
         partyboard::net::open_session();
         if (!uiLoop([] { return partyboard::net::session_starting(); })) {
+            partyboard::music::shutdown();
             partyboard::net::shutdown();
             partyboard::ui::shutdown();
             aurora_shutdown();
@@ -562,6 +567,7 @@ static int run(int argc, char* argv[]) {
 
     game_main();
 
+    partyboard::music::shutdown();
     partyboard::net::shutdown();
 
     partyboard_n64mg_shutdown();
@@ -591,6 +597,9 @@ extern "C" int port_main(int argc, char* argv[]) {
 #endif
     if (const char* check = getenv("PARTYBOARD_NET_CHECK")) {
         return partyboard::net::run_check(check, partyboard::net::certificates());
+    }
+    if (const char* check = getenv("PARTYBOARD_SPOTIFY_CHECK")) {
+        return partyboard::music::run_check(check, partyboard::net::certificates());
     }
     const int result = run(argc, argv);
     partyboard::net::relaunch(argc, argv);

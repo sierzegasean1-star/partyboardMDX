@@ -31,6 +31,25 @@ index 92b734f..09c577c 100644
  void aurora_set_log_level(AuroraLogLevel level);
  void aurora_set_pause_on_focus_lost(bool value);
  void aurora_set_background_input(bool value);
+diff --git a/include/aurora/rmlui.hpp b/include/aurora/rmlui.hpp
+index feb5cdf..1ccfddc 100644
+--- a/include/aurora/rmlui.hpp
++++ b/include/aurora/rmlui.hpp
+@@ -30,6 +30,14 @@ Rml::Context* get_context() noexcept;
+ bool is_initialized() noexcept;
+ void set_input_type(InputType type) noexcept;
+ void set_ui_scale(float scale) noexcept;
++/**
++ * A part of the window at the right edge, as wide as this in pixels (0: none). The content and the main context get the
++ * rest. It has a context of its own, which is drawn again after redraw_side and when the mouse is used in it.
++ * logicalWidth is its width in dp.
++ */
++void set_side(uint32_t width, float logicalWidth) noexcept;
++Rml::Context* get_side_context() noexcept;
++void redraw_side() noexcept;
+ float get_ui_scale() noexcept;
+ void set_glass_light_dir(float x, float y) noexcept;
+ 
 diff --git a/include/dolphin/gx/GXAurora.h b/include/dolphin/gx/GXAurora.h
 index 46f6ede..fa6a4d8 100644
 --- a/include/dolphin/gx/GXAurora.h
@@ -48,7 +67,7 @@ index 46f6ede..fa6a4d8 100644
   * Retrieves the current content framebuffer size.
   */
 diff --git a/lib/aurora.cpp b/lib/aurora.cpp
-index 3df2b4a..b93f434 100644
+index 3df2b4a..de4c0d5 100644
 --- a/lib/aurora.cpp
 +++ b/lib/aurora.cpp
 @@ -2,6 +2,7 @@
@@ -68,16 +87,42 @@ index 3df2b4a..b93f434 100644
    ZoneScoped;
  #ifdef AURORA_ENABLE_GX
    gx::fifo::drain();
-@@ -285,7 +286,7 @@ void end_frame() noexcept {
+@@ -283,9 +284,19 @@ void end_frame() noexcept {
+     rmlBindGroup = std::move(rmlFrame.bindGroup);
+     rmlOverlay = rmlFrame.overlay;
    }
++  wgpu::BindGroup sideBindGroup;
++  gfx::Viewport sideViewport;
++  if (rmlui::is_initialized()) {
++    sideBindGroup = rmlui::record_side(webgpu::g_graphicsConfig.surfaceConfiguration.width,
++                                       webgpu::g_graphicsConfig.surfaceConfiguration.height, sideViewport);
++  }
++#else
++  wgpu::BindGroup sideBindGroup;
++  gfx::Viewport sideViewport;
  #endif
  
 -  gfx::end_frame([rmlBindGroup = std::move(rmlBindGroup), rmlOverlay, viewport,
 +  gfx::EndFrameCallback present = [rmlBindGroup = std::move(rmlBindGroup), rmlOverlay, viewport,
++                  sideBindGroup = std::move(sideBindGroup), sideViewport,
                    imguiDrawData = std::move(imguiDrawData)](
                       wgpu::CommandEncoder& encoder, std::vector<gfx::AfterSubmitCallback> afterSubmitCallbacks) {
      wgpu::Texture currentTexture;
-@@ -438,7 +439,12 @@ void end_frame() noexcept {
+@@ -341,6 +352,13 @@ void end_frame() noexcept {
+           pass.SetBindGroup(0, rmlBindGroup, 0, nullptr);
+           pass.Draw(3);
+         }
++        if (sideBindGroup) {
++          pass.SetPipeline(webgpu::g_CopyPipeline);
++          pass.SetBindGroup(0, sideBindGroup, 0, nullptr);
++          set_present_viewport(pass, sideViewport, webgpu::g_graphicsConfig.surfaceConfiguration.width,
++                               webgpu::g_graphicsConfig.surfaceConfiguration.height);
++          pass.Draw(3);
++        }
+         pass.End();
+       }
+       {
+@@ -438,7 +456,12 @@ void end_frame() noexcept {
      TracyPlot("aurora: lastIndexSize", static_cast<int64_t>(stats.lastIndexSize));
      TracyPlot("aurora: lastStorageSize", static_cast<int64_t>(stats.lastStorageSize));
      TracyPlot("aurora: lastTextureUploadSize", static_cast<int64_t>(stats.lastTextureUploadSize));
@@ -91,7 +136,7 @@ index 3df2b4a..b93f434 100644
  
  #endif
  }
-@@ -452,7 +458,20 @@ AuroraInfo aurora_initialize(int argc, char* argv[], const AuroraConfig* config)
+@@ -452,7 +475,20 @@ AuroraInfo aurora_initialize(int argc, char* argv[], const AuroraConfig* config)
  void aurora_shutdown() { aurora::shutdown(); }
  const AuroraEvent* aurora_update() { return aurora::update(); }
  bool aurora_begin_frame() { return aurora::begin_frame(); }
@@ -1121,19 +1166,232 @@ index 2408c92..c65292c 100644
      gfx::detail::increment_merged_draw_count();
      return;
    }
+diff --git a/lib/rmlui.cpp b/lib/rmlui.cpp
+index b3a662a..70e98ee 100644
+--- a/lib/rmlui.cpp
++++ b/lib/rmlui.cpp
+@@ -41,6 +41,13 @@ std::array<TrackedTouch, MaxTrackedTouches> s_trackedTouches{};
+ float s_uiScale = 0.0f;
+ webgpu::TextureWithSampler s_renderTarget;
+ wgpu::BindGroup s_renderTargetCopyBindGroup;
++Rml::Context* s_sideContext = nullptr;
++webgpu::TextureWithSampler s_sideTarget;
++wgpu::BindGroup s_sideCopyBindGroup;
++float s_sideLogicalWidth = 300.f;
++bool s_sideDirty = true;
++bool s_sideHovered = false;
++bool s_sidePressed = false;
+ 
+ WebGPURenderInterface* get_render_interface() noexcept {
+   return static_cast<WebGPURenderInterface*>(Backend::GetRenderInterface()); // NOLINT(*-pro-type-static-cast-downcast)
+@@ -158,6 +165,23 @@ MappedPoint map_window_point_to_content(float windowX, float windowY) noexcept {
+       windowY * static_cast<float>(size.native_fb_height) / static_cast<float>(size.height));
+ }
+ 
++// The mouse at the right edge of the window, in the pixels of that part
++MappedPoint map_window_point_to_side(float windowX, float windowY) noexcept {
++  const auto size = window::get_window_size();
++  const uint32_t side = window::get_side_width();
++  if (s_sideContext == nullptr || side == 0 || size.width == 0 || size.height == 0) {
++    return {};
++  }
++  const float x = windowX * static_cast<float>(size.native_fb_width) / static_cast<float>(size.width) -
++                  static_cast<float>(size.native_fb_width - side);
++  const float y = windowY * static_cast<float>(size.native_fb_height) / static_cast<float>(size.height);
++  return {
++      .position = {x, y},
++      .valid = true,
++      .inside = x >= 0.f && y >= 0.f && x < static_cast<float>(side) && y < static_cast<float>(size.native_fb_height),
++  };
++}
++
+ int rounded_content_coord(float value) noexcept { return static_cast<int>(std::floor(value)); }
+ 
+ bool mouse_button_tracked(uint8_t button) noexcept {
+@@ -249,9 +273,38 @@ InputResult input_result(bool stillPropagating, Rml::Element* target = nullptr)
+   return {.handled = !stillPropagating, .target = target};
+ }
+ 
++void leave_side() noexcept {
++  if (s_sideHovered && s_sideContext != nullptr) {
++    s_sideHovered = false;
++    s_sideContext->ProcessMouseLeave();
++    s_sideDirty = true;
++  }
++}
++
++InputResult process_side_mouse(const Pointer& pointer, const MappedPoint& mapped, int modifiers) noexcept {
++  g_context->ProcessMouseLeave();
++  s_sideHovered = true;
++  s_sideDirty = true;
++  s_sideContext->ProcessMouseMove(rounded_content_coord(mapped.position.x), rounded_content_coord(mapped.position.y),
++                                  modifiers);
++  if (pointer.phase == Pointer::Phase::Down) {
++    s_sidePressed = true;
++    s_sideContext->ProcessMouseButtonDown(RmlSDL::ConvertMouseButton(pointer.button), modifiers);
++  } else if (pointer.phase == Pointer::Phase::Up) {
++    s_sidePressed = false;
++    s_sideContext->ProcessMouseButtonUp(RmlSDL::ConvertMouseButton(pointer.button), modifiers);
++  }
++  return {.handled = true};
++}
++
+ InputResult process_mouse(const Pointer& pointer) noexcept {
+-  const MappedPoint mapped = map_window_point_to_content(pointer.position.x, pointer.position.y);
+   const int modifiers = key_modifiers(pointer.modifiers);
++  if (const MappedPoint side = map_window_point_to_side(pointer.position.x, pointer.position.y);
++      (side.inside || (side.valid && s_sidePressed)) && s_pressedMouseButtons == 0) {
++    return process_side_mouse(pointer, side, modifiers);
++  }
++  leave_side();
++  const MappedPoint mapped = map_window_point_to_content(pointer.position.x, pointer.position.y);
+   switch (pointer.phase) {
+   case Pointer::Phase::Move:
+     if (!mapped.inside) {
+@@ -312,6 +365,11 @@ void cancel_mouse() noexcept {
+ }
+ 
+ InputResult process_scroll(const input::InputEvent::Scroll& scroll) noexcept {
++  if (map_window_point_to_side(scroll.position.x, scroll.position.y).inside) {
++    s_sideDirty = true;
++    s_sideContext->ProcessMouseWheel(Rml::Vector2f{scroll.delta.x, scroll.delta.y}, key_modifiers(scroll.modifiers));
++    return {.handled = true};
++  }
+   if (!map_window_point_to_content(scroll.position.x, scroll.position.y).inside) {
+     g_context->ProcessMouseLeave();
+     return {};
+@@ -411,6 +469,23 @@ void cancel_touches() noexcept {
+ }
+ } // namespace
+ 
++void set_side(uint32_t width, float logicalWidth) noexcept {
++  if (window::get_side_width() != width || s_sideLogicalWidth != logicalWidth) {
++    window::set_side_width(width);
++    s_sideLogicalWidth = logicalWidth;
++    s_sideDirty = true;
++  }
++}
++
++Rml::Context* get_side_context() noexcept {
++  if (s_sideContext == nullptr && g_context != nullptr) {
++    s_sideContext = Rml::CreateContext("side", {300, 600});
++  }
++  return s_sideContext;
++}
++
++void redraw_side() noexcept { s_sideDirty = true; }
++
+ void initialize(const AuroraWindowSize& size) noexcept {
+   const Rml::Vector2i dim = presentation_dimensions_from_window_size(size);
+   if (!Backend::Initialize("Aurora RmlUi Backend", dim.x, dim.y, false)) {
+@@ -479,6 +554,7 @@ void handle_window_event(const SDL_Event& event) noexcept {
+     break;
+   case SDL_EVENT_WINDOW_MOUSE_LEAVE:
+     g_context->ProcessMouseLeave();
++    leave_side();
+     break;
+   default:
+     break;
+@@ -564,10 +640,48 @@ RecordedFrame record_frame(const webgpu::Viewport& presentViewport) noexcept {
+   };
+ }
+ 
++wgpu::BindGroup record_side(uint32_t surfaceWidth, uint32_t surfaceHeight, webgpu::Viewport& viewport) noexcept {
++  const uint32_t side = window::get_side_width();
++  if (s_sideContext == nullptr || side == 0 || side >= surfaceWidth || surfaceHeight == 0) {
++    return {};
++  }
++  viewport = {
++      .left = static_cast<float>(surfaceWidth - side),
++      .top = 0.f,
++      .width = static_cast<float>(side),
++      .height = static_cast<float>(surfaceHeight),
++      .znear = 0.f,
++      .zfar = 1.f,
++  };
++  if (!s_sideTarget.view || s_sideTarget.size.width != side || s_sideTarget.size.height != surfaceHeight) {
++    s_sideTarget = webgpu::create_render_texture(side, surfaceHeight, false);
++    s_sideCopyBindGroup = webgpu::create_copy_bind_group(s_sideTarget);
++    s_sideDirty = true;
++  }
++  if (s_sideDirty) {
++    s_sideDirty = false;
++    const Rml::Vector2i dim{static_cast<int>(side), static_cast<int>(surfaceHeight)};
++    s_sideContext->SetDimensions(dim);
++    s_sideContext->SetDensityIndependentPixelRatio(static_cast<float>(side) / s_sideLogicalWidth);
++    s_sideContext->Update();
++    auto* renderInterface = get_render_interface();
++    renderInterface->SetWindowSize(dim);
++    renderInterface->BeginFrame(s_sideTarget, webgpu::present_source(), BaseLayerContent::Transparent);
++    Backend::BeginFrame();
++    s_sideContext->Render();
++    Backend::PresentFrame();
++    renderInterface->EndFrame();
++  }
++  return s_sideCopyBindGroup;
++}
++
+ void shutdown() noexcept {
+   if (g_context == nullptr) {
+     return;
+   }
++  s_sideContext = nullptr;
++  s_sideTarget = {};
++  s_sideCopyBindGroup = {};
+ 
+   s_trackedTouches = {};
+   Rml::Shutdown();
+diff --git a/lib/rmlui.hpp b/lib/rmlui.hpp
+index 22c31d4..761f9a2 100644
+--- a/lib/rmlui.hpp
++++ b/lib/rmlui.hpp
+@@ -17,6 +17,8 @@ struct RecordedFrame {
+ void initialize(const AuroraWindowSize& size) noexcept;
+ void handle_window_event(const SDL_Event& event) noexcept;
+ RecordedFrame record_frame(const webgpu::Viewport& presentViewport) noexcept;
++// The part at the right edge of the window. Nothing if there is none.
++wgpu::BindGroup record_side(uint32_t surfaceWidth, uint32_t surfaceHeight, webgpu::Viewport& viewport) noexcept;
+ void shutdown() noexcept;
+ 
+ } // namespace aurora::rmlui
+diff --git a/lib/webgpu/gpu.cpp b/lib/webgpu/gpu.cpp
+index 7ad9e4d..b93e908 100644
+--- a/lib/webgpu/gpu.cpp
++++ b/lib/webgpu/gpu.cpp
+@@ -329,6 +329,10 @@ AuroraSampler get_resampler() noexcept { return g_Resampler; }
+ 
+ Viewport calculate_present_viewport(uint32_t surface_width, uint32_t surface_height, uint32_t content_width,
+                                     uint32_t content_height) noexcept {
++  // The right edge can belong to something else
++  if (const uint32_t side = window::get_side_width(); side < surface_width) {
++    surface_width -= side;
++  }
+   if (surface_width == 0 || surface_height == 0 || content_width == 0 || content_height == 0) {
+     return {};
+   }
 diff --git a/lib/window.cpp b/lib/window.cpp
-index cf84de3..fdc0f65 100644
+index cf84de3..ae676c8 100644
 --- a/lib/window.cpp
 +++ b/lib/window.cpp
-@@ -47,6 +47,7 @@ SDL_Window* g_window;
+@@ -47,6 +47,8 @@ SDL_Window* g_window;
  SDL_Renderer* g_renderer;
  float g_frameBufferScale = 0.f;
  bool g_frameBufferAspectFit = false;
 +float g_frameBufferAspect = 0.f; // 0: the one of the VI framebuffer
++uint32_t g_sideWidth = 0;        // at the right edge, in pixels
  AuroraWindowSize g_windowSize;
  std::vector<AuroraEvent> g_events;
  std::deque<std::string> g_eventStrings;
-@@ -491,7 +492,9 @@ AuroraWindowSize get_window_size() {
+@@ -477,7 +479,7 @@ AuroraWindowSize get_window_size() {
+   AURORA_ASSERT(SDL_GetWindowSizeInPixels(g_window, &native_fb_w, &native_fb_h), "Failed to get window size in pixels: {}",
+          SDL_GetError());
+ 
+-  int fb_w = native_fb_w;
++  int fb_w = std::max(1, native_fb_w - static_cast<int>(g_sideWidth));
+   int fb_h = native_fb_h;
+   if (g_frameBufferScale > 0.f) {
+     const auto [baseW, baseH] = vi::configured_fb_size();
+@@ -491,7 +493,9 @@ AuroraWindowSize get_window_size() {
      const auto [baseW, baseH] = vi::configured_fb_size();
      if (baseW > 0 && baseH > 0) {
        const auto [fitW, fitH] =
@@ -1144,7 +1402,7 @@ index cf84de3..fdc0f65 100644
        fb_w = fitW;
        fb_h = fitH;
      }
-@@ -612,6 +615,15 @@ void set_frame_buffer_aspect_fit(bool fit) {
+@@ -612,6 +616,26 @@ void set_frame_buffer_aspect_fit(bool fit) {
    request_frame_buffer_resize();
  }
  
@@ -1157,17 +1415,31 @@ index cf84de3..fdc0f65 100644
 +  request_frame_buffer_resize();
 +}
 +
++void set_side_width(uint32_t width) {
++  if (g_sideWidth == width) {
++    return;
++  }
++
++  g_sideWidth = width;
++  request_frame_buffer_resize();
++}
++
++uint32_t get_side_width() { return g_sideWidth; }
++
  void set_background_input(bool value) { SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, value ? "1" : "0"); }
  
  } // namespace aurora::window
 diff --git a/lib/window.hpp b/lib/window.hpp
-index 51257ea..fb4f4ed 100644
+index 51257ea..3226478 100644
 --- a/lib/window.hpp
 +++ b/lib/window.hpp
-@@ -50,5 +50,6 @@ void center_window();
+@@ -50,5 +50,9 @@ void center_window();
  void request_frame_buffer_resize();
  void set_frame_buffer_scale(float scale);
  void set_frame_buffer_aspect_fit(bool fit);
 +void set_frame_buffer_aspect(float aspect);
++// A part of the window at the right edge that the content stays out of, see rmlui::get_side_context
++void set_side_width(uint32_t width);
++uint32_t get_side_width();
  void set_background_input(bool value);
  }; // namespace aurora::window

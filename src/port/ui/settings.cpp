@@ -16,6 +16,8 @@
 #include "number_button.hpp"
 #include "pane.hpp"
 #include "multiplayer.hpp"
+#include "sidebar.hpp"
+#include "spotify.hpp"
 #include "port/netplay.h"
 #include "port/frame_rate.h"
 #include "port/widescreen.h"
@@ -463,6 +465,7 @@ SettingsWindow::SettingsWindow(bool prelaunch)
             getSettings().video.enableFullscreen.setValue(false);
             VISetWindowFullscreen(false);
             VISetWindowSize(widescreen::window_width(), HU_FB_HEIGHT * 2);
+            Sidebar::window_restored();
             VICenterWindow();
         }),
             rightPane, [](Pane &pane) { pane.clear(); });
@@ -667,6 +670,7 @@ SettingsWindow::SettingsWindow(bool prelaunch)
         addVolume("Master Volume", getSettings().audio.masterVolume, "The volume of everything in the game.");
         addVolume("Music", getSettings().audio.mainMusicVolume, "The volume of music and jingles. Set it to 0 to turn music off.");
         addVolume("Sound Effects", getSettings().audio.soundEffectsVolume, "The volume of sound effects and character voices.");
+        add_child<SpotifySettings>(leftPane, rightPane);
     });
 
     add_tab("Gameplay", [this](Rml::Element *content) {

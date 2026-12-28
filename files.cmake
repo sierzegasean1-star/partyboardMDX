@@ -130,6 +130,16 @@ set(PORT_FILES
         src/port/frame_rate.cpp
         src/port/mods.cpp
         src/port/msm.c
+        src/port/music/check.cpp
+        src/port/music/lookup.cpp
+        src/port/music/music.cpp
+        src/port/music/music.hpp
+        src/port/music/player.hpp
+        src/port/music/player_other.cpp
+        src/port/music/player_test.cpp
+        src/port/music/player_windows.cpp
+        src/port/music/queue.cpp
+        src/port/music/queue.hpp
         src/port/net/check.cpp
         src/port/net/check.hpp
         src/port/net/lobby.cpp
@@ -169,6 +179,10 @@ set(PORT_FILES
         src/port/ui/nav_types.hpp
         src/port/ui/multiplayer.cpp
         src/port/ui/multiplayer.hpp
+        src/port/ui/sidebar.cpp
+        src/port/ui/sidebar.hpp
+        src/port/ui/spotify.cpp
+        src/port/ui/spotify.hpp
         src/port/ui/number_button.cpp
         src/port/ui/number_button.hpp
         src/port/ui/overlay.cpp

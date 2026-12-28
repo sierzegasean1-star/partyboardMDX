@@ -74,6 +74,20 @@ jobs:
           Pop-Location
           ./platforms/windows/test-online.ps1 "$pwd\dist" "$pwd\server"
 
+      # The song queue without Spotify itself: the media controls of Windows, and the title of a song. This machine is a
+      # server, and the page is not ours, so a failure does not stop the build.
+      - name: Test the song queue
+        continue-on-error: true
+        timeout-minutes: 3
+        working-directory: dist
+        run: |
+          $env:PARTYBOARD_SPOTIFY_CHECK = "page:11dFghVXANMlKmJXsNCbNl"
+          ./partyboard.exe | Out-Host
+          Write-Host "exit $LASTEXITCODE"
+          $env:PARTYBOARD_SPOTIFY_CHECK = "media"
+          ./partyboard.exe | Out-Host
+          exit $LASTEXITCODE
+
       # Encrypted, with a certificate from the outside world. Not our server, so a failure does not stop the build.
       - name: Test an encrypted connection
         continue-on-error: true

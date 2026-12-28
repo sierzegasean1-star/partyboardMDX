@@ -18,7 +18,9 @@
 #include "prelaunch.hpp"
 #include "window.hpp"
 
+#include "../music/music.hpp"
 #include "../net/online.hpp"
+#include "sidebar.hpp"
 #include <port/settings.h>
 
 namespace partyboard::ui {
@@ -70,6 +72,7 @@ bool initialize() noexcept
 
 void shutdown() noexcept
 {
+    Sidebar::shutdown();
     sDocumentStack.clear();
     sPassiveDocuments.clear();
     sConnectedGamepads.clear();
@@ -77,6 +80,31 @@ void shutdown() noexcept
     input::release_input_block();
     input::unregister_input_layer();
     sInitialized = false;
+}
+
+void prepare_text(std::string_view text) noexcept
+{
+    static bool loaded = false;
+    // Ours has Latin, Greek, Cyrillic and Japanese. Everything beyond that begins with one of these bytes in UTF-8.
+    const bool other = std::ranges::any_of(text, [](char c) { return static_cast<unsigned char>(c) >= 0xD6; });
+    if (loaded || !other) {
+        return;
+    }
+    loaded = true;
+#ifdef _WIN32
+    const char *windows = std::getenv("SystemRoot");
+    const std::filesystem::path folder = std::filesystem::path(windows != nullptr ? windows : "C:\\Windows") / "Fonts";
+    constexpr std::array fonts = { "malgun.ttf", "msyh.ttc", "segoeui.ttf", "LeelawUI.ttf", "Nirmala.ttc", "Nirmala.ttf", "seguisym.ttf" };
+#else
+    const std::filesystem::path folder = "/usr/share/fonts/opentype/noto";
+    constexpr std::array fonts = { "NotoSansCJK-Regular.ttc" };
+#endif
+    for (const char *font : fonts) {
+        std::error_code ec;
+        if (std::filesystem::exists(folder / font, ec)) {
+            Rml::LoadFontFace((folder / font).string(), true);
+        }
+    }
 }
 
 const char *battery_icon(SDL_PowerState state, int level) noexcept
@@ -138,6 +166,18 @@ void handle_event(const SDL_Event &event) noexcept
         return;
     }
 
+    if ((event.type == SDL_EVENT_DROP_FILE || event.type == SDL_EVENT_DROP_TEXT) && event.drop.data != nullptr && music::is_link(event.drop.data)) {
+        music::add(event.drop.data);
+        return;
+    }
+    if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
+        if (event.key.key == SDLK_F2 && music::possible()) {
+            music::add_copied();
+        }
+        else if (event.key.key == SDLK_F3) {
+            Sidebar::set_open(!Sidebar::open());
+        }
+    }
     if (event.type == SDL_EVENT_DROP_FILE) {
         drop_disc_file(event.drop.data);
         return;
@@ -242,6 +282,8 @@ void update() noexcept
 
     input::update_input();
     net::update();
+    music::update();
+    Sidebar::update();
     const auto update_documents = [](auto &documents) {
         const std::size_t count = documents.size();
         for (std::size_t i = 0; i < count && i < documents.size(); ++i) {

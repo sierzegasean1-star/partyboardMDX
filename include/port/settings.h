@@ -72,6 +72,8 @@ struct UserSettings {
         ConfigVar<bool> enableReverb;
         ConfigVar<bool> enableHrtf;
         ConfigVar<bool> menuSounds;
+        ConfigVar<bool> spotify; // instead of the game's music
+        ConfigVar<bool> queueSidebar; // the queue of songs next to the picture
     } audio;
 
     // Game settings

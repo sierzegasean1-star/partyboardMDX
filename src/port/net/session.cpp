@@ -163,6 +163,10 @@ void Session::handle_lobby(LobbySocket::Event &event) {
     const std::string type = json.value("t", "");
     if (type == "error" && mPhase != Phase::Running) {
         end(json.value("text", "The server reported a problem."));
+    } else if (type == "sig" && json.contains("d") && json["d"].is_object() && json["d"].contains("m")) {
+        if (mNotes.size() < 200) {
+            mNotes.emplace_back(json.value("from", -1), json["d"]["m"]);
+        }
     } else if (type == "sig") {
         handle_signal(json.value("from", -1), json.contains("d") ? json["d"] : nlohmann::json());
     } else if (type == "room" && json.contains("members") && json["members"].is_array()) {
@@ -743,6 +747,13 @@ void Session::drop(int slot) {
     if (is_host()) {
         drop_locked(slot);
     }
+}
+
+void Session::send_note(int slot, const nlohmann::json &note) { mLobby->send({{"t", "sig"}, {"to", slot}, {"d", {{"m", note}}}}); }
+
+std::vector<std::pair<int, nlohmann::json>> Session::take_notes() {
+    std::lock_guard lock(mMutex);
+    return std::exchange(mNotes, {});
 }
 
 void Session::leave() {

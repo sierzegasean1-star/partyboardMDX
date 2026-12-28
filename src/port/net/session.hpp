@@ -88,6 +88,9 @@ public:
     Player player(int slot);
     void drop(int slot); // the host goes on without someone
     void leave();
+    // Something for another player that has nothing to do with the game itself. It goes through the server.
+    void send_note(int slot, const nlohmann::json &note);
+    std::vector<std::pair<int, nlohmann::json>> take_notes();
 
 private:
     using clock = std::chrono::steady_clock;
@@ -185,6 +188,7 @@ private:
     uint32_t mLastHashFrame = 0;
     bool mDesync = false;
     bool mDesyncTold = false;
+    std::vector<std::pair<int, nlohmann::json>> mNotes;
     std::thread mThread;
 };
 

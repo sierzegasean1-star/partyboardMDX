@@ -8,6 +8,7 @@
 #include "port/settings.h"
 
 #include "../iso_validate.hpp"
+#include "../music/music.hpp"
 #include "../ui/modal.hpp"
 #include "../ui/multiplayer.hpp"
 #include "../ui/ui.hpp"
@@ -211,6 +212,10 @@ void handle(const nlohmann::json &json) {
             sRoom = std::move(room);
             changed();
         }
+    } else if (type == "sig") {
+        if (sRoom && json.contains("d") && json["d"].is_object() && json["d"].contains("m")) {
+            music::receive(json.value("from", -1), json["d"]["m"]);
+        }
     } else if (type == "closed") {
         sRoom.reset();
         sSentInfo = nullptr;
@@ -380,6 +385,9 @@ void update_session() {
     if (sSession == nullptr || sRelaunch) {
         return;
     }
+    for (const auto &[from, note] : sSession->take_notes()) {
+        music::receive(from, note);
+    }
     for (int i = 0; i < sSession->count(); ++i) {
         const auto player = sSession->player(i);
         if (!player.here && !sLeftShown[i]) {
@@ -456,6 +464,13 @@ void leave_room() {
 void kick_player(int slot) {
     if (sRoom) {
         sLobby->send({{"t", "kick"}, {"slot", slot}});
+    }
+}
+void send_note(int slot, const nlohmann::json &note) {
+    if (sSession != nullptr) {
+        sSession->send_note(slot, note);
+    } else if (sRoom && sLobby != nullptr) {
+        sLobby->send({{"t", "sig"}, {"to", slot}, {"d", {{"m", note}}}});
     }
 }
 void start_room() {

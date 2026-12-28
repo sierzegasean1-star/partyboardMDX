@@ -24,6 +24,8 @@ UserSettings g_userSettings = {
         .enableReverb {"audio.enableReverb", true},
         .enableHrtf {"audio.enableHrtf", false},
         .menuSounds {"audio.menuSounds", true},
+        .spotify {"audio.spotify", false},
+        .queueSidebar {"audio.queueSidebar", false},
     },
 
     .game = {
@@ -110,6 +112,8 @@ void registerSettings() {
     Register(g_userSettings.audio.enableReverb);
     Register(g_userSettings.audio.enableHrtf);
     Register(g_userSettings.audio.menuSounds);
+    Register(g_userSettings.audio.spotify);
+    Register(g_userSettings.audio.queueSidebar);
 
     // Game
     Register(g_userSettings.game.language);

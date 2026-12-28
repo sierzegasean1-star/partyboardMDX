@@ -44,6 +44,7 @@ void create_room(const std::string &name, const std::string &password, int max);
 void join_room(const std::string &id, const std::string &password);
 void leave_room();
 void kick_player(int slot);
+void send_note(int slot, const nlohmann::json &note); // to another player in the room or in the running game
 void start_room();
 void disconnect_lobby();
 

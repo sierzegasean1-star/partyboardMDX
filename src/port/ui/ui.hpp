@@ -79,6 +79,8 @@ Document *top_document() noexcept;
 
 std::filesystem::path resource_path(const std::filesystem::path &filename) noexcept;
 std::string escape(std::string_view str) noexcept;
+// Texts from outside, like the title of a song, can be in any language. This borrows fonts of the system if ours isn't enough.
+void prepare_text(std::string_view text) noexcept;
 Rml::Element *append(Rml::Element *parent, const Rml::String &tag) noexcept;
 
 NavCommand map_nav_event(const Rml::Event &event) noexcept;

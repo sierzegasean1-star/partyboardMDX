@@ -1,5 +1,6 @@
 #include "port/audio.h"
 #include "port/netplay.h"
+#include "music/music.hpp"
 
 #include <SDL3/SDL_audio.h>
 #include <SDL3/SDL_error.h>
@@ -130,7 +131,9 @@ void partyboard_audio_unlock(void) { sAudioMutex.unlock(); }
 void partyboard_audio_volume_update(void) {
     const auto &audio = partyboard::getSettings().audio;
     sMasterVolume = std::clamp(audio.masterVolume.getValue(), 0, 100);
-    partyboard_msm_volume_set(std::clamp(audio.mainMusicVolume.getValue(), 0, 100), std::clamp(audio.soundEffectsVolume.getValue(), 0, 100));
+    const int music = std::clamp(audio.mainMusicVolume.getValue(), 0, 100);
+    // Spotify plays instead of it
+    partyboard_msm_volume_set(static_cast<int>(static_cast<float>(music) * partyboard::music::game_music()), std::clamp(audio.soundEffectsVolume.getValue(), 0, 100));
 }
 
 void partyboard_audio_pre_init(void) {

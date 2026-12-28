@@ -34,7 +34,9 @@ void apply()
     const auto shape = static_cast<Shape>(getSettings().video.pictureShape.getValue());
     g_wide = shape == Shape::Wide ? 4.0f / 3.0f : 1.0f;
     AuroraSetFrameBufferAspect(shape == Shape::Wide ? 16.0f / 9.0f : 0.0f);
-    AuroraSetViewportPolicy(shape == Shape::Stretch ? AURORA_VIEWPORT_STRETCH : AURORA_VIEWPORT_FIT);
+    // Next to the queue of songs the picture always has its own shape
+    const bool stretch = shape == Shape::Stretch && !getSettings().audio.queueSidebar.getValue();
+    AuroraSetViewportPolicy(stretch ? AURORA_VIEWPORT_STRETCH : AURORA_VIEWPORT_FIT);
 }
 
 void upgrade_settings()
