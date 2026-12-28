@@ -106,6 +106,8 @@ The arrow with the N64 logo, left of the hosts on the board select, leads to the
 - **Horror Land**: day and night, two turns each. Happening Spaces, the lamp in the mansion (10 coins, by day) and a dance with the ghosts (10 coins, by night) change it. The night is the board's other picture (`partyboard_legacy_night`). Whomps guard one way of three forks for 5 coins and don't move at night, Mr. I takes everybody on his way to the other end (10 coins, 5 at night), and at night Big Boo steals from all others at once (15 coins, or 150 for stars).
 - **Bowser Land**: every five turns the Bowser Parade takes everybody on its route to the start, for two coins a space. At three offices its route can be changed for 5 coins, footprints show it. Happening Spaces are pipes to another one, or the way onto and off the Bloober ride.
 
+Each of these boards has its two **Skeleton Key gates** where the old game has them, each in the look of its board: a pirate's gate, saloon doors, sliding doors, a stone slab that falls over and is a bridge, a cottage door, and one that Bowser guards. With a key you are asked at the fork. The gate opens, you choose the way, and it shuts behind you. Computer players open one if that brings them much nearer to the Star, and the Item Shops sell keys there now. Some places of the Star are only behind a gate, and so is Big Boo in Horror Land. In Mystery Land the gates connect the islands; the UFO and the Happening Spaces are the other ways between them. Whoever walks backward comes through from the other side without a key. (`gateAt` and `gateDoors` in `events2.c`)
+
 ### Events on the boards from Mario Party 3
 
 `src/REL/w30Dll/events3.c`. What it shares with the others, like people running along a way or being knocked over, is in `events_move.c`. In some of them players have to press A at the right moment. Computer players make it as often as their level says (35, 50, 70 or 85 percent). `Events3Walk()` returns 1 if somebody has been moved and walks on from there, and 2 if that was one of his steps. `boardLandHook` comes before what a space does, and `boardRollAgain` gives another roll.
@@ -123,7 +125,7 @@ Each of these boards has its two **Skeleton Key gates** where the old game has t
 
 `PARTYBOARD_DX_TEST_EVENT=n,v` sets byte n of what is saved for these boards, such as `8,2`: night in Horror Land. `PARTYBOARD_DX_TEST_YES=1`: computer players take every offer. `PARTYBOARD_DX_TEST_ROLL=1,3,4,6` is a roll for each player.
 
-`PARTYBOARD_DX_TEST_FROM=o26` starts the first turn on that space of the old game (with `PARTYBOARD_DX_TEST_FROM_ALL=1` every turn of everybody), `PARTYBOARD_DX_TEST_ZOOM=0.35` shows more of a board, and `PARTYBOARD_DX_TEST_TOUR=1` stands at every shop, lottery, Boo's house and star of it in turn (2: goes into the first four). Test games write what the events say to the log ("DX says").
+`PARTYBOARD_DX_TEST_FROM=o26` starts the first turn on that space of the old game (with `PARTYBOARD_DX_TEST_FROM_ALL=1` every turn of everybody), `PARTYBOARD_DX_TEST_ZOOM=0.35` shows more of a board, and `PARTYBOARD_DX_TEST_TOUR=1` stands at every shop, lottery, Boo's house and star of it in turn (2: goes into the first four, 3: stands at its gates instead, shut and open). Test games write what the events say to the log ("DX says").
 
 ### Minigames
 

@@ -115,15 +115,38 @@ bool prop_build(const Form &form, const PropLook &look, Bytes &out)
     m.name = "prop_body";
     std::vector<std::array<int, 4>> materials;
     bool inDoor = false;
+    const bool named = look.doors[0] >= 0;
+    // The door that begins with this node: 0, 1, or -1 for none. The joints of a skeleton have no numbers, only what hangs on them.
+    const auto door_of = [&](const Form::Node &node) {
+        if (look.part == PropLook::WHOLE || !node.group || inDoor) return -1;
+        if (!named) return std::fabs(node.place[0]) <= 100 ? -1 : node.place[0] < 0 ? 0 : 1;
+        for (int k = 0; k < 2; k++) {
+            if (look.doors[(size_t)k] < 0) continue;
+            if (node.id == look.doors[(size_t)k]) return k;
+            for (int c : node.children) {
+                const Form::Node &piece = form.nodes[(size_t)c];
+                if (node.id < 0 && !piece.group && piece.id == look.doors[(size_t)k]) return k;
+            }
+        }
+        return -1;
+    };
     std::function<void(int, const Mat &, int)> walk = [&](int i, const Mat &up, int depth) {
         if (i < 0 || i >= (int)form.nodes.size() || depth > 16) return;
         const Form::Node &node = form.nodes[(size_t)i];
-        const bool door = look.part != PropLook::WHOLE && node.group && std::fabs(node.place[0]) > 100;
-        if (door && look.part != (node.place[0] < 0 ? PropLook::DOOR_LEFT : PropLook::DOOR_RIGHT)) return;
+        const int which = door_of(node);
+        const bool door = which >= 0;
+        if (door && look.part != (which == 0 ? PropLook::DOOR_LEFT : PropLook::DOOR_RIGHT)) return;
         if (!door && !node.group && !inDoor && look.part > PropLook::FRAME) return;
         uint8_t place[36];
         for (int k = 0; k < 9; k++) wrf(place + 4 * k, door && k != 1 && k < 6 ? 0 : node.place[k]); // shut
-        const Mat at = mul(up, transform(place)), t = inverse(at);
+        if (door && named) {
+            for (int k = 3; k < 6; k++) wrf(place + 4 * k, k == 4 ? look.shut[(size_t)which] : 0);
+        }
+        Mat at = mul(up, transform(place));
+        if (door && named) {
+            for (int k = 0; k < 3; k++) at.m[k][3] = 0;
+        }
+        const Mat t = inverse(at);
         std::map<int, int> known;
         for (int f = 0; !node.group && f < node.faces; f++) {
             const Form::Face &face = form.faces[(size_t)node.firstFace + f];

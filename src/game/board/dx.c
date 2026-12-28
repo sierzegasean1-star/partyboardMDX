@@ -116,7 +116,36 @@ void BoardDXTestTurnStart(s32 player)
             BoardPlayerPosSetV(player, &pos);
         }
     }
-    if (getenv("PARTYBOARD_DX_TEST_TOUR") && player == 0) { // stands for a moment at every shop, lottery, Boo and star of the board, for pictures
+    if (getenv("PARTYBOARD_DX_TEST_TOUR") && atoi(getenv("PARTYBOARD_DX_TEST_TOUR")) == 3) { // stands in front of the gates, shut and open
+        s32 i, j, num = 0;
+
+        for (i = 1; player == 0 && i <= BoardSpaceCountGet(0); i++) {
+            for (j = 0; j < BoardSpaceGet(0, i)->link_cnt; j++) {
+                const s32 to = BoardSpaceGet(0, i)->link[j];
+                Vec pos;
+
+                if (!(BoardSpaceFlagGet(0, to) & 0x20000000)) {
+                    continue;
+                }
+                num++;
+                GWPlayer[player].space_curr = i;
+                GWPlayer[player].space_next = -1;
+                BoardSpacePosGet(0, i, &pos);
+                BoardPlayerPosSetV(player, &pos);
+                HuPrcSleep(50);
+                OSReport("DX tour: gate%d_shut\n", num);
+                HuPrcSleep(80);
+                GWPlayer[player].space_next = to;
+                HuPrcSleep(50);
+                OSReport("DX tour: gate%d_open\n", num);
+                HuPrcSleep(80);
+            }
+        }
+        if (player == 0) {
+            OSReport("DX tour: end\n");
+        }
+    }
+    else if (getenv("PARTYBOARD_DX_TEST_TOUR") && player == 0) { // stands for a moment at every shop, lottery, Boo and star of the board, for pictures
         static const struct { u32 flag; const char *name; } places[] = { { 0x80000, "shop1" }, { 0x100000, "shop2" }, { 0x10000000, "lottery" }, { 0x08000000, "boo" } };
         s32 i;
 
@@ -1448,6 +1477,7 @@ static BOOL KeyPromptExec(s32 player, u32 messAsk, s32 messYes, s32 messNo)
         BoardPlayerItemRemove(player, BoardPlayerItemFind(player, DX_ITEM_SKELETON_KEY));
         dxStatus[player].skeleton = 1;
         used = TRUE;
+        OSReport("DX key: used by player %d at space %d\n", player, GWPlayer[player].space_curr);
     }
     else {
         BoardDXWinExec(DX_MESS(messNo), player);

@@ -1159,6 +1159,11 @@ BOOL BoardDXGateOpenCheck(s32 player)
     return GatePassCheck(player);
 }
 
+BOOL BoardDXKeyUsedCheck(s32 player) // and has not walked on yet
+{
+    return dxStatus[player].skeleton != 0;
+}
+
 static inline s32 GetLinkCount(s32 playerIdx, s32 boardIdx)
 {
     s32 i;

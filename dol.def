@@ -1160,6 +1160,7 @@ EXPORTS
     BoardLegacyJumpExec
     BoardLegacyCarryExec
     BoardDXCheck
+    BoardDXKeyUsedCheck
     partyboard_skins_clear
     partyboard_skin_get
     partyboard_skin_set

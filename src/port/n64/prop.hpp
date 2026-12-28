@@ -20,6 +20,10 @@ struct PropLook {
     // Of a gate only its frame, or one of its doors (the one on the left or on the right), which hangs at 0. The height
     // is that of the whole gate.
     enum Part { WHOLE, FRAME, DOOR_LEFT, DOOR_RIGHT } part = WHOLE;
+    // Which of the model's nodes the doors are, if they are not to be found by where they hang, and how a shut one is
+    // turned. These hang at 0 with their height, too.
+    std::array<int, 2> doors = { -1, -1 };
+    std::array<float, 2> shut = { 0, 0 };
 };
 bool prop_build(const Form &form, const PropLook &look, Bytes &out);
 

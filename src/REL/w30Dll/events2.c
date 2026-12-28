@@ -1223,6 +1223,110 @@ static void Parade(void)
     BoardCameraMotionWait();
 }
 
+// ---- Skeleton Key gates, two on every board, right behind a fork. With a key a gate opens at the fork, and it is shut
+// again when the player is through or takes the other way.
+static const u8 gateAt[6][2][4] = { // the fork, the first place behind it, the gate, and the space after it
+    { { 119, 93, 93, 84 }, { 121, 94, 94, 86 } },
+    { { 169, 148, 148, 49 }, { 170, 149, 149, 41 } },
+    { { 4, 121, 121, 81 }, { 1, 135, 122, 103 } },
+    { { 107, 101, 101, 35 }, { 110, 82, 82, 38 } },
+    { { 3, 130, 130, 74 }, { 20, 131, 131, 61 } },
+    { { 148, 113, 113, 74 }, { 132, 114, 114, 51 } },
+};
+#define GATE_SIZE (255.0f / 400.0f) // of the old models, see kGate in legacy.cpp
+typedef struct {
+    f32 x, y, z; // where it hangs, in the old model. Its front looks at who comes from the fork.
+    f32 turn, slide, fall; // what it does to open: degrees, how far to the side, degrees
+} GateDoor;
+static const GateDoor gateDoors[6][2] = {
+    { { -120, 85, 0, 92 }, { 120, 85, 0, -92 } },
+    { { -130.5f, 63, -5, 95 }, { 130.5f, 63, -20, -95 } }, // of a saloon
+    { { 0, 0, 0, 0, -125 }, { 0, 0, 0, 0, 125 } },
+    { { 0, -27.7f, 0, 0, 0, -91 } }, // a slab that falls over
+    { { 95.4f, 151.2f, 0, -95 } },
+    { { -112.5f, 95, -1.8f, 92 }, { 117.5f, 100, -1.8f, -92 } },
+};
+static s32 gateThing[2][2];
+static Vec gatePos[2];
+static f32 gateRot[2];
+static f32 gateFall[2];
+static f32 gateSide[2]; // 0: shut, 1: open for somebody who comes from the fork, -1: from the other side
+
+static s32 GateDoorNum(void) { return board == BOARD_MYSTERY || board == BOARD_HORROR ? 1 : 2; }
+
+static void GateDoorPos(s32 gate, const GateDoor *door, f32 slide, Vec *pos)
+{
+    const f32 x = (door->x + slide) * GATE_SIZE, z = door->z * GATE_SIZE;
+
+    pos->x = gatePos[gate].x + x * cosd(gateRot[gate]) + z * sind(gateRot[gate]);
+    pos->y = gatePos[gate].y + door->y * GATE_SIZE;
+    pos->z = gatePos[gate].z - x * sind(gateRot[gate]) + z * cosd(gateRot[gate]);
+}
+
+static void GatesCreate(void)
+{
+    const s32 index = board - BOARD_PIRATE;
+    s32 i, k;
+
+    for (i = 0; i < 2; i++) {
+        const u8 *at = gateAt[index][i];
+        Vec from, to, pos;
+
+        EvPlaceGet(at[0], &from);
+        EvPlaceGet(at[2], &gatePos[i]);
+        EvPlaceGet(at[3], &to);
+        gateRot[i] = EvDirection(&to, &from);
+        gateSide[i] = gateFall[i] = 0;
+        EvPropNew(LEGACY_PROP2_GATE + 3 * index, &gatePos[i], gateRot[i], 0);
+        for (k = 0; k < GateDoorNum(); k++) {
+            GateDoorPos(i, &gateDoors[index][k], 0, &pos);
+            gateThing[i][k] = EvPropNew(LEGACY_PROP2_GATE + 3 * index + 1 + k, &pos, gateRot[i], 0);
+        }
+    }
+}
+
+// 1 or -1 if the player is on the way through this gate or has opened it, and where he comes from
+static f32 GateSideGet(s32 player, const u8 *at, f32 before)
+{
+    const s32 curr = GWPlayer[player].space_curr, next = GWPlayer[player].space_next;
+    const s32 first = EvSpace(at[1]), gate = EvSpace(at[2]);
+
+    if (curr == EvSpace(at[0])) {
+        return next == first || BoardDXKeyUsedCheck(player) ? 1 : 0;
+    }
+    if (curr == first || curr == gate) {
+        return before != 0 ? before : 1;
+    }
+    return next == gate ? -1 : 0;
+}
+
+static void GatesUpdate(void)
+{
+    const s32 index = board - BOARD_PIRATE;
+    s32 i, k;
+
+    for (i = 0; i < 2; i++) {
+        const f32 before = gateSide[i];
+
+        gateSide[i] = GWSystem.player_curr >= 0 && GWSystem.player_curr < 4 ? GateSideGet(GWSystem.player_curr, gateAt[index][i], before) : 0;
+        if ((before != 0) != (gateSide[i] != 0)) {
+            HuAudFXPlay(gateSide[i] != 0 ? 842 : 829);
+        }
+        for (k = 0; k < GateDoorNum(); k++) {
+            const GateDoor *door = &gateDoors[index][k];
+            EvThing *thing = &evThings[gateThing[i][k]];
+
+            GateDoorPos(i, door, gateSide[i] != 0 ? door->slide : 0, &thing->to);
+            thing->rotTo = gateRot[i] + door->turn * gateSide[i];
+            if (door->fall != 0) {
+                gateFall[i] += (door->fall * gateSide[i] - gateFall[i]) * 0.12f;
+                thing->to.y += gateSide[i] != 0 ? 8.0f : 0; // it lies on the ground, not in it
+                BoardModelRotSet(thing->mdl, gateFall[i], thing->rot, 0);
+            }
+        }
+    }
+}
+
 // ---- All boards
 static void TurnBegin(void) // before the first player's turn. The screen is still dark.
 {
@@ -1449,6 +1553,7 @@ void Events2Create(s32 legacy)
             boardTurnFunc = TurnBegin;
             break;
     }
+    GatesCreate();
 }
 
 void Events2Destroy(void)
@@ -1463,6 +1568,7 @@ void Events2Destroy(void)
 void Events2Update(void)
 {
     light.now += (light.to - light.now) * 0.12f;
+    GatesUpdate();
 }
 
 // ---- Drawing

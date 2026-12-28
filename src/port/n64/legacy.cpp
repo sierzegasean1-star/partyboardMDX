@@ -322,6 +322,7 @@ struct PropSource {
     n64::PropLook look;
     int game = 1;
 };
+constexpr float kGate = 255; // how high 400 units of the gates of Mario Party 2 are: next to a player as high as they were
 const PropSource kProps[LEGACY_PROP_NUM] = {
     { 0, 105, { 250 } }, // Whomp
     { 10, 156, { 170 } }, // Coin Stone
@@ -396,6 +397,12 @@ const PropSource kProps[LEGACY_PROP_NUM] = {
     { 19, 373, { 212, 0, 1, { 1, 1, 1 }, false, n64::PropLook::FRAME }, 3 }, { 19, 373, { 212, 0, 1, { 1, 1, 1 }, false, n64::PropLook::DOOR_LEFT }, 3 }, { 19, 373, { 212, 0, 1, { 1, 1, 1 }, false, n64::PropLook::DOOR_RIGHT }, 3 },
     { 19, 383, { 212, 0, 1, { 1, 1, 1 }, false, n64::PropLook::FRAME }, 3 }, { 19, 383, { 212, 0, 1, { 1, 1, 1 }, false, n64::PropLook::DOOR_LEFT }, 3 }, { 19, 383, { 212, 0, 1, { 1, 1, 1 }, false, n64::PropLook::DOOR_RIGHT }, 3 },
     { 19, 387, { 212, 0, 1, { 1, 1, 1 }, false, n64::PropLook::FRAME }, 3 }, { 19, 387, { 212, 0, 1, { 1, 1, 1 }, false, n64::PropLook::DOOR_LEFT }, 3 }, { 19, 387, { 212, 0, 1, { 1, 1, 1 }, false, n64::PropLook::DOOR_RIGHT }, 3 },
+    { 10, 415, { kGate, 0, 1, { 1, 1, 1 }, false, n64::PropLook::FRAME, { 2, 1 }, { 0, 0 } }, 2 }, { 10, 415, { kGate, 0, 1, { 1, 1, 1 }, false, n64::PropLook::DOOR_LEFT, { 2, 1 }, { 0, 0 } }, 2 }, { 10, 415, { kGate, 0, 1, { 1, 1, 1 }, false, n64::PropLook::DOOR_RIGHT, { 2, 1 }, { 0, 0 } }, 2 }, // gates of Pirate Land
+    { 10, 405, { kGate, 0, 1, { 1, 1, 1 }, false, n64::PropLook::FRAME, { 3, 4 }, { 0, 180 } }, 2 }, { 10, 405, { kGate, 0, 1, { 1, 1, 1 }, false, n64::PropLook::DOOR_LEFT, { 3, 4 }, { 0, 180 } }, 2 }, { 10, 405, { kGate, 0, 1, { 1, 1, 1 }, false, n64::PropLook::DOOR_RIGHT, { 3, 4 }, { 0, 180 } }, 2 },
+    { 10, 482, { kGate, 0, 1, { 1, 1, 1 }, false, n64::PropLook::FRAME, { 7, 6 }, { 0, 0 } }, 2 }, { 10, 482, { kGate, 0, 1, { 1, 1, 1 }, false, n64::PropLook::DOOR_LEFT, { 7, 6 }, { 0, 0 } }, 2 }, { 10, 482, { kGate, 0, 1, { 1, 1, 1 }, false, n64::PropLook::DOOR_RIGHT, { 7, 6 }, { 0, 0 } }, 2 },
+    { 10, 512, { kGate, 0, 1, { 1, 1, 1 }, false, n64::PropLook::FRAME, { 3, -1 }, { 0, 0 } }, 2 }, { 10, 512, { kGate, 0, 1, { 1, 1, 1 }, false, n64::PropLook::DOOR_LEFT, { 3, -1 }, { 0, 0 } }, 2 }, { 10, 512, { kGate, 0, 1, { 1, 1, 1 }, false, n64::PropLook::DOOR_RIGHT, { 3, -1 }, { 0, 0 } }, 2 },
+    { 10, 554, { kGate, 0, 1, { 1, 1, 1 }, false, n64::PropLook::FRAME, { 3, -1 }, { 0, 0 } }, 2 }, { 10, 554, { kGate, 0, 1, { 1, 1, 1 }, false, n64::PropLook::DOOR_LEFT, { 3, -1 }, { 0, 0 } }, 2 }, { 10, 554, { kGate, 0, 1, { 1, 1, 1 }, false, n64::PropLook::DOOR_RIGHT, { 3, -1 }, { 0, 0 } }, 2 },
+    { 10, 528, { kGate, 0, 1, { 1, 1, 1 }, false, n64::PropLook::FRAME, { 4, 7 }, { 0, 0 } }, 2 }, { 10, 528, { kGate, 0, 1, { 1, 1, 1 }, false, n64::PropLook::DOOR_LEFT, { 4, 7 }, { 0, 0 } }, 2 }, { 10, 528, { kGate, 0, 1, { 1, 1, 1 }, false, n64::PropLook::DOOR_RIGHT, { 4, 7 }, { 0, 0 } }, 2 },
 };
 
 std::string g_say[8];
