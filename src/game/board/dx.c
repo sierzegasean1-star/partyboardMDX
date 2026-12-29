@@ -189,6 +189,17 @@ void BoardDXTestTurnStart(s32 player)
     if (getenv("PARTYBOARD_DX_TEST_LAST5") && player == 0) {
         BoardLast5Exec();
     }
+    if (getenv("PARTYBOARD_DX_TEST_POOL") && player == 0 && GWSystem.turn == 1) { // which old minigames come up, of so many choices
+        s32 kind, i;
+
+        for (kind = 0; kind < N64MG_KINDS; kind++) {
+            for (i = atoi(getenv("PARTYBOARD_DX_TEST_POOL")); i > 0; i--) {
+                s32 no = BoardOldMinigamePick(kind);
+
+                OSReport("DX pool: %d %d %s\n", kind, no < 0 ? 0 : partyboard_n64mg_game(no), no < 0 ? "-" : partyboard_n64mg_name(no));
+            }
+        }
+    }
     if (getenv("PARTYBOARD_DX_TEST_MG64") && player == 0 && GWSystem.turn <= 2) { // game,number: one of the old games' minigames
         static const s8 groups[N64MG_KINDS][4] = { { 0, 1, 2, 3 }, { 0, 1, 1, 1 }, { 0, 0, 1, 1 }, { 0, 1, 2, 3 }, { 0, 1, 1, 1 }, { 0, 1, 2, 2 } };
         s32 no = atoi(getenv("PARTYBOARD_DX_TEST_MG64"));

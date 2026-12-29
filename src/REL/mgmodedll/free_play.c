@@ -308,8 +308,22 @@ s32 fn_1_6D28(void)
         else if ((HuPadDStkRep[0] & PAD_BUTTON_RIGHT) || (HuPadBtnRep[0] & PAD_BUTTON_TRIGGER_R)) {
             temp_r27 = 1;
         }
-        // The lists of the old games are long: whoever keeps holding the stick goes on by whole pages
+        // The lists of the old games are long: whoever keeps holding the stick goes on by whole pages,
         listHeld = (HuPadStkY[0] > 20 || HuPadStkY[0] < -20 || (HuPadBtn[0] & (PAD_BUTTON_UP | PAD_BUTTON_DOWN))) ? listHeld + (temp_r29 != 0) : 0;
+        // and from one end it goes to the other
+        if (temp_r29 != 0 && listHeld <= 1 && lbl_1_bss_318[mgTypeCurr][0] >= MG_LIST_N64 && lbl_1_bss_2638[lbl_1_bss_318[mgTypeCurr][0]] > 7
+            && spA + sp8 == (temp_r29 < 0 ? 0 : lbl_1_bss_2638[lbl_1_bss_318[mgTypeCurr][0]] - 1)) {
+            spA = temp_r29 < 0 ? lbl_1_bss_2638[lbl_1_bss_318[mgTypeCurr][0]] - 7 : 0;
+            sp8 = temp_r29 < 0 ? 6 : 0;
+            HuAudFXPlay(772);
+            espPosSet(lbl_1_bss_2C2C[19], 204, (sp8 * 38) + 154);
+            fn_1_9F64(0, lbl_1_bss_318[mgTypeCurr][0], spA);
+            fn_1_AE20(lbl_1_bss_264C[lbl_1_bss_318[mgTypeCurr][0]][spA + sp8], 5, 450, 216);
+            if (lbl_1_bss_2A4 == 0) {
+                fn_1_BFA0(lbl_1_bss_264C[lbl_1_bss_318[mgTypeCurr][0]][spA + sp8]);
+            }
+            continue;
+        }
         if (temp_r29 != 0 && listHeld > 7 && lbl_1_bss_318[mgTypeCurr][0] >= MG_LIST_N64) {
             s16 to = spA + temp_r29 * 7;
             s16 last = lbl_1_bss_2638[lbl_1_bss_318[mgTypeCurr][0]] - 7;
@@ -757,13 +771,12 @@ void fn_1_A6A8(void)
     if (lbl_1_bss_2E6) {
         HuSprGrpKill(lbl_1_bss_2E6);
     }
-    group = HuSprGrpCreate(5);
+    group = HuSprGrpCreate(7); // the last two: the hundreds
     lbl_1_bss_2E6 = group;
     anim = HuSprAnimRead(HuDataReadNum(DATA_MAKE_NUM(DATADIR_MGMODE, 0x2D), MEMORY_DEFAULT_NUM));
-    for (i = 0; i < 5; i++) {
+    for (i = 0; i < 7; i++) {
         sprite = HuSprCreate(anim, 5, 0);
         HuSprGrpMemberSet(group, i, sprite);
-        HuSprPosSet(group, i, (i * 16) - 32, 0);
     }
     HuSprBankSet(group, 2, 10);
     HuSprGrpPosSet(group, 284, 410);
@@ -790,24 +803,30 @@ void fn_1_A6A8(void)
     (void)sprite;
 }
 
+static BOOL countHundreds;
+
 void fn_1_ACAC(s16 arg0, s16 arg1)
 {
-    s16 digit;
-    digit = arg0 / 10;
-    HuSprBankSet(lbl_1_bss_2E6, 0, digit);
-    arg0 -= digit * 10;
-    HuSprBankSet(lbl_1_bss_2E6, 1, arg0);
-    digit = arg1 / 10;
-    HuSprBankSet(lbl_1_bss_2E6, 3, digit);
-    arg1 -= digit * 10;
-    HuSprBankSet(lbl_1_bss_2E6, 4, arg1);
+    // The hundreds, tens and ones of both numbers, with the line (2) between them
+    static const s8 sprites[7] = { 5, 0, 1, 2, 6, 3, 4 };
+    s16 i;
+    countHundreds = arg0 >= 100 || arg1 >= 100;
+    for (i = 0; i < 7; i++) {
+        HuSprPosSet(lbl_1_bss_2E6, sprites[i], countHundreds ? i * 13 - 44 : sprites[i] * 16 - 32, 0);
+    }
+    HuSprBankSet(lbl_1_bss_2E6, 0, arg0 / 10 % 10);
+    HuSprBankSet(lbl_1_bss_2E6, 1, arg0 % 10);
+    HuSprBankSet(lbl_1_bss_2E6, 3, arg1 / 10 % 10);
+    HuSprBankSet(lbl_1_bss_2E6, 4, arg1 % 10);
+    HuSprBankSet(lbl_1_bss_2E6, 5, arg0 / 100);
+    HuSprBankSet(lbl_1_bss_2E6, 6, arg1 / 100);
 }
 
 void fn_1_ADA0(s32 arg0)
 {
     s16 i;
-    for (i = 0; i < 5; i++) {
-        if (arg0) {
+    for (i = 0; i < 7; i++) {
+        if (arg0 && (i < 5 || countHundreds)) {
             HuSprAttrReset(lbl_1_bss_2E6, i, HUSPR_ATTR_DISPOFF);
         }
         else {
@@ -861,6 +880,10 @@ void fn_1_AED0(void)
         partyboard_n64mg_show(0, lbl_1_bss_2F0 - MG_NO_N64);
         temp_r28 = HuSprFuncCreate(OldPictureDraw, 190);
         HuSprGrpMemberSet(lbl_1_data_A0, 0, temp_r28);
+        // The game that it comes from
+        temp_r29 = HuSprAnimReadFile(DATA_MAKE_NUM(DATADIR_MGMODE, N64MG_SIGN_FILE + partyboard_n64mg_game(lbl_1_bss_2F0 - MG_NO_N64)));
+        HuSprGrpMemberSet(lbl_1_data_A0, 1, HuSprCreate(temp_r29, 180, 0));
+        HuSprPosSet(lbl_1_data_A0, 1, 450 + 96 - 26, 216 + 96 - 13);
         HuPrcVSleep();
         if (temp_r27 != -1) {
             HuSprGrpKill(temp_r27);
@@ -933,7 +956,7 @@ s16 fn_1_B5A8(s16 *arg0, s16 *arg1)
     s16 i;
     if (partyboard_n64mg_is(mgNo) && partyboard_n64mg_get() >= 0) {
         mgNo = MG_NO_N64 + partyboard_n64mg_get();
-        mgType = MG_LIST_N64 - 1 + partyboard_n64mg_game(partyboard_n64mg_get());
+        mgType = MG_LIST_N64;
     }
     for (i = ret = 0; i < lbl_1_bss_316; i++) {
         if (mgType == lbl_1_bss_318[i][0]) {
@@ -945,6 +968,9 @@ s16 fn_1_B5A8(s16 *arg0, s16 *arg1)
         if (mgNo == lbl_1_bss_264C[mgType][i]) {
             break;
         }
+    }
+    if (i == lbl_1_bss_2638[mgType]) { // it isn't on this page
+        i = 0;
     }
     *arg1 = i;
     i = i - 3;
@@ -995,13 +1021,10 @@ void fn_1_B770(void)
         lbl_1_bss_318[6][0] = 8;
         lbl_1_bss_318[6][1] = 12;
         if (lbl_1_bss_2A6 == 0) {
-            s16 i;
-            for (i = 0; i < 3; i++) {
-                if (lbl_1_bss_2638[MG_LIST_N64 + i] > 0) {
-                    lbl_1_bss_318[lbl_1_bss_316][0] = MG_LIST_N64 + i;
-                    lbl_1_bss_318[lbl_1_bss_316][1] = 29 + i;
-                    lbl_1_bss_316++;
-                }
+            if (lbl_1_bss_2638[MG_LIST_N64] > 0) {
+                lbl_1_bss_318[lbl_1_bss_316][0] = MG_LIST_N64;
+                lbl_1_bss_318[lbl_1_bss_316][1] = 29;
+                lbl_1_bss_316++;
             }
         }
     }

@@ -303,47 +303,44 @@ static void ExecMGSetup(void) {
     HuPrcEnd();
 }
 
+// The lowest bits of the board's random numbers repeat after a few of them, and BoardRandMod() goes by those. With two in
+// a row some choices would never come up, so this goes by the highest ones.
+static s32 PickRand(s32 num) {
+    return (s32)(((u64)BoardRand() * (u32)num) >> 32);
+}
+
 s32 BoardOldMinigamePick(s32 kind) {
-    s32 games[4];
-    s32 gameNum = 0;
     s32 mode = partyboard_mod(MOD_OLD_MINIGAMES);
+    s32 games = 0;
+    s32 num = 0;
+    s32 pass;
     s32 i;
-    s32 game;
-    s32 num;
 
     if (GWPartyGet() != 1 || _CheckFlag(FLAG_ID_MAKE(1, 11))) { // the Story Mode and the tutorial stay as they are
         return -1;
     }
-    if (mode == 1 || GWMGListGet() == 2 || partyboard_n64mg_num() == 0) { // a list that somebody has made has none of them
+    if (mode == 1 || GWMGListGet() == 2) { // a list that somebody has made has none of them
         return -1;
     }
-    if (mode == 0) {
-        games[gameNum++] = 0;
-    }
-    for (game = 1; game <= 3; game++) {
+    for (pass = 0; pass < 2; pass++) {
         for (i = 0; i < partyboard_n64mg_num(); i++) {
-            if (partyboard_n64mg_game(i) == game && partyboard_n64mg_kind(i) == kind && partyboard_n64mg_party(i) && partyboard_n64mg_ready(i)) {
-                games[gameNum++] = game;
-                break;
+            // Nothing twice: neither from two of the old games, nor what this one has as well
+            if (partyboard_n64mg_kind(i) != kind || !partyboard_n64mg_party(i) || !partyboard_n64mg_offered(i) || (mode == 0 && partyboard_n64mg_newer(i))) {
+                continue;
+            }
+            if (pass == 0) {
+                games |= 1 << partyboard_n64mg_game(i);
+                num++;
+            }
+            else if (num-- == 0) {
+                return i;
             }
         }
-    }
-    if (gameNum == 0 || (gameNum == 1 && games[0] == 0)) {
-        return -1;
-    }
-    game = games[BoardRandMod(gameNum)];
-    if (game == 0) {
-        return -1;
-    }
-    for (i = num = 0; i < partyboard_n64mg_num(); i++) {
-        if (partyboard_n64mg_game(i) == game && partyboard_n64mg_kind(i) == kind && partyboard_n64mg_party(i)) {
-            num++;
-        }
-    }
-    num = BoardRandMod(num);
-    for (i = 0; i < partyboard_n64mg_num(); i++) {
-        if (partyboard_n64mg_game(i) == game && partyboard_n64mg_kind(i) == kind && partyboard_n64mg_party(i) && num-- == 0) {
-            return i;
+        if (pass == 0) {
+            if (num == 0 || (mode == 0 && PickRand(1 + (games >> 1 & 1) + (games >> 2 & 1) + (games >> 3 & 1)) == 0)) {
+                return -1;
+            }
+            num = PickRand(num);
         }
     }
     return -1;

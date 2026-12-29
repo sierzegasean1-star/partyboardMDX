@@ -1191,5 +1191,6 @@ EXPORTS
     partyboard_n64mg_show
     partyboard_n64mg_show_draw
     partyboard_n64mg_party
+    partyboard_n64mg_list
     HuSprFuncCreate
     GWCoinsGet

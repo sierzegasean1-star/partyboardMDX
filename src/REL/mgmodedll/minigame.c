@@ -252,16 +252,10 @@ void fn_1_279FC(s32 coinSkipF)
     for (i = 0; i < 9; i++) {
         lbl_1_bss_2638[i] = lbl_1_bss_20AC[i] = 0;
     }
-    for (i = MG_LIST_N64; i < MG_LIST_NUM; i++) {
-        lbl_1_bss_2638[i] = lbl_1_bss_20AC[i] = 0;
+    for (i = 0; i < MG_LIST_MAX && partyboard_n64mg_list(i) >= 0; i++) {
+        lbl_1_bss_264C[MG_LIST_N64][i] = lbl_1_bss_20C0[MG_LIST_N64][i] = MG_NO_N64 + partyboard_n64mg_list(i);
     }
-    for (i = 0; i < partyboard_n64mg_num(); i++) {
-        if (partyboard_n64mg_ready(i)) {
-            s16 list = MG_LIST_N64 - 1 + partyboard_n64mg_game(i);
-            lbl_1_bss_264C[list][lbl_1_bss_2638[list]++] = MG_NO_N64 + i;
-            lbl_1_bss_20C0[list][lbl_1_bss_20AC[list]++] = MG_NO_N64 + i;
-        }
-    }
+    lbl_1_bss_2638[MG_LIST_N64] = lbl_1_bss_20AC[MG_LIST_N64] = i;
     for (i = 0; i < mgNum; i++) {
         s16 type = mgInfoTbl[i].type;
         if (partyboard_n64mg_is(i)) {

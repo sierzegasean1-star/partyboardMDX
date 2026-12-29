@@ -31,6 +31,7 @@ extern "C" {
 #include <cmath>
 #include <map>
 #include <memory>
+#include <string_view>
 #include <thread>
 
 #undef min
@@ -70,6 +71,30 @@ s32 place(s32 kind)
 }
 
 bool there(int game) { return partyboard_net_active() ? partyboard_net_game(game) != FALSE : n64::rom(game) != nullptr; }
+
+// Those of the first game that came back in the second one. (Nothing of those two came back in the third.)
+constexpr uint8_t kAgain[] = {
+    0x07, // Hot Bob-omb
+    0x0D, // Crazy Cutter
+    0x0E, // Face Lift
+    0x11, // Bowl Over
+    0x13, // Balloon Burst
+    0x16, // Skateboard Scamper
+    0x18, // Platform Peril
+    0x1A, // Mushroom Mix-Up, as Hexagon Heat
+    0x1C, // Grab Bag
+    0x1D, // Bobsled Run
+    0x1E, // Bumper Balls
+    0x21, // Tipsy Tourney
+    0x22, // Bombs Away
+    0x23, // Crane Game
+    0x25, // Slot Car Derby
+    0x26, // Mario Bandstand, as Toad Bandstand
+    0x27, // Desert Dash, as Dungeon Dash
+    0x28, // Shy Guy Says
+    0x2E, // Hot Rope Jump
+    0x2F, // Handcar Havoc
+};
 
 // What somebody has won, by the numbers of the old games
 s16 item_of(int game, int item)
@@ -118,6 +143,29 @@ BOOL partyboard_n64mg_ready(s32 no)
 {
     if (no < 0 || no >= partyboard_n64mg_num()) return FALSE;
     return there(info(no).game);
+}
+
+BOOL partyboard_n64mg_offered(s32 no)
+{
+    if (!partyboard_n64mg_ready(no)) return FALSE;
+    const n64::MinigameInfo &i = info(no);
+    return i.game != 1 || !there(2) || std::find(std::begin(kAgain), std::end(kAgain), i.id) == std::end(kAgain);
+}
+
+// Bowser's Big Blast: Bowser's Bigger Blast
+BOOL partyboard_n64mg_newer(s32 no) { return info(no).game == 2 && info(no).id == 0x41; }
+
+s32 partyboard_n64mg_list(s32 at)
+{
+    static std::vector<s32> list;
+    if (at <= 0) {
+        list.clear();
+        for (s32 no = 0; no < partyboard_n64mg_num(); no++) {
+            if (partyboard_n64mg_offered(no)) list.push_back(no);
+        }
+        std::stable_sort(list.begin(), list.end(), [](s32 a, s32 b) { return std::string_view(info(a).name) < std::string_view(info(b).name); });
+    }
+    return at >= 0 && at < (s32)list.size() ? list[(size_t)at] : -1;
 }
 
 BOOL partyboard_n64mg_party(s32 no)
@@ -290,8 +338,8 @@ void partyboard_n64mg_close(void)
 // ---- The book in the Mini-Game Mode
 
 namespace {
-constexpr int kPitch = 31, kOldPitch = 36, kFirstTab = 17; // from one tab to the next, in the picture of a page
-constexpr uint8_t kPageColors[3][3] = { { 205, 35, 60 }, { 95, 115, 155 }, { 200, 50, 165 } };
+constexpr int kPitch = 36, kFirstTab = 17; // from one tab to the next, in the picture of a page
+constexpr uint8_t kPageColor[3] = { 95, 115, 155 };
 
 uint8_t *dot(GeniePicture &p, int x, int y) { return &p.rgba[4 * ((size_t)y * (size_t)p.width + (size_t)x)]; }
 
@@ -328,37 +376,25 @@ GeniePicture page_of(s32 file)
 }
 
 // Takes the tab at one height off the page's edge and puts it to another height
-void move_tab(GeniePicture &p, int from, int to, bool last)
+void move_tab(GeniePicture &p, int from, int to)
 {
     constexpr int kWidth = 58, kHalf = 27;
     const GeniePicture old = p;
-    const int clean = from > p.height / 2 ? p.height / 3 : p.height * 2 / 3;
     const auto row = [&](GeniePicture &onto, int y, const GeniePicture &source, int sy) {
         if (y >= 0 && y < p.height && sy >= 0 && sy < p.height) std::copy_n(&source.rgba[4 * (size_t)sy * (size_t)p.width], 4 * kWidth, dot(onto, 0, y));
     };
-    for (int y = from - kHalf; y <= from + kHalf; y++) row(p, y, old, clean);
-    for (int k = -kHalf; k <= (last ? 16 : kHalf); k++) {
-        if (!last || k < 0) {
-            row(p, to + k, old, from + k);
-            continue;
-        }
-        // Next to the page's round corner: only what belongs to the tab itself
-        for (int x = 0; x < kWidth; x++) {
-            const uint8_t *c = &old.rgba[4 * ((size_t)(from + k) * (size_t)p.width + (size_t)x)];
-            if (to + k < p.height && c[3] > 0) std::copy_n(c, 4, dot(p, x, to + k));
-        }
-    }
+    for (int y = from - kHalf; y <= from + kHalf; y++) row(p, y, old, p.height / 3);
+    for (int k = -kHalf; k <= kHalf; k++) row(p, to + k, old, from + k);
 }
 
-// The page for one of the old games, from the page "etc."
-GeniePicture game_page(int game)
+// The page for the old games, from the page "etc."
+GeniePicture old_page()
 {
     GeniePicture p = page_of(0x21);
     if (p.width < 300) return p;
     constexpr int kTab = 234;
     // Its color, with as much white and as much of the color as before
     constexpr float kOld[3] = { 125, 65, 200 };
-    const auto &color = kPageColors[game - 1];
     for (int y = kTab - 10; y <= kTab + 9; y++) { // without the word
         for (int x = 9; x < 50; x++) std::copy_n(dot(p, 52, kTab), 4, dot(p, x, y));
     }
@@ -371,12 +407,21 @@ GeniePicture game_page(int game)
             bb += b * b, bw += b, cb += v * b, cw += v;
         }
         const float d = bb * ww - bw * bw, much = std::max((cb * ww - cw * bw) / d, 0.0f), white = std::max((cw * bb - cb * bw) / d, 0.0f);
-        for (int k = 0; k < 3; k++) c[k] = (uint8_t)std::clamp((float)color[k] * much + 255 * white, 0.0f, 255.0f);
+        for (int k = 0; k < 3; k++) c[k] = (uint8_t)std::clamp((float)kPageColor[k] * much + 255 * white, 0.0f, 255.0f);
     }
-    const int to = kFirstTab + kPitch * (6 + game);
-    move_tab(p, kTab - 1, to, game == 3);
+    const int to = kFirstTab + kPitch * 7;
+    move_tab(p, kTab - 1, to);
+    tab_word(p, "N64", 30, (float)to + 0.5f, 13);
+    return p;
+}
+
+GeniePicture sign_of(int game)
+{
+    GeniePicture p;
+    p.width = 56, p.height = 24;
+    p.rgba.assign(4 * (size_t)(p.width * p.height), 0);
     const char word[] = { 'M', 'P', (char)('0' + game), 0 };
-    tab_word(p, word, 30, (float)to + 0.5f, 13);
+    tab_word(p, word, 28, 12, 15);
     return p;
 }
 
@@ -391,24 +436,9 @@ BOOL partyboard_n64mg_file(s32 dataNum, void **data, u32 *size)
     if ((dataNum & ~0xFFFF) != (s32)DATADIR_MGMODE) return FALSE;
     const int file = dataNum & 0xFFFF;
     static std::map<int, std::vector<uint8_t>> files;
-    if (file >= N64MG_PAGE_FILE && file < N64MG_PAGE_FILE + 3) {
-        auto &f = files[file];
-        if (f.empty()) f = n64::picture_file(game_page(file - N64MG_PAGE_FILE + 1));
-        *data = f.data();
-        *size = (u32)f.size();
-        return TRUE;
-    }
-    // The tabs of the others move together a little, to make room for three more
-    static constexpr int kTabs[] = { 0x1B, 0x1C, 0x1D, 0x1E, 0x1F, 0x21 };
-    const auto *at = std::find(std::begin(kTabs), std::end(kTabs), file);
-    if (at == std::end(kTabs) || !(there(1) || there(2) || there(3))) return FALSE;
+    if (file < N64MG_PAGE_FILE || file > N64MG_SIGN_FILE + 3) return FALSE;
     auto &f = files[file];
-    if (f.empty()) {
-        const int no = (int)(at - kTabs) + 1;
-        GeniePicture p = page_of(file);
-        move_tab(p, kFirstTab + kOldPitch * no, kFirstTab + kPitch * no, false);
-        f = n64::picture_file(p);
-    }
+    if (f.empty()) f = n64::picture_file(file == N64MG_PAGE_FILE ? old_page() : sign_of(file - N64MG_SIGN_FILE));
     *data = f.data();
     *size = (u32)f.size();
     return TRUE;
