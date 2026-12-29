@@ -41,6 +41,9 @@ constexpr const char *kMessageVariable = "PARTYBOARD_NET_MESSAGE";
 std::unique_ptr<LobbySocket> sLobby;
 LobbyState sState = LobbyState::Off;
 std::string sLobbyUrl;
+std::string sInviteUrl; // the server of the invite that was used, if it isn't the one in the settings
+std::string sAnsweredUrl; // the last server that answered
+std::string sPassword; // of the room that this player opened or joined
 std::string sError;
 std::vector<RoomEntry> sRooms;
 bool sRoomsKnown = false;
@@ -117,11 +120,14 @@ void close_lobby() {
     sRoom.reset();
     sWaiting.clear();
     sSentInfo = nullptr;
+    sPassword.clear();
     changed();
 }
 
+std::string chosen_server() { return sInviteUrl.empty() ? server_url(getSettings().online.server.getValue()) : sInviteUrl; }
+
 bool open_lobby() {
-    const std::string url = server_url(getSettings().online.server.getValue());
+    const std::string url = chosen_server();
     if (url.empty()) {
         problem("Enter the address of your server first.");
         return false;
@@ -169,6 +175,7 @@ void handle(const nlohmann::json &json) {
     const std::string type = json.value("t", "");
     if (type == "hello") {
         sState = LobbyState::Connected;
+        sAnsweredUrl = sLobbyUrl;
         for (const auto &message : std::exchange(sWaiting, {})) {
             sLobby->send(message);
         }
@@ -222,8 +229,17 @@ void handle(const nlohmann::json &json) {
         problem(json.value("text", "The room was closed."));
         ui::push_toast({.title = "Multiplayer", .content = ui::escape(sError), .duration = std::chrono::seconds(5)});
     } else if (type == "error") {
-        problem(json.value("text", "The server reported a problem."));
-        if (json.value("code", "") == "protocol") {
+        const std::string code = json.value("code", "");
+        if (code == "build") {
+            problem("You and the host have different versions of the game. Close it on both PCs and start it again with Play MP4DX.bat, which gets the newest one.");
+        } else if (code == "disc") {
+            problem("You and the host have different disc images. Everyone needs the same one of Mario Party 4 DX.");
+        } else if (code == "gone") {
+            problem("That room is not there anymore. Ask your friend for a new invite.");
+        } else {
+            problem(json.value("text", "The server reported a problem."));
+        }
+        if (code == "protocol") {
             const std::string text = sError;
             close_lobby();
             problem(text);
@@ -248,9 +264,13 @@ void update_lobby() {
                 break;
             case LobbySocket::Event::Closed: {
                 const bool was = sState == LobbyState::Connected;
+                const bool invited = !sInviteUrl.empty();
                 Log.warn("Lobby connection closed: {}", event.data);
                 close_lobby();
-                problem(was ? "The connection to the server was lost." : "The server cannot be reached. Check the address and your internet connection.");
+                sInviteUrl.clear();
+                problem(was          ? "The connection to the server was lost."
+                        : invited    ? "The server of this invite cannot be reached. Check your internet connection, or ask your friend for a new invite."
+                                     : "The server cannot be reached. Check the address and your internet connection.");
                 return;
             }
             case LobbySocket::Event::Json:
@@ -435,7 +455,7 @@ std::string player_name() {
     return name.empty() ? "Player" : name;
 }
 
-bool has_server() { return !server_url(getSettings().online.server.getValue()).empty(); }
+bool has_server() { return !chosen_server().empty(); }
 LobbyState lobby_state() { return sState; }
 const std::string &lobby_error() { return sError; }
 void clear_lobby_error() {
@@ -451,8 +471,37 @@ unsigned lobby_revision() { return sRevision; }
 void refresh_rooms() { request({{"t", "list"}}); }
 void create_room(const std::string &name, const std::string &password, int max) {
     request({{"t", "create"}, {"name", name}, {"password", password}, {"max", max}});
+    sPassword = password;
 }
-void join_room(const std::string &id, const std::string &password) { request({{"t", "join"}, {"id", id}, {"password", password}}); }
+void join_room(const std::string &id, const std::string &password) {
+    request({{"t", "join"}, {"id", id}, {"password", password}});
+    sPassword = password;
+}
+void check_server() { refresh_rooms(); }
+bool connected_once() { return !sAnsweredUrl.empty() && sAnsweredUrl == chosen_server(); }
+std::string room_invite() {
+    return sRoom ? make_invite({sLobbyUrl, sRoom->id, sRoom->locked ? sPassword : ""}) : "";
+}
+bool invite_is_local() {
+    const std::string host = sLobbyUrl.substr((std::min)(sLobbyUrl.size(), sLobbyUrl.find("://") + 3));
+    return host.rfind("localhost", 0) == 0 || host.rfind("127.", 0) == 0;
+}
+bool join_with_invite(const std::string &text) {
+    const auto invite = find_invite(text);
+    if (!invite) {
+        return false;
+    }
+    sInviteUrl.clear();
+    auto &setting = getSettings().online.server;
+    if (server_url(setting.getValue()).empty()) {
+        setting.setValue(invite->server); // so the player can open rooms, too
+        config::Save();
+    } else if (server_url(setting.getValue()) != invite->server) {
+        sInviteUrl = invite->server; // the player's own server stays
+    }
+    join_room(invite->id, invite->password);
+    return true;
+}
 void leave_room() {
     if (sRoom) {
         sLobby->send({{"t", "leave"}});
@@ -482,6 +531,7 @@ void disconnect_lobby() {
     if (sLobby != nullptr) {
         close_lobby();
     }
+    sInviteUrl.clear();
 }
 
 Session *session() { return sSession.get(); }

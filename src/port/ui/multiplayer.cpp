@@ -1,5 +1,6 @@
 #include "multiplayer.hpp"
 
+#include "../net/lobby.hpp"
 #include "../net/online.hpp"
 #include "port/config.hpp"
 #include "port/main.h"
@@ -9,7 +10,10 @@
 #include "ui.hpp"
 
 #include <SDL3/SDL_clipboard.h>
+#include <SDL3/SDL_misc.h>
 #include <fmt/format.h>
+
+#include <utility>
 
 namespace partyboard::ui {
 namespace {
@@ -50,12 +54,85 @@ namespace {
         std::string &mValue;
     };
 
+    constexpr const char *kGuide = "https://github.com/sierzegasean1-star/partyboardMDX/blob/mp4dx/server/README.md";
+
+    std::string clipboard()
+    {
+        std::string text;
+        if (char *copied = SDL_GetClipboardText()) {
+            text = copied;
+            SDL_free(copied);
+        }
+        return text;
+    }
+
+    void toast(Rml::String text)
+    {
+        push_toast({ .title = "Multiplayer", .content = std::move(text), .duration = 5s });
+    }
+
+    // Tries it right away, so that a wrong one is noticed here and not later.
+    void set_server(const std::string &text)
+    {
+        std::string url = net::server_url(text);
+        if (const auto invite = net::find_invite(text)) {
+            url = invite->server;
+        }
+        if (url.find("dash.cloudflare.com") != std::string::npos || url.find("github.com") != std::string::npos) {
+            toast("That is the page where the server is set up. Its own address ends in <b>workers.dev</b>.");
+            return;
+        }
+        if (url.empty() && !text.empty()) {
+            toast("That is not the address of a server. It looks like <b>mp4dx-online.yourname.workers.dev</b>.");
+            return;
+        }
+        getSettings().online.server.setValue(url);
+        config::Save();
+        net::disconnect_lobby();
+        net::clear_lobby_error();
+        if (!url.empty()) {
+            net::check_server();
+        }
+    }
+
+    // As it is shown and typed: without the technical part in front
+    std::string server_text()
+    {
+        const std::string url = net::server_url(getSettings().online.server.getValue());
+        return url.substr(0, 6) == "wss://" ? url.substr(6) : url.substr(0, 5) == "ws://" ? url.substr(5) : url;
+    }
+
+    void copy_invite()
+    {
+        const std::string invite = net::room_invite();
+        if (!invite.empty() && SDL_SetClipboardText(invite.c_str())) {
+            toast("Invite copied. Paste it into a message to your friends.");
+        }
+    }
+
+    void show_setup(Pane &pane)
+    {
+        pane.add_section("Set Up a Server");
+        pane.add_rml("You and your friends find each other through a small server on the internet. <b>One of you</b> sets it up, once. "
+                     "It is free and takes a few minutes. If a friend did that already, you only need the invite."
+                     "<br/><br/><b>1.</b> Follow the guide. At the end you get an address that ends in <b>workers.dev</b>.");
+        pane.add_button("Open the Guide").on_pressed([] {
+            if (!SDL_OpenURL(kGuide)) {
+                toast("The browser did not open. The guide is in the project on GitHub: server/README.md");
+            }
+        });
+        pane.add_rml("<br/><b>2.</b> Copy that address, then press this.");
+        pane.add_button("Paste the Address").on_pressed([] { set_server(clipboard()); });
+    }
+
     std::string room_name()
     {
         return sRoomName.empty() ? net::player_name() + "'s Room" : sRoomName;
     }
 
-    constexpr const char *kHowItWorks = "Every player needs this same version of the game, the same MP4DX disc image and the same server address."
+    constexpr const char *kInvites = "<b>To invite friends:</b> create a room, press <b>Copy Invite</b> and send it to them."
+                                     "<br/><br/><b>If you were invited:</b> copy the invite, then press <b>Join with Invite</b>.<br/><br/>";
+    constexpr const char *kHowItWorks = "Every player needs this same version of the game and the same MP4DX disc image."
                                         "<br/><br/>Every player uses the controller of <b>port 1</b> on their own PC."
                                         "<br/><br/>Everyone plays with the host's mods, cheats and save file. Your own save file is not touched."
                                         "<br/><br/>Players in a room connect to each other directly, so they can find out each other's IP address. "
@@ -112,12 +189,15 @@ std::string Multiplayer::status_text() const
         if (room->you != 0) {
             return "Waiting for the host to start the game.";
         }
-        return room->members.size() < 2 ? "Waiting for players to join." : "Everyone here? Then start the game.";
+        return room->members.size() < 2 ? "Press Copy Invite and send it to your friends." : "Everyone here? Then start the game.";
     }
     if (!net::has_server()) {
-        return "Enter the address of your server to play online.";
+        return "Got an invite? Join with it. To invite others, set up a server first.";
     }
-    return net::lobby_state() == net::LobbyState::Connecting ? "Connecting..." : "Create a room, or search for one.";
+    if (net::lobby_state() == net::LobbyState::Connecting) {
+        return "Connecting...";
+    }
+    return net::connected_once() ? "Connected. Create a room, or join one." : "Create a room, or join one.";
 }
 
 void Multiplayer::build_left()
@@ -142,21 +222,37 @@ void Multiplayer::build_left()
 
 void Multiplayer::build_lobby()
 {
-    mRight.add_rml(kHowItWorks);
+    mRight.add_rml(std::string(kInvites) + kHowItWorks);
 
     mLeft.add_section("Play Online");
+    mLeft.register_control(mLeft.add_button("Join with Invite").on_pressed([this] {
+        soon([] {
+            if (!net::join_with_invite(clipboard())) {
+                toast("There is no invite to paste. Copy the one your friend sent you, then press this again.");
+            }
+        });
+    }),
+        mRight, [this](Pane &pane) {
+            mSide = Side::Other;
+            pane.add_section("Join with Invite");
+            pane.add_rml("<b>1.</b> The host opens a room, presses <b>Copy Invite</b> and sends it to you."
+                         "<br/><br/><b>2.</b> Copy the invite, for example with a right click on it in Discord."
+                         "<br/><br/><b>3.</b> Press this button. You are in the room.");
+        });
     mLeft.register_control(mLeft.add_select_button({
                                .key = "Create Room",
                                .getValue = [] { return Rml::String(); },
-                               .isDisabled = [] { return !net::has_server(); },
                            }),
-        mRight, [this](Pane &pane) { show_create(pane); });
+        mRight, [this](Pane &pane) { net::has_server() ? show_create(pane) : show_help(pane); });
     mLeft.register_control(mLeft.add_select_button({
                                .key = "Search for Rooms",
                                .getValue = [] { return Rml::String(); },
-                               .isDisabled = [] { return !net::has_server(); },
                            }),
         mRight, [this](Pane &pane) {
+            if (!net::has_server()) {
+                show_help(pane);
+                return;
+            }
             if (mSide != Side::Search) {
                 mLastRefresh = std::chrono::steady_clock::now();
                 net::refresh_rooms();
@@ -170,6 +266,9 @@ void Multiplayer::build_lobby()
         .getValue = [] { return net::player_name(); },
         .setValue =
             [](Rml::String value) {
+                if (value == net::player_name()) {
+                    return;
+                }
                 getSettings().online.playerName.setValue(value);
                 config::Save();
                 net::disconnect_lobby(); // the server learns the name when connecting
@@ -182,32 +281,37 @@ void Multiplayer::build_lobby()
     });
     auto &server = mLeft.add_child<StringButton>(StringButton::Props {
         .key = "Server",
-        .getValue = [] { return getSettings().online.server.getValue(); },
+        .getValue = [] { return server_text(); },
         .setValue =
             [](Rml::String value) {
-                getSettings().online.server.setValue(value);
-                config::Save();
-                net::disconnect_lobby();
-                net::clear_lobby_error();
+                if (value != server_text()) { // looking at it and leaving it as it is changes nothing
+                    set_server(value);
+                }
             },
         .maxLength = 200,
     });
     mLeft.register_control(server, mRight, [this](Pane &pane) {
+        if (!net::has_server()) {
+            show_help(pane);
+            return;
+        }
         mSide = Side::Other;
-        pane.add_button("Paste").on_pressed([] {
-            if (char *text = SDL_GetClipboardText()) {
-                if (!net::server_url(text).empty()) {
-                    getSettings().online.server.setValue(net::server_url(text));
-                    config::Save();
-                    net::disconnect_lobby();
-                    net::clear_lobby_error();
-                }
-                SDL_free(text);
-            }
+        pane.add_section("Server");
+        pane.add_rml("The server that keeps the list of rooms. Your friends don't have to enter it, it is part of your invites.<br/>");
+        pane.add_button("Test the Connection").on_pressed([] {
+            net::disconnect_lobby();
+            net::check_server();
         });
-        pane.add_rml("<br/>The address of the server that keeps the list of rooms. Everyone who wants to play together enters the same one."
-                     "<br/><br/>You can have your own for free, MP4DX.md in the project on GitHub says how.");
+        pane.add_button("Paste Another Address").on_pressed([] { set_server(clipboard()); });
+        pane.add_button("Open the Guide").on_pressed([] { SDL_OpenURL(kGuide); });
     });
+}
+
+void Multiplayer::show_help(Pane &pane)
+{
+    mSide = Side::Help;
+    pane.clear();
+    show_setup(pane);
 }
 
 void Multiplayer::show_create(Pane &pane)
@@ -231,8 +335,8 @@ void Multiplayer::show_create(Pane &pane)
             .on_pressed([players] { sRoomPlayers = players; });
     }
     pane.add_rml("<br/>");
-    pane.add_button("Open the Room").on_pressed([] { net::create_room(room_name(), sRoomPassword, sRoomPlayers); });
-    pane.add_rml("<br/>Without a password everyone who uses this server can join.");
+    pane.add_button("Open the Room").on_pressed([this] { soon([] { net::create_room(room_name(), sRoomPassword, sRoomPlayers); }); });
+    pane.add_rml("<br/>You can leave all of this as it is. A password keeps out others who use this server. Your friends don't have to type it, it is part of the invite.");
 }
 
 void Multiplayer::show_rooms(Pane &pane)
@@ -292,7 +396,7 @@ void Multiplayer::show_password(Pane &pane)
     pane.clear();
     pane.add_section(mJoinName);
     pane.add_child<PasswordButton>("Password", sJoinPassword);
-    pane.add_button("Join").on_pressed([this] { net::join_room(mJoinId, sJoinPassword); });
+    pane.add_button("Join").on_pressed([this] { soon([id = mJoinId] { net::join_room(id, sJoinPassword); }); });
     pane.add_button("Back to the List").on_pressed([this] {
         mSide = Side::Search;
         mRevision = net::lobby_revision() - 1;
@@ -320,7 +424,16 @@ void Multiplayer::build_room()
         pane.add_rml(std::string("<br/>") + kHowItWorks);
     };
 
+    const auto showInvite = [this, showOptions](Pane &pane) {
+        pane.add_section("Invite Friends");
+        pane.add_rml(std::string("Copies a link to this room. Your friends copy it from your message and press <b>Join with Invite</b> in the game."
+                                 "<br/><br/>Whoever has the link can join, even if the room has a password. It works until the game starts.")
+            + (net::invite_is_local() ? "<br/><br/><b>The address of your server only works on this PC.</b> Enter the one under which others reach it." : "") + "<br/>");
+        showOptions(pane);
+    };
+
     mLeft.add_section(room.name);
+    mLeft.register_control(mLeft.add_button("Copy Invite").on_pressed([] { copy_invite(); }), mRight, showInvite);
     for (int slot = 0; slot < static_cast<int>(room.members.size()); ++slot) {
         const std::string name = room.members[slot].name;
         const std::string role = slot == 0 && host ? "You, Host" : slot == 0 ? "Host" : slot == room.you ? "You" : "";
@@ -356,7 +469,7 @@ void Multiplayer::build_room()
         mRight, showOptions);
     mLeft.register_control(
         mLeft.add_button(host ? "Close the Room" : "Leave the Room").on_pressed([] { net::leave_room(); }), mRight, showOptions);
-    showOptions(mRight);
+    host ? showInvite(mRight) : showOptions(mRight);
 }
 
 void Multiplayer::build_session()
@@ -398,8 +511,17 @@ void Multiplayer::build_session()
                    "<br/><br/>Mods and cheats are the host's and cannot be changed during the game.");
 }
 
+void Multiplayer::soon(std::function<void()> action)
+{
+    mSoon = std::move(action);
+    mSoonIn = 2;
+}
+
 void Multiplayer::update()
 {
+    if (mSoon && --mSoonIn == 0) {
+        std::exchange(mSoon, nullptr)();
+    }
     if (left_key() != mLeftKey) {
         const auto *focused = mLeft.root()->GetOwnerDocument()->GetContext()->GetFocusElement();
         const bool hadFocus = mLeft.contains(const_cast<Rml::Element *>(focused)) || mRight.contains(const_cast<Rml::Element *>(focused));
@@ -417,6 +539,9 @@ void Multiplayer::update()
         }
         else if (mSide == Side::Password && net::lobby_error().empty()) {
             show_password(mRight);
+        }
+        else if (mSide == Side::Help && net::connected_once()) {
+            show_create(mRight); // the address is there now
         }
         if (hadFocus) {
             mRight.focus();

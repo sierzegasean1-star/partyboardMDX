@@ -153,13 +153,15 @@ Online it is the same: everybody's console gets the same buttons and the same ra
 
 Up to four people play together online, each on their own PC. **F1 → Settings → Multiplayer** has everything:
 
-- **Create Room**: give it a name, a password if you want one, and the number of players.
+- **Create Room**: give it a name, a password if you want one, and the number of players. All of it can stay as it is.
+- **Copy Invite**, in the room: copies a link. Send it to your friends.
+- **Join with Invite**: copy the link that a friend sent you and press this. The server, the room and its password are all in it, so there is nothing to type. Whoever has the link can join until the game starts.
 - **Search for Rooms**: the list of open rooms with their host, players and whether they need a password. Pick one to join.
 - In the room everyone sees who is there and which mods the host has turned on. The host can remove players and starts the game.
   It restarts for everyone and goes on together.
 
-Before the first time, someone has to set up a small server that keeps the list of rooms. It is free and takes a few minutes,
-[server/README.md](server/README.md) says how. Everyone enters its address once.
+Before the first time, one of you has to set up a small server that keeps the list of rooms. It is free and takes a few minutes.
+[server/README.md](server/README.md) says what it is and how to do it. The others don't need its address, the invite has it.
 
 Good to know:
 

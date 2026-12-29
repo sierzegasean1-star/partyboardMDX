@@ -4,6 +4,7 @@
 #include "window.hpp"
 
 #include <chrono>
+#include <functional>
 #include <string>
 
 namespace partyboard::ui {
@@ -25,13 +26,17 @@ public:
     }
 
 private:
-    enum class Side { Nothing, Create, Search, Password, Other };
+    enum class Side { Nothing, Create, Search, Password, Help, Other };
+
+    // For what needs the text fields: one that is still being typed in hands over its text a moment after the click on something else.
+    void soon(std::function<void()> action);
 
     void build_left();
     void build_lobby();
     void build_room();
     void build_session();
     void show_create(Pane &pane);
+    void show_help(Pane &pane);
     void show_rooms(Pane &pane);
     void show_password(Pane &pane);
     std::string left_key() const;
@@ -46,6 +51,8 @@ private:
     Button *mStart = nullptr;
     unsigned mRevision = 0;
     std::chrono::steady_clock::time_point mLastRefresh {};
+    std::function<void()> mSoon;
+    int mSoonIn = 0;
     std::string mJoinId, mJoinName; // the room whose password is being asked for
 };
 

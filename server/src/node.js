@@ -2,9 +2,10 @@
 import { createServer } from 'node:http';
 import { WebSocketServer } from 'ws';
 import { Lobby } from './lobby.js';
+import { HEADERS, PAGE } from './page.js';
 
 const lobby = new Lobby();
-const http = createServer((_, response) => response.end('This is an MP4DX online server.\n'));
+const http = createServer((_, response) => response.writeHead(200, HEADERS).end(PAGE));
 const sockets = new WebSocketServer({ server: http, maxPayload: 128 * 1024 });
 
 sockets.on('connection', (socket, request) => {

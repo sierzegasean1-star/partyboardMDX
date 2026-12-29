@@ -1,5 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import { Lobby } from './lobby.js';
+import { HEADERS, PAGE } from './page.js';
 
 // One object holds every room, so everyone sees the same list.
 export class LobbyObject extends DurableObject {
@@ -32,9 +33,6 @@ export default {
     if (request.headers.get('Upgrade') === 'websocket') {
       return env.LOBBY.get(env.LOBBY.idFromName('lobby')).fetch(request);
     }
-    const address = new URL(request.url).host;
-    return new Response(`This is an MP4DX online server.\n\nIn the game, press F1, open Settings and go to Multiplayer.\nEnter this as the server address:\n\n${address}\n`, {
-      headers: { 'content-type': 'text/plain; charset=utf-8' },
-    });
+    return new Response(PAGE, { headers: HEADERS });
   },
 };
